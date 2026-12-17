@@ -18,7 +18,7 @@ Download `Mailgrove-win-Setup.exe` from [Releases](https://github.com/hugsystems
 
 For managed PCs there is an MSI, `Mailgrove-win-Setup.msi`, which can also install per machine. Silent options are in [docs/deployment.md](docs/deployment.md). winget will follow once the package is accepted: `winget install HugSystems.Mailgrove`.
 
-Mailgrove updates itself. When a new version is out, it shows what changed and asks. *Skip this version* and *Remind me later* are there too. You can switch the checks off, or let it install updates by itself, in Settings › About.
+Mailgrove updates itself. When a new version is out, it shows what changed and asks. *Skip this version* and *Remind me later* are there too. To look right now, use *Check for updates* in Settings › About or in the tray menu, or run `mailgrove update check`. You can switch the checks off, or let it install updates by itself, in Settings › About.
 
 The builds are not code-signed yet. Windows SmartScreen may say "Windows protected your PC": choose *More info*, then *Run anyway*.
 
