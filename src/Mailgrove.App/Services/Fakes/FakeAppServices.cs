@@ -16,8 +16,15 @@ public sealed class FakeSettingsService : ISettingsService
     /// <summary>--demo-fresh: a first start (one default local target, no account), for the screenshots of the assistant.</summary>
     private static readonly bool Fresh = App.StartArgs.ContainsKey("demo-fresh");
 
+    /// <summary>--demo-imports: the old PST of the demo is an import entry (not an account); --demo-view addresses: the tree starts in the address view (screenshots).</summary>
+    private static readonly bool DemoImports = App.StartArgs.ContainsKey("demo-imports");
+
     private AppSettings _current = Fresh ? new AppSettings { Storages = [StorageTarget.CreateDefaultLocal()] } : new()
     {
+        Ui = new UiSettings { ArchiveView = App.StartArgs.GetValueOrDefault("demo-view", "sources") },
+        Imports = DemoImports
+            ? [new ImportEntry { Id = FakeData.Pst2019Id, DisplayName = "archive-2019.pst", PstFilePath = @"D:\Old\archive-2019.pst", EmailAddress = FakeData.OwnAddress }]
+            : [],
         AccountGroups = DemoGroup ? [new AccountGroupSettings(DemoGroupId, FakeData.OwnAddress)] : [],
         // --hotkey "Ctrl+Alt+Y": demo only, for tests (the default hotkey may be taken on the machine that runs them).
         Integration = App.StartArgs.TryGetValue("hotkey", out var hotkey) && hotkey.Length > 0
@@ -42,8 +49,8 @@ public sealed class FakeSettingsService : ISettingsService
                 EmailAddress = FakeData.OwnAddress, AccountGroupId = DemoGroup ? DemoGroupId : null },
             new AccountSettings { Id = FakeData.OutlookId, DisplayName = L10n.Get("Demo.OutlookPst"), Kind = SourceKind.OutlookStore, OutlookStoreDisplayName = L10n.Get("Demo.OutlookFile"), OutlookStoreFilePath = @"C:\Users\Example\Documents\Outlook Files\private.pst",
                 Retention = new RetentionSettings { ArchiveOlderThanDays = 0, DeleteFromSourceAfterArchive = false, DeleteOlderThanDays = 365 } },
-            new AccountSettings { Id = FakeData.Pst2019Id, DisplayName = L10n.Get("Demo.Pst2019"), Kind = SourceKind.PstFile, PstFilePath = @"D:\Old\archive-2019.pst",
-                EmailAddress = FakeData.OwnAddress, AccountGroupId = DemoGroup ? DemoGroupId : null },
+            .. (DemoImports ? Array.Empty<AccountSettings>() : [new AccountSettings { Id = FakeData.Pst2019Id, DisplayName = L10n.Get("Demo.Pst2019"), Kind = SourceKind.PstFile, PstFilePath = @"D:\Old\archive-2019.pst",
+                EmailAddress = FakeData.OwnAddress, AccountGroupId = DemoGroup ? DemoGroupId : null }]),
         ],
     };
 
@@ -307,4 +314,44 @@ public sealed class FakeOutlookStoreCatalog : IOutlookStoreCatalog
             new("old-mailbox@example.example", @"C:\Users\Example\AppData\Local\Microsoft\Outlook\old-mailbox@example.example.ost", "0000fake-ost", OutlookStoreType.OstImap, "old-mailbox@example.example"),
             new(L10n.Get("Store.Exchange"), "", "0000fake-ex", OutlookStoreType.ExchangePrimary, "info@company.example"),
         ]);
+}
+
+/// <summary>
+/// Demo of the import dialog: a fixed analysis and a run with progress for screenshots. --import-hold keeps the run at 38 %;
+/// --import-skips ends with a few skipped items.
+/// </summary>
+public sealed class FakeImportService : IImportService
+{
+    private CancellationTokenSource? _cts;
+
+    public Task<PstAnalysis> AnalyzeAsync(string pstPath, CancellationToken ct) =>
+        Task.FromResult(new PstAnalysis(12480, (long)(2.4 * 1024 * 1024 * 1024), 23, 30, TimeSpan.FromSeconds(3.1)));
+
+    public async Task<ImportRunOutcome> RunAsync(string pstPath, string? address, IProgress<RunProgress> progress, CancellationToken ct)
+    {
+        _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var hold = App.StartArgs.ContainsKey("import-hold");
+        const long total = 12480;
+        try
+        {
+            for (var i = 0; i <= 100; i++)
+            {
+                _cts.Token.ThrowIfCancellationRequested();
+                var done = hold ? (long)(total * 0.38) : total * i / 100;
+                progress.Report(new RunProgress("import", "import", done, total, null));
+                if (hold) await Task.Delay(Timeout.Infinite, _cts.Token);
+                await Task.Delay(100, _cts.Token);
+            }
+            var skipped = App.StartArgs.ContainsKey("import-skips")
+                ? [new ImportSkipped("Kalender/Termin 2016", L10n.Get("Demo.ImportSkipNoMail")), new ImportSkipped("Posteingang/Re: Rückfrage", L10n.Get("Demo.ImportSkipDamaged"))]   // L10N-DATA: German sample subject
+                : new List<ImportSkipped>();
+            return new ImportRunOutcome(false, false, new ImportResult(11930, 548, skipped), null);
+        }
+        catch (OperationCanceledException)
+        {
+            return new ImportRunOutcome(true, false, new ImportResult(4700, 40, []), null);
+        }
+    }
+
+    public void Cancel() => _cts?.Cancel();
 }

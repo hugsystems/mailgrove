@@ -24,6 +24,10 @@ namespace Mailgrove.OutlookAddin.Archive
         public string Format { get; set; } = "eml";
         public string? MessageId { get; set; }
         public string Snippet { get; set; } = "";
+        /// <summary>"outlook", "imap" or "pst": where the archived mail came from (U1).</summary>
+        public string Source { get; set; } = "";
+        /// <summary>The id in that source; for an Outlook source the Outlook EntryID.</summary>
+        public string ItemId { get; set; } = "";
 
         /// <summary>What a screen reader announces for a list row.</summary>
         public override string ToString() { return FromDisplay + ": " + (Subject.Length == 0 ? Loc.Addin("Hit.NoSubject") : Subject); }
@@ -47,6 +51,11 @@ namespace Mailgrove.OutlookAddin.Archive
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
         public long Count { get; set; }
+        /// <summary>"outlook", "imap", "pst" or "" when the agent does not say (older agent).</summary>
+        public string Kind { get; set; } = "";
+        public string? Address { get; set; }
+        /// <summary>Outlook store id of an Outlook source.</summary>
+        public string? StoreId { get; set; }
     }
 
     internal sealed class SearchRequest
@@ -279,6 +288,8 @@ namespace Mailgrove.OutlookAddin.Archive
                         Format = Str(h, "format") == "msg" ? "msg" : "eml",
                         MessageId = h.TryGetValue("messageId", out var m) ? m as string : null,
                         Snippet = Str(h, "snippet"),
+                        Source = Str(h, "source"),
+                        ItemId = Str(h, "itemId"),
                     });
                 }
             }
@@ -293,7 +304,12 @@ namespace Mailgrove.OutlookAddin.Archive
             if (root.TryGetValue("accounts", out var raw) && raw is object[] array)
                 foreach (var item in array)
                     if (item is Dictionary<string, object> a)
-                        list.Add(new ArchiveAccount { Id = Str(a, "id"), Name = Str(a, "name"), Count = ToLong(a, "count") });
+                        list.Add(new ArchiveAccount
+                        {
+                            Id = Str(a, "id"), Name = Str(a, "name"), Count = ToLong(a, "count"),
+                            Kind = Str(a, "kind"), Address = a.TryGetValue("address", out var ad) ? ad as string : null,
+                            StoreId = a.TryGetValue("storeId", out var sid) ? sid as string : null,
+                        });
             return list;
         }
 

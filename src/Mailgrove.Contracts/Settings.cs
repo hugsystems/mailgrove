@@ -21,6 +21,9 @@ public sealed record AppSettings
     public ScheduleSettings Schedule { get; init; } = new();
     public IReadOnlyList<AccountSettings> Accounts { get; init; } = [];
 
+    /// <summary>One-time PST imports (U1). Not accounts: they never run by themselves. See <see cref="ImportEntry"/>.</summary>
+    public IReadOnlyList<ImportEntry> Imports { get; init; } = [];
+
     /// <summary>Names of the account groups (see <see cref="AccountSettings.AccountGroupId"/>). Maintained with <see cref="AccountGroups"/>.</summary>
     public IReadOnlyList<AccountGroupSettings> AccountGroups { get; init; } = [];
 
@@ -63,6 +66,8 @@ public sealed record AppSettings
 public sealed record UiSettings
 {
     public string Language { get; init; } = Mailgrove.Localization.UiLanguage.System;
+    /// <summary>Folder tree of the archive page: "sources" (one node per account) or "addresses" (one node per e-mail address).</summary>
+    public string ArchiveView { get; init; } = "sources";
 }
 
 /// <summary>Settings of the Windows integration of the app (settings.json, key "integration").</summary>

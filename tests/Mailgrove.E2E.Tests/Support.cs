@@ -264,17 +264,41 @@ internal static class AgentCli
 {
     public static string Exe { get; } = FindExe();
 
-    private static string FindExe()
+    private static string FindExe() => FindExe(AppContext.BaseDirectory);
+
+    /// <summary>
+    /// 1. next to the test assembly (the agent is copied there when the test project references it), 2. the artifacts layout
+    /// (<c>&lt;ArtifactsPath&gt;/bin/Mailgrove.Agent/&lt;config&gt;[_rid]/</c>, also an external ArtifactsPath), 3. the old walk-up to Mailgrove.sln.
+    /// </summary>
+    internal static string FindExe(string baseDirectory)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Mailgrove.sln"))) dir = dir.Parent;
-        if (dir is null) throw new InvalidOperationException("Mailgrove.sln not found.");
-        var cfg = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}") ? "Release" : "Debug";
+        var dir = new DirectoryInfo(baseDirectory);
+        var beside = Path.Combine(dir.FullName, "Mailgrove.Agent.exe");
+        // only a complete copy counts: the apphost alone (what a project reference leaves here) cannot start without its dll
+        if (File.Exists(beside) && File.Exists(Path.ChangeExtension(beside, ".dll"))) return beside;
+
+        // artifacts: <root>/bin/<project>/<pivot>/: the test assembly sits in bin/Mailgrove.E2E.Tests/<pivot>, the agent in bin/Mailgrove.Agent/<pivot...>
+        var pivot = dir.Name;
+        var bin = dir.Parent?.Parent;
+        if (bin is { Name: "bin" } && Directory.Exists(Path.Combine(bin.FullName, "Mailgrove.Agent")))
+        {
+            var cfg = pivot.Split('_')[0];
+            var found = new DirectoryInfo(Path.Combine(bin.FullName, "Mailgrove.Agent")).EnumerateDirectories()
+                .Where(d => d.Name.Split('_')[0].Equals(cfg, StringComparison.OrdinalIgnoreCase))
+                .Select(d => Path.Combine(d.FullName, "Mailgrove.Agent.exe"))
+                .Where(e => File.Exists(e) && File.Exists(Path.ChangeExtension(e, ".dll"))).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+            if (found is not null) return found;
+        }
+
+        var root = dir;
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Mailgrove.sln"))) root = root.Parent;
+        if (root is null) throw new InvalidOperationException("Mailgrove.Agent.exe not found next to the tests or in an artifacts layout, and Mailgrove.sln not found above them.");
+        var legacyCfg = baseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}") ? "Release" : "Debug";
         // A build with -p:Platform=x64 writes to bin\x64\<cfg>, one without to bin\<cfg>: the newer exe is the one just built.
-        var bin = Path.Combine(dir.FullName, "src", "Mailgrove.Agent", "bin");
-        var exe = new[] { Path.Combine(bin, cfg, "net8.0", "win-x64", "Mailgrove.Agent.exe"), Path.Combine(bin, "x64", cfg, "net8.0", "win-x64", "Mailgrove.Agent.exe") }
+        var legacyBin = Path.Combine(root.FullName, "src", "Mailgrove.Agent", "bin");
+        var exe = new[] { Path.Combine(legacyBin, legacyCfg, "net8.0", "win-x64", "Mailgrove.Agent.exe"), Path.Combine(legacyBin, "x64", legacyCfg, "net8.0", "win-x64", "Mailgrove.Agent.exe") }
             .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
-        return exe ?? throw new FileNotFoundException("Agent not built under " + bin);
+        return exe ?? throw new FileNotFoundException("Agent not built under " + legacyBin);
     }
 
     public static ProcessStartInfo StartInfo(string dataDir, params string[] args)

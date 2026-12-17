@@ -436,21 +436,24 @@ public class AutoSaveSettingsTests : IDisposable
     }
 
     [Fact]
-    public void Pst_files_are_added_as_a_running_source_or_as_a_one_time_import()
+    public void A_pst_file_is_added_as_a_running_source_and_a_one_time_import_is_no_account()
     {
-        var vm = VmWith(new AppSettings { Storages = [StorageTarget.CreateDefaultLocal(@"C:\A")] });
+        var vm = VmWith(new AppSettings
+        {
+            Storages = [StorageTarget.CreateDefaultLocal(@"C:\A")],
+            Imports = [new ImportEntry { Id = "import-2019", DisplayName = "2019.pst", PstFilePath = @"D:\Alt\2019.pst", EmailAddress = "me@example.test" }],
+        });
 
         var live = vm.AddPstFile(@"D:\Alt\privat.pst");
-        var once = vm.AddPstImportOnce(@"D:\Alt\2019.pst");
 
         Assert.False(live.OneTimeImport);
         Assert.True(live.CanDeleteFromSource);
-        Assert.Equal("PST file (ongoing)", live.KindText);
-        Assert.True(once.OneTimeImport);
-        Assert.Equal("PST imported once", once.KindText);
-        var saved = vm.BuildSettings().Accounts;
-        Assert.False(saved.Single(a => a.Id == live.Id).OneTimeImport);
-        Assert.True(saved.Single(a => a.Id == once.Id).OneTimeImport);
+        Assert.Equal("PST file", live.KindText);                     // U1: "PST file", not "PST file (ongoing)"
+        var import = Assert.Single(vm.Imports);                      // listed apart from the accounts, with its address
+        Assert.Equal("me@example.test", import.EmailAddress);
+        var saved = vm.BuildSettings();
+        Assert.Equal([live.Id], saved.Accounts.Select(a => a.Id).ToArray());
+        Assert.Equal("import-2019", Assert.Single(saved.Imports).Id);
     }
 
     // ---- account groups from the archive tree must not be undone by the next auto-save
@@ -813,8 +816,8 @@ public class OnboardingTests
         var once = vm.AddPstFiles([@"D:\alt-2019.pst"], once: true);
 
         Assert.Equal(2, live.Count);                           // the same file twice counts once
-        Assert.Contains("Archive PST file (ongoing)", live[0].Subtitle);
-        Assert.Contains("Import old PST once", once[0].Subtitle);
+        Assert.Contains("PST", live[0].Subtitle);
+        Assert.Contains("Import PST file once", once[0].Subtitle);
         Assert.False(live[0].Item.OneTimeImport);
         Assert.True(once[0].Item.OneTimeImport);
         Assert.NotEqual(live[0].Item.Id, live[1].Item.Id);
@@ -901,8 +904,25 @@ public class OnboardingTests
         Assert.False(s.Integration.AutostartInTray);
         Assert.True(s.OnboardingSkipped);
         Assert.False(OnboardingViewModel.ShouldShow(s));
-        Assert.Equal(new OnboardingResult(false, true), result);
+        Assert.False(result!.Skipped);
+        Assert.True(result.FirstRunStarted);
+        Assert.Empty(result.ImportPaths ?? []);
         await WaitFor.UntilAsync(() => _run.Started == 1, "the first run to start");
+    }
+
+    [Fact]
+    public async Task A_one_time_pst_import_in_the_assistant_makes_no_account_and_is_handed_to_the_import_dialog()
+    {
+        var vm = Create(new ScriptedDiscovery());
+        await vm.LoadSuggestionsAsync();
+        vm.AddPstFiles([@"D:\alt-2019.pst"], once: true);
+        OnboardingResult? result = null;
+        vm.Closed += (_, r) => result = r;
+
+        await vm.FinishAsync(startFirstRun: false);
+
+        Assert.DoesNotContain(_settings.Current.Accounts, a => a.OneTimeImport || a.PstFilePath == @"D:\alt-2019.pst");
+        Assert.Equal([@"D:\alt-2019.pst"], result!.ImportPaths);
     }
 
     [Fact]
@@ -1080,9 +1100,9 @@ public class FeinschliffTests
     [Fact]
     public void The_status_bar_does_not_count_switched_off_targets_and_says_so()
     {
-        Assert.Equal("2/2 storage locations reachable (1 disabled)", Formatting.StorageText(2, 2, 1));
-        Assert.Equal("1/2 storage locations reachable", Formatting.StorageText(1, 2));
-        Assert.Equal("No storage location active (2 disabled)", Formatting.StorageText(0, 0, 2));
+        Assert.Equal("2 storage locations reachable · 1 off", Formatting.StorageText(2, 2, 1));
+        Assert.Equal("1 of 2 storage locations reachable", Formatting.StorageText(1, 2));
+        Assert.Equal("No storage location active · 2 off", Formatting.StorageText(0, 0, 2));
     }
 
     [Fact]

@@ -38,6 +38,7 @@ namespace Mailgrove.OutlookAddin.Pane
         private readonly Panel _statusRow = new Panel();
         private readonly Label _status = new Label();
         private readonly LinkLabel _openApp = new LinkLabel();
+        private readonly LinkLabel _back = new LinkLabel();
         private readonly SplitContainer _split = new SplitContainer();
         private readonly HitList _list = new HitList();
         private readonly EmptyState _empty = new EmptyState();
@@ -54,6 +55,10 @@ namespace Mailgrove.OutlookAddin.Pane
         private bool _focusSearchOnShow;
         private bool _splitting;
         private double _splitRatio = 0.52;
+        private double _splitRatioSide = 0.46;
+
+        /// <summary>From this width (in 96-dpi pixels) the preview sits to the right of the result list; narrower, below it (U1).</summary>
+        public const int SideBySideWidth = 640;
         private IReadOnlyList<ArchiveHit> _shown = new ArchiveHit[0];
 
         /// <param name="saveDialog">Asks for the target file (null = cancelled); replaceable so that tests need no dialog.</param>
@@ -143,7 +148,18 @@ namespace Mailgrove.OutlookAddin.Pane
             _openApp.TabIndex = 5;
             _openApp.LinkBehavior = LinkBehavior.HoverUnderline;
             _openApp.LinkClicked += (s, e) => _actions.ShowInApp(new ArchiveHit(), _model.Query);
+            // "Back to where I was": after a jump into Outlook's own folders, returns to the folder and mail the user had before.
+            _back.Text = Loc.Addin("Pane.BackToOrigin");
+            _back.Dock = DockStyle.Right;
+            _back.AutoSize = true;
+            _back.TextAlign = ContentAlignment.MiddleRight;
+            _back.Padding = new Padding(0, 0, Dpi(12), 0);
+            _back.TabIndex = 7;
+            _back.LinkBehavior = LinkBehavior.HoverUnderline;
+            _back.Visible = false;
+            _back.LinkClicked += (s, e) => GoBack();
             _statusRow.Controls.Add(_status);
+            _statusRow.Controls.Add(_back);
             _statusRow.Controls.Add(_openApp);
 
             // --- list + empty state (top), reading preview (bottom) ---
@@ -184,7 +200,15 @@ namespace Mailgrove.OutlookAddin.Pane
             _split.Panel1.Controls.Add(_empty);
             _split.Panel2.Controls.Add(_preview);
             _split.SizeChanged += (s, e) => ApplySplit();
-            _split.SplitterMoved += (s, e) => { if (!_splitting && _split.Height > 0) _splitRatio = Math.Max(0.2, Math.Min(0.8, (double)_split.SplitterDistance / _split.Height)); };
+            _split.SplitterMoved += (s, e) =>
+            {
+                if (_splitting) return;
+                var side = _split.Orientation == Orientation.Vertical;
+                var extent = side ? _split.Width : _split.Height;
+                if (extent <= 0) return;
+                var ratio = Math.Max(0.2, Math.Min(0.8, (double)_split.SplitterDistance / extent));
+                if (side) _splitRatioSide = ratio; else _splitRatio = ratio;
+            };
             _split.Paint += PaintSplitter;
 
             Controls.Add(_split);
@@ -198,6 +222,7 @@ namespace Mailgrove.OutlookAddin.Pane
             _model.StateChanged += OnState;
             _model.AccountsLoaded += OnAccounts;
             _model.PreviewChanged += OnPreview;
+            if (_model.Jump != null) _model.Jump.CanReturnChanged += OnCanReturnChanged;
             OnState(_model.State);
             OnPreview(_model.Preview);
         }
@@ -394,6 +419,21 @@ namespace Mailgrove.OutlookAddin.Pane
             _list.Invalidate();
         }
 
+        private void OnCanReturnChanged()
+        {
+            if (IsDisposed) return;
+            _back.Visible = _model.Jump != null && _model.Jump.CanReturn;
+        }
+
+        /// <summary>"Back to where I was": Outlook returns to the folder and mail the user had before the first jump.</summary>
+        internal bool GoBack() { return _model.Jump != null && _model.Jump.ReturnToOrigin(); }
+
+        /// <summary>The "Back to where I was" link is shown (after a jump into Outlook's folders).</summary>
+        internal bool BackVisible { get { return _back.Visible; } }
+
+        /// <summary>The preview sits to the right of the list (wide pane) instead of below it.</summary>
+        internal bool PreviewIsBeside { get { return _split.Orientation == Orientation.Vertical; } }
+
         private void OnPreview(PreviewState s)
         {
             if (IsDisposed) return;
@@ -453,15 +493,23 @@ namespace Mailgrove.OutlookAddin.Pane
 
         private void ApplySplit()
         {
-            if (_split.Height < Dpi(320)) return;
+            // Wide pane (>= 640 px): the preview to the right of the list. Narrower: below it, as before.
+            var side = Width >= Dpi(SideBySideWidth);
+            if (side != (_split.Orientation == Orientation.Vertical))
+            {
+                try { _splitting = true; _split.Panel1MinSize = 0; _split.Panel2MinSize = 0; _split.Orientation = side ? Orientation.Vertical : Orientation.Horizontal; }
+                finally { _splitting = false; }
+            }
+            var extent = side ? _split.Width : _split.Height;
+            if (extent < (side ? Dpi(SideBySideWidth - 40) : Dpi(320))) return;
             try
             {
                 _splitting = true;
-                var min = Dpi(120);
+                var min = side ? Dpi(240) : Dpi(120);
                 _split.Panel1MinSize = min;
                 _split.Panel2MinSize = min;
-                var d = (int)Math.Round(_split.Height * _splitRatio);
-                _split.SplitterDistance = Math.Max(min, Math.Min(_split.Height - min - _split.SplitterWidth, d));
+                var d = (int)Math.Round(extent * (side ? _splitRatioSide : _splitRatio));
+                _split.SplitterDistance = Math.Max(min, Math.Min(extent - min - _split.SplitterWidth, d));
             }
             catch (InvalidOperationException) { /* too small right now; the next size change tries again */ }
             finally { _splitting = false; }
@@ -471,7 +519,11 @@ namespace Mailgrove.OutlookAddin.Pane
         {
             var r = _split.SplitterRectangle;
             using (var back = new SolidBrush(_theme.Back)) e.Graphics.FillRectangle(back, r);
-            using (var pen = new Pen(_theme.Border)) e.Graphics.DrawLine(pen, r.X + Dpi(12), r.Y + r.Height / 2, r.Right - Dpi(12), r.Y + r.Height / 2);
+            using (var pen = new Pen(_theme.Border))
+            {
+                if (_split.Orientation == Orientation.Vertical) e.Graphics.DrawLine(pen, r.X + r.Width / 2, r.Y + Dpi(12), r.X + r.Width / 2, r.Bottom - Dpi(12));
+                else e.Graphics.DrawLine(pen, r.X + Dpi(12), r.Y + r.Height / 2, r.Right - Dpi(12), r.Y + r.Height / 2);
+            }
         }
 
         internal static Font PickFont(float size, FontStyle style) { return PaneFonts.Pick(size, style); }
@@ -499,6 +551,7 @@ namespace Mailgrove.OutlookAddin.Pane
                 _model.StateChanged -= OnState;
                 _model.AccountsLoaded -= OnAccounts;
                 _model.PreviewChanged -= OnPreview;
+                if (_model.Jump != null) _model.Jump.CanReturnChanged -= OnCanReturnChanged;
                 _menu.Dispose();
                 _logo?.Dispose();
             }

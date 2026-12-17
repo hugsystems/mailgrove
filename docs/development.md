@@ -81,7 +81,7 @@ App options:
 | `--search <text>`, `--select <n>` | Start a search, select a result |
 | `--theme dark\|light` | Theme |
 | `--storage-test <id>`, `--storage-dialog`, `--analysis new\|space\|existing\|foreign`, `--sync-demo <id>`, `--sync-hold` | Demo views of storage location features (demo only) |
-| `--capture <png>` | Render the own window to a PNG and exit |
+| `--capture <png>` | Render the own window to a PNG and exit (`--capture-scale 1.0\|1.5` renders at 100 % / 150 % pixel density; open dialogs are drawn over the dimmed page) |
 | `--tray` | Start in the notification area without a window |
 | `--quicksearch <text>` | Open only quick search with this text |
 | `--hotkey <keys>` | With `--demo`: shortcut for tests |
@@ -133,6 +133,13 @@ Mailgrove does not need Outlook. It checks the registry and file system for clas
 - **Defaults (new installation):** hourly schedule that catches up at sign-in (Task Scheduler with an hourly trigger; the run lock prevents overlaps; scheduled runs closer than 30 minutes are skipped); deleting after the retention period at most once a day; archive file check weekly as a sample (last 7 days plus 2 % random) and monthly in full per storage location (*Schedule › Advanced*); autostart in the notification area on; PST read mode automatic (Outlook if installed). The scheduled task is `\Mailgrove\ArchiveRun` (earlier builds used `\Mailgrove\Archivlauf`; the app removes it at the first start and installs the new one).
 - **Retention for several accounts:** Settings › Retention: select several accounts, one shared setting, exceptions by selecting a single account. Deleting also applies to PST files that are archived continuously. One-time PST imports and OST/Exchange stores never delete.
 - **Account groups:** in the archive tree, right-click an account › *Merge with another account…*, on a group also *Dissolve group*. The group appears as one account, equal folders are merged, search covers all members. No emails are changed or archived again.
+
+## Address view, imports, source types
+
+- **Tree.** A switch above the folder tree: *Sources* (one node per account) or *Addresses* (one node per e-mail address, `ui.archiveView` in `settings.json`: `sources` or `addresses`). An address is the *Email address* of a source (IMAP: also the user name if it is an address; Outlook: from discovery; PST: set by the user, otherwise *Other sources*). Manual account groups win. In the address view the same mail from two sources (same Message-ID and date in one address) is listed and counted once; the archive is unchanged (`SearchQuery.CollapseDuplicates`).
+- **Imports.** A PST imported once is an entry in `imports` (not an account): *Import PST file…* opens a dialog (file and address, analysis with a time range, progress with pause and cancel, result). `mailgrove import-pst <file> [--address <email>] [--analyze]`, `import list`, `import remove <id>`. The same file again continues where it stopped. Removing an entry keeps the archived mails and never changes the PST. Old accounts with `oneTimeImport` are turned into entries when the settings are loaded (same id, so mails and folders stay).
+- **Source types.** *Mailbox in Outlook* (open in Outlook, PST or OST, read through Outlook), *PST file* (on disk), IMAP (*Take over from Outlook* prefills everything except the password).
+- **Dialogs.** One spacing scale (`Views/DialogLayout.cs`): 24 px padding, 12 px between fields, 8 px between label and field, primary button right, equal button widths. Demo screenshots: `--demo --dialog imap|imap-edit|remove-account|remove-import|retention-confirm|choose-store|merge`, `--import-dialog analysis|progress|result`, `--demo-imports`, `--demo-view addresses`.
 
 ## Storage locations
 

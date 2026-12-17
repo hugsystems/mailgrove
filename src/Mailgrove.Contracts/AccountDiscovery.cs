@@ -97,6 +97,12 @@ public interface IAccountGrouping
     /// Search groups with <see cref="SearchQuery.AccountGroupId"/>.
     /// </summary>
     Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Like <see cref="GetGroupedFolderTreeAsync(CancellationToken)"/>; with <paramref name="collapseDuplicates"/> a mail that two sources of
+    /// one group deliver (same Message-ID and date) counts once. Indexes that cannot do this ignore the flag.
+    /// </summary>
+    Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(bool collapseDuplicates, CancellationToken ct) => GetGroupedFolderTreeAsync(ct);
 }
 
 public static class AccountIds

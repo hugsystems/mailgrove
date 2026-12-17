@@ -61,6 +61,9 @@ public class JsonCommandsTests
         Assert.True(hit.GetProperty("hasAttachments").GetBoolean());
         Assert.Equal(new string('a', 64), hit.GetProperty("sha256").GetString());
         Assert.Equal(2024, hit.GetProperty("date").GetDateTimeOffset().Year);
+        // U1: where the mail came from and its id there, so that the Outlook pane can select it in Outlook
+        Assert.Equal("outlook", hit.GetProperty("source").GetString());
+        Assert.Equal("x", hit.GetProperty("itemId").GetString());
         Assert.Equal(5, index.Last!.Take);
         Assert.Equal("Dachbau", index.Last.Text);
         Assert.True(index.Disposed);
@@ -157,11 +160,40 @@ public class JsonCommandsTests
         Assert.Equal("test-pst", a.GetProperty("id").GetString());
         Assert.Equal("Mailgrove-Test (PST)", a.GetProperty("name").GetString());
         Assert.Equal(124, a.GetProperty("count").GetInt64());
+        // without a description of the account the new fields are null
+        Assert.Equal(JsonValueKind.Null, a.GetProperty("kind").ValueKind);
+        Assert.Equal(JsonValueKind.Null, a.GetProperty("storeId").ValueKind);
 
         var missing = new StringWriter();
         Assert.Equal(1, await JsonCommands.AccountsAsync(() => throw new InvalidOperationException(), t => t, "fehlt", missing, CancellationToken.None));
         Assert.Contains("index-missing", missing.ToString());
         Assert.True(CommandLine.Parse(["accounts", "--json"]).Flag("json"));
+    }
+
+    [Fact]
+    public async Task Accounts_describe_kind_address_and_Outlook_store_from_the_settings()
+    {
+        var tree = new List<FolderNode> { new("ost", "ost", "", 5, []), new("imap", "imap", "", 7, []) };
+        var settings = new AppSettings
+        {
+            Accounts =
+            [
+                new AccountSettings { Id = "ost", DisplayName = "o", Kind = SourceKind.OutlookStore, OutlookStoreId = "STORE1", EmailAddress = "Me@Example.test" },
+                new AccountSettings { Id = "imap", DisplayName = "i", Kind = SourceKind.Imap, ImapHost = "h", EmailAddress = "me@example.test" },
+            ],
+        };
+        var output = new StringWriter();
+
+        await JsonCommands.AccountsAsync(() => new TreeIndex(tree), t => t, null, output, CancellationToken.None, settings);
+
+        var list = JsonDocument.Parse(output.ToString()).RootElement.GetProperty("accounts");
+        var ost = list[0]; var imap = list[1];
+        Assert.Equal("outlook", ost.GetProperty("kind").GetString());
+        Assert.Equal("STORE1", ost.GetProperty("storeId").GetString());
+        Assert.Equal("me@example.test", ost.GetProperty("address").GetString());
+        Assert.Equal("imap", imap.GetProperty("kind").GetString());
+        Assert.Equal(JsonValueKind.Null, imap.GetProperty("storeId").ValueKind);
+        Assert.Equal("me@example.test", imap.GetProperty("address").GetString());
     }
 
     private sealed class TreeIndex(IReadOnlyList<FolderNode> tree) : ISearchIndex

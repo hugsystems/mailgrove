@@ -606,6 +606,10 @@ namespace Mailgrove.OutlookAddin.Pane
                     case PreviewStatus.Error:
                         ShowMessage(s.Hit, s.Message, true);
                         break;
+                    case PreviewStatus.InOutlook:
+                        // Outlook's own reading pane shows the mail; this pane only says so.
+                        ShowMessage(s.Hit, Loc.Addin("Pane.InOutlook"), false);
+                        break;
                     default:
                         SetNone();
                         break;

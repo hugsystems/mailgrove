@@ -88,6 +88,23 @@ namespace Mailgrove.OutlookAddin.Tests
         }
 
         [Fact]
+        public async Task Hits_and_accounts_carry_what_the_pane_needs_to_find_a_mail_in_Outlook_and_older_agents_still_parse()
+        {
+            var (client, _) = Make(args => args[0] == "accounts"
+                ? Ok("{\"version\":1,\"accounts\":[{\"id\":\"ost\",\"name\":\"O\",\"count\":5,\"kind\":\"outlook\",\"address\":\"me@example.test\",\"storeId\":\"S1\"}," +
+                     "{\"id\":\"old\",\"name\":\"Old\",\"count\":1}]}")
+                : Ok("{\"version\":1,\"total\":2,\"hits\":[{\"sha256\":\"a\",\"accountId\":\"ost\",\"source\":\"outlook\",\"itemId\":\"00AB\"},{\"sha256\":\"b\",\"accountId\":\"old\"}]}"));
+
+            var hits = (await client.SearchAsync(new SearchRequest { Text = "x" }, CancellationToken.None)).Hits;
+            var accounts = await client.AccountsAsync(CancellationToken.None);
+
+            Assert.Equal(("outlook", "00AB"), (hits[0].Source, hits[0].ItemId));
+            Assert.Equal(("", ""), (hits[1].Source, hits[1].ItemId));                         // an older agent: no jump, archive preview
+            Assert.Equal(("outlook", "me@example.test", "S1"), (accounts[0].Kind, accounts[0].Address, accounts[0].StoreId));
+            Assert.Equal(("", (string?)null, (string?)null), (accounts[1].Kind, accounts[1].Address, accounts[1].StoreId));
+        }
+
+        [Fact]
         public async Task A_query_that_looks_like_an_option_gets_a_leading_blank()
         {
             var (client, runner) = Make(args => Ok("{\"version\":1,\"total\":0,\"hits\":[]}"));

@@ -141,6 +141,23 @@ In the new state the test `Host_can_query_the_add_in_for_000C033E_and_deliver_th
 
 Then press *Mailgrove search*: `Task pane opened (width 420).` (and no `Task pane factory not delivered`). If `CTPFactoryAvailable` stays away, the requested IIDs are in the log (line with `not offered`). With the test hook: `OpenPane("x")` returns `ok`, in the fallback `ok (search window: Outlook did not deliver the pane factory)`.
 
+### Click on a hit: Outlook's reading pane shows the mail (brief U1)
+
+Outlook does not let an add-in replace the central reading pane. The pane therefore **selects the mail in Outlook** (`Explorer.CurrentFolder`, `ClearSelection`, `AddToSelection`), and Outlook's normal preview shows it in the middle. A click, and arrow keys through the list (after a 150 ms pause, like the archive preview), do this when the mail still exists in Outlook:
+
+| Hit comes from | Lookup | Otherwise |
+|---|---|---|
+| Outlook source | `GetItemFromID(EntryID, StoreID)`. The EntryID is `hit.itemId`, the store id comes from `accounts --json` (`storeId`) | archive preview |
+| IMAP source | `Message-ID` (DASL `PR_INTERNET_MESSAGE_ID`) in the **same folder** of an Outlook store with the **same address** (`accounts --json`: `address`, `kind`, `storeId`). `INBOX` is the default Inbox of that store | archive preview |
+| PST file source (read directly) | none: not in Outlook | archive preview |
+
+- **Read-only.** The code only looks mails up and changes folder and selection of the active window. It moves, flags and edits nothing. Whether Outlook marks the mail as read after the selection depends on the user's Outlook setting *Reading pane › Mark items as read when selection changes*; the add-in cannot prevent that.
+- **Archive-only mails** (gone from Outlook, other address, PST) show the preview in the pane, as before. The pane says *Selected in Outlook …* when Outlook shows the mail.
+- **Back to where I was.** The first jump remembers the folder and selected mail of the active window; a link in the status line goes back (and forgets the place). Further jumps keep the first place.
+- **Layout.** From a pane width of 640 px the preview sits to the right of the result list, narrower it stays below. The width is taken at 96 dpi and follows scaling.
+- **Limits.** The lookup by Message-ID looks only in the folder with the archived path (no search through a whole store; IMAP folders that Outlook names differently, such as a localized Inbox, are handled only for `INBOX`). An Outlook account configured by file path only (no store id) cannot be found. The active Explorer is used, which is not always the window of the pane. A view that hides the mail (filter) refuses the selection: the pane then shows the archive preview.
+- **Tested** with a fake Outlook (decision, return, layout). The COM side (`ComOutlookExplorer`) has **not** been run against a real Outlook in this brief: the live test needs the add-in registered in the user's Outlook and moves the window of their running session.
+
 ### Limits and good to know
 
 - **Pane factory only at start.** Office hands over the factory (`ICustomTaskPaneConsumer.CTPFactoryAvailable`) only when Outlook starts the add-in; if it is switched on later (`COMAddIn.Connect = true` in a running session), it does not come (measured, Office 16.0.20625). Then, and on every error while creating the pane, the same pane opens as a **window attached to Outlook** (not modal, owned by the Outlook main window, to the right of the Explorer, no taskbar entry, no search button of its own) instead of docked. After an Outlook restart it is docked. Proven are the interface (see above), the ActiveX control (can be activated through its ProgID by an OLE container `AxHost`, registration and class are right) and `CreateCTP` with a fake factory; creating a real pane by Office can be checked only after the restart.

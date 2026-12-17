@@ -87,6 +87,11 @@ public sealed record SearchQuery
     public DateTimeOffset? From { get; init; }
     public DateTimeOffset? To { get; init; }
     public bool? HasAttachments { get; init; }
+    /// <summary>
+    /// Address view: list the same mail once when two messages share Message-ID and date and belong to the same group (address).
+    /// Display only; the archive is unchanged. Needs <see cref="IAccountGrouping"/> mappings to know the groups.
+    /// </summary>
+    public bool CollapseDuplicates { get; init; }
     public SearchSort Sort { get; init; } = SearchSort.DateDesc;
     public int Skip { get; init; }
     public int Take { get; init; } = 200;

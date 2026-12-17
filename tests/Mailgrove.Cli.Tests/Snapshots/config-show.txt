@@ -24,6 +24,7 @@ settings.accounts[].retention.archiveOlderThanDays:number
 settings.accounts[].retention.deleteFromSourceAfterArchive:boolean
 settings.accounts[].retention.deleteOlderThanDays:number
 settings.accounts[].retention.permanentDelete:boolean
+settings.imports[]:empty
 settings.integration.autostartInTray:boolean
 settings.integration.quickSearchEnabled:boolean
 settings.integration.quickSearchHotkey:string
@@ -60,5 +61,6 @@ settings.storages[].imapUser:null
 settings.storages[].kind:string
 settings.storages[].path:string
 settings.storages[].required:boolean
+settings.ui.archiveView:string
 settings.ui.language:string
 version:number

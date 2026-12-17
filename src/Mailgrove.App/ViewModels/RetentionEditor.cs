@@ -105,6 +105,21 @@ public sealed partial class RetentionEditor : ObservableObject
         if (copies.NeedsWarning) text += " " + L10n.Get("Retention.OnlyCopyHere");
         return text;
     }
+
+    /// <summary>
+    /// Deleting for good needs two required copies (the same rule as the CLI: <c>ConfigurationRetention</c>/<c>ConfigurationEdits</c>).
+    /// With fewer the option is greyed out and <see cref="PermanentBlockedText"/> says why.
+    /// </summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasPermanentBlocked))] private bool _permanentAllowed = true;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasPermanentBlocked))] private string _permanentBlockedText = "";
+    public bool HasPermanentBlocked => PermanentBlockedText.Length > 0;
+
+    public void SetCopies(CopySummary copies)
+    {
+        PermanentAllowed = copies.PermanentAllowed;
+        PermanentBlockedText = copies.PermanentAllowed ? "" : L10n.Format("Retention.PermBlocked", copies.RequiredCount);
+    }
+
     partial void OnPermanentDeleteChanged(bool value) => Apply(a => a.PermanentDelete = value);
 
     private void Apply(Action<AccountItem> set)

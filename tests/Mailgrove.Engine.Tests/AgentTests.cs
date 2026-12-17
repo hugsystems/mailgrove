@@ -18,15 +18,22 @@ public class CommandLineTests
     }
 
     [Fact]
-    public void ImportPst_RequiresPathAndAccount()
+    public void ImportPst_RequiresAPath_AccountIsOptional_AddressAndAnalyzeAreAccepted()
     {
         Assert.NotNull(CommandLine.Parse(["import-pst", "--account", "x"]).Error);
-        Assert.NotNull(CommandLine.Parse(["import-pst", @"D:\a.pst"]).Error);
+
+        var plain = CommandLine.Parse(["import-pst", @"D:\a.pst"]);   // U1: an import entry is created, no account needed
+        Assert.Null(plain.Error);
 
         var ok = CommandLine.Parse(["import-pst", @"D:\a b.pst", "--account", "x"]);
         Assert.Null(ok.Error);
         Assert.Equal(@"D:\a b.pst", ok.Positional);
         Assert.Equal("x", ok.Option("account"));
+
+        var entry = CommandLine.Parse(["import-pst", @"D:\a.pst", "--address", "me@example.test", "--analyze", "--json"]);
+        Assert.Null(entry.Error);
+        Assert.Equal("me@example.test", entry.Option("address"));
+        Assert.True(entry.Flag("analyze"));
     }
 
     [Fact]

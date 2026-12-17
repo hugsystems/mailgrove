@@ -96,6 +96,9 @@ public static class JsonCommands
                 hasAttachments = h.Message.Envelope.HasAttachments,
                 format = h.Message.Envelope.Format == MessageFormat.Msg ? "msg" : "eml",
                 messageId = h.Message.Envelope.MessageIdHeader,
+                // U1: where the mail came from and its id there (the Outlook EntryID for Outlook sources): the pane can select it in Outlook.
+                source = h.Message.Envelope.Source switch { SourceKind.OutlookStore => "outlook", SourceKind.PstFile => "pst", _ => "imap" },
+                itemId = h.Message.Envelope.SourceItemId,
                 snippet = h.Snippet,
             }).ToList();
             output.WriteLine(JsonSerializer.Serialize(new
@@ -117,17 +120,30 @@ public static class JsonCommands
 
     /// <summary>"accounts --json": the accounts of the archive with display name and number of mails (for the account filter of the Outlook pane).</summary>
     public static async Task<int> AccountsAsync(Func<ISearchIndex> openIndex, Func<IReadOnlyList<FolderNode>, IReadOnlyList<FolderNode>> applyNames,
-        string? indexProblem, TextWriter output, CancellationToken ct)
+        string? indexProblem, TextWriter output, CancellationToken ct, AppSettings? settings = null)
     {
         if (indexProblem is not null) return Fail(output, Codes.IndexMissing, indexProblem, 1);
         try
         {
             using var index = openIndex();
             var tree = applyNames(await index.GetFolderTreeAsync(ct).ConfigureAwait(false));
+            AccountSettings? Described(string id) => settings?.Accounts.FirstOrDefault(a => a.Id == id)
+                                                    ?? settings?.Imports.Where(i => i.Id == id).Select(i => i.ToAccount()).FirstOrDefault();
             output.WriteLine(JsonSerializer.Serialize(new
             {
                 version = Version,
-                accounts = tree.Select(n => new { id = n.AccountId, name = n.AccountName, count = n.MessageCount }).ToList(),
+                // kind, address and storeId (the Outlook store id of an Outlook source) let the pane find a mail in Outlook; null when unknown.
+                accounts = tree.Select(n =>
+                {
+                    var a = Described(n.AccountId);
+                    return new
+                    {
+                        id = n.AccountId, name = n.AccountName, count = n.MessageCount,
+                        kind = a is null ? null : a.Kind switch { SourceKind.OutlookStore => "outlook", SourceKind.PstFile => "pst", _ => "imap" },
+                        address = a is null ? null : AddressGroups.AddressOf(a),
+                        storeId = a is { Kind: SourceKind.OutlookStore } ? a.OutlookStoreId : null,
+                    };
+                }).ToList(),
             }, Json));
             return 0;
         }

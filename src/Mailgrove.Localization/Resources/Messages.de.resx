@@ -551,7 +551,7 @@ Bitte ändere keine Dateien in packs\ oder journal\.
   <data name="Cli2.OpenWritten" xml:space="preserve"><value>Mail nach {0} geschrieben</value></data>
   <data name="Cli2.OutlookFound" xml:space="preserve"><value>Das klassische Outlook ist installiert.</value></data>
   <data name="Cli2.OutlookMissing" xml:space="preserve"><value>Das klassische Outlook ist nicht installiert.</value></data>
-  <data name="Cli2.PstAddedOnce" xml:space="preserve"><value>PST-Datei als Konto „{0}“ für einen einmaligen Import hinzugefügt.</value></data>
+  <data name="Cli2.PstAddedOnce" xml:space="preserve"><value>PST-Datei als Import „{0}“ hinzugefügt. Starten mit: import-pst &lt;Datei&gt;.</value></data>
   <data name="Cli2.SetupDone" xml:space="preserve"><value>Einrichtung abgeschlossen.</value></data>
   <data name="Cli2.SetupDry" xml:space="preserve"><value>Probelauf: Das würde die Einrichtung schreiben.</value></data>
   <data name="Cli2.CancelNothing" xml:space="preserve"><value>Es läuft nichts.</value></data>
@@ -684,4 +684,21 @@ Bitte ändere keine Dateien in packs\ oder journal\.
   <data name="Help.update.apply" xml:space="preserve"><value>Eine neue Version installieren</value></data>
   <data name="Help.version" xml:space="preserve"><value>Die Version zeigen</value></data>
   <data name="Help.about" xml:space="preserve"><value>Über Mailgrove</value></data>
+  <data name="Cfg.AddressInvalid" xml:space="preserve"><value>„{0}“ ist keine E-Mail-Adresse.</value></data>
+  <data name="Cfg.ImportUnknown" xml:space="preserve"><value>Es gibt keinen Import mit dem Namen „{0}“.</value></data>
+  <data name="Cfg.RemoveImportReason" xml:space="preserve"><value>Entfernt nur den Import-Eintrag „{0}“. Die archivierten Mails bleiben. Die PST-Datei wird nicht verändert.</value></data>
+  <data name="Import.Estimate.LessThanMinute" xml:space="preserve"><value>weniger als eine Minute</value></data>
+  <data name="Import.Estimate.Minutes" xml:space="preserve"><value>etwa {0}–{1} Minuten</value></data>
+  <data name="Import.Estimate.Hours" xml:space="preserve"><value>etwa {0}–{1} Stunden</value></data>
+  <data name="Import.Estimate.Unknown" xml:space="preserve"><value>noch nicht bekannt</value></data>
+  <data name="Cli.ImportAnalysis" xml:space="preserve"><value>{0} Mails in {1} Ordnern, {2}. Geschätzte Dauer: {3}.</value></data>
+  <data name="Cli.ImportAnalysisEmpty" xml:space="preserve"><value>In dieser Datei gibt es keine Mails zum Importieren.</value></data>
+  <data name="Cli.ImportEntryUsed" xml:space="preserve"><value>Import „{0}“ ({1}).</value></data>
+  <data name="Addr.OtherSources" xml:space="preserve"><value>Ohne Adresse</value></data>
+  <data name="Cli2.NoImports" xml:space="preserve"><value>Keine Importe.</value></data>
+  <data name="Cli2.ImportRemoved" xml:space="preserve"><value>Import „{0}“ aus den Einstellungen entfernt. Die archivierten Mails bleiben.</value></data>
+  <data name="Help.import.list" xml:space="preserve"><value>Die einmaligen PST-Importe auflisten</value></data>
+  <data name="Help.import.remove" xml:space="preserve"><value>Einen Import-Eintrag entfernen (die Mails bleiben)</value></data>
+  <data name="Help.Opt.address" xml:space="preserve"><value>E-Mail-Adresse, zu der der Import gehört</value></data>
+  <data name="Help.Opt.analyze" xml:space="preserve"><value>Die Datei nur ansehen: Mails, Größe, Ordner, Dauer</value></data>
 </root>

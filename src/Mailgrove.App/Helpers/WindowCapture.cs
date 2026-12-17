@@ -22,11 +22,16 @@ public static class CaptureOverlay
 
 public static class WindowCapture
 {
-    public static async Task SaveAsync(FrameworkElement root, string path)
+    /// <param name="outputScale">
+    /// Pixel density of the picture (1.0 = 100 %, 1.5 = 150 %); null = the scale of this display. The layout stays the one of the display
+    /// (the window is 1400 x 900 device-independent pixels); only the rendering is made at the other density (start parameter --capture-scale).
+    /// </param>
+    public static async Task SaveAsync(FrameworkElement root, string path, double? outputScale = null)
     {
-        var scale = root.XamlRoot.RasterizationScale;
+        var scale = outputScale ?? root.XamlRoot.RasterizationScale;
         var rtb = new RenderTargetBitmap();
-        await rtb.RenderAsync(root);
+        if (outputScale is null) await rtb.RenderAsync(root);
+        else await rtb.RenderAsync(root, (int)Math.Round(root.ActualWidth * scale), (int)Math.Round(root.ActualHeight * scale));
         int width = rtb.PixelWidth, height = rtb.PixelHeight;
         var xaml = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await rtb.GetPixelsAsync());                 // BGRA8, premultiplied alpha
 
@@ -46,8 +51,11 @@ public static class WindowCapture
         // separately and laid over the page (screenshots of dialogs; only the app's own visuals, as before).
         if (CaptureOverlay.Current is { XamlRoot: not null } overlay)
         {
+            // The smoke layer of a ContentDialog (black, 30 %) is part of the popup layer too: dim the page as the real dialog does.
+            DimForSmokeLayer(pixels);
             var obmp = new RenderTargetBitmap();
-            await obmp.RenderAsync(overlay);
+            if (outputScale is null) await obmp.RenderAsync(overlay);
+            else await obmp.RenderAsync(overlay, (int)Math.Round(overlay.ActualWidth * scale), (int)Math.Round(overlay.ActualHeight * scale));
             var ow = obmp.PixelWidth;
             var oh = obmp.PixelHeight;
             var over = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await obmp.GetPixelsAsync());
@@ -99,6 +107,19 @@ public static class WindowCapture
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
         encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)width, (uint)height, 96 * scale, 96 * scale, pixels);
         await encoder.FlushAsync();
+    }
+
+    /// <summary>Standard ContentDialog smoke layer: black at 30 % opacity over the page (BGRA8, alpha stays 255).</summary>
+    public const int SmokePercent = 30;
+
+    public static void DimForSmokeLayer(byte[] bgra)
+    {
+        for (var i = 0; i < bgra.Length; i += 4)
+        {
+            bgra[i] = (byte)(bgra[i] * (100 - SmokePercent) / 100);
+            bgra[i + 1] = (byte)(bgra[i + 1] * (100 - SmokePercent) / 100);
+            bgra[i + 2] = (byte)(bgra[i + 2] * (100 - SmokePercent) / 100);
+        }
     }
 
     private static Task<string> EnsureFileAsync(string path)

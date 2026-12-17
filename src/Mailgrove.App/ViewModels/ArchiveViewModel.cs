@@ -15,13 +15,49 @@ public sealed partial class ArchiveViewModel : ObservableObject
     private readonly UiContext _ui = new();
     private CancellationTokenSource? _searchCts;
 
-    public ArchiveViewModel(ISearchIndex index, ReadingPaneViewModel reader, Services.ISettingsService settings)
+    private readonly ICredentialStore? _credentials;
+
+    public ArchiveViewModel(ISearchIndex index, ReadingPaneViewModel reader, Services.ISettingsService settings, ICredentialStore? credentials = null)
     {
         _index = index;
         _settings = settings;
+        _credentials = credentials;
         Reader = reader;
         _selectedFolder = AllAccounts;
+        _isAddressView = IsAddressSetting(settings.Current);
     }
+
+    private static bool IsAddressSetting(AppSettings s) => string.Equals(s.Ui.ArchiveView, "addresses", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The folder tree shows one node per e-mail address (true) or one node per account/source (false). The choice is remembered in the settings
+    /// (<c>ui.archiveView</c>). In the address view the same mail from two sources is listed and counted once; the archive is not changed.
+    /// </summary>
+    public bool IsAddressView
+    {
+        get => _isAddressView;
+        private set { if (SetProperty(ref _isAddressView, value)) { OnPropertyChanged(nameof(IsSourcesView)); OnPropertyChanged(nameof(ViewSummary)); } }
+    }
+    private bool _isAddressView;
+
+    public bool IsSourcesView => !IsAddressView;
+
+    /// <summary>The switch above the tree: "Sources" or "Addresses". Saves the choice and builds the tree again.</summary>
+    public async Task SetAddressViewAsync(bool addresses)
+    {
+        var current = _settings.Current;
+        var value = addresses ? "addresses" : "sources";
+        if (!string.Equals(current.Ui.ArchiveView, value, StringComparison.OrdinalIgnoreCase))
+            await _settings.SaveAsync(current with { Ui = current.Ui with { ArchiveView = value } }, CancellationToken.None);
+        IsAddressView = addresses;
+        SelectedFolder = AllAccounts;
+        await InitializeAsync();
+    }
+
+    public string ViewSummary => IsAddressView ? L10n.Get("Archive.ViewAddresses") : L10n.Get("Archive.ViewSources");
+
+    private string? UserNameOf(AccountSettings a) =>
+        a.Kind == SourceKind.Imap && !string.IsNullOrWhiteSpace(a.CredentialTarget) ? _credentials?.Read(a.CredentialTarget!)?.User : null;
 
     public ReadingPaneViewModel Reader { get; }
     public ObservableCollection<FolderItem> FolderRoots { get; } = [];
@@ -46,8 +82,18 @@ public sealed partial class ArchiveViewModel : ObservableObject
     partial void OnDateFromChanged(DateTimeOffset? value) => ScheduleSearch(false);
     partial void OnDateToChanged(DateTimeOffset? value) => ScheduleSearch(false);
     partial void OnOnlyAttachmentsChanged(bool value) => ScheduleSearch(false);
+    private bool _revertingContainer;
+
     partial void OnSelectedFolderChanged(FolderItem value)
     {
+        // "Imports" only holds the imports: it is no scope, so the selection goes back.
+        if (value.IsContainer && !_revertingContainer && _previousFolder is { } back)
+        {
+            _revertingContainer = true;
+            try { SelectedFolder = back; } finally { _revertingContainer = false; }
+            return;
+        }
+        if (!value.IsContainer) _previousFolder = value;
         UnknownAccount = null;   // picking a folder replaces an account filter that came from a link
         OnPropertyChanged(nameof(SearchPlaceholder));
         ScheduleSearch(false);
@@ -89,10 +135,15 @@ public sealed partial class ArchiveViewModel : ObservableObject
         await SearchNowAsync();
     }
 
+    private FolderItem? _previousFolder;   // set in InitializeAsync; the "All accounts" node until then
+
+    /// <summary>Top-level nodes, and the imports inside the "Imports" container.</summary>
+    private IEnumerable<FolderItem> AllRoots => FolderRoots.SelectMany(f => f.IsContainer ? f.Children : [f]);
+
     private FolderItem? FindAccountRoot(string account) =>
-        FolderRoots.FirstOrDefault(f => f.IsAccountRoot && string.Equals(f.AccountId, account, StringComparison.OrdinalIgnoreCase))
-        ?? FolderRoots.FirstOrDefault(f => f.IsGroup && f.MemberAccountIds.Any(m => string.Equals(m, account, StringComparison.OrdinalIgnoreCase)))
-        ?? FolderRoots.FirstOrDefault(f => f.IsAccountRoot && string.Equals(f.Name, account, StringComparison.OrdinalIgnoreCase));
+        AllRoots.FirstOrDefault(f => f.IsAccountRoot && string.Equals(f.AccountId, account, StringComparison.OrdinalIgnoreCase))
+        ?? AllRoots.FirstOrDefault(f => f.IsGroup && f.MemberAccountIds.Any(m => string.Equals(m, account, StringComparison.OrdinalIgnoreCase)))
+        ?? AllRoots.FirstOrDefault(f => f.IsAccountRoot && string.Equals(f.Name, account, StringComparison.OrdinalIgnoreCase));
 
     private static Func<MessageListItem, bool> HasMessageId(string id)
     {
@@ -112,30 +163,57 @@ public sealed partial class ArchiveViewModel : ObservableObject
         try
         {
             // The index only knows account ids; the display names live in the settings.
-            var tree = Engine.FolderTreeNames.Apply(await ReadTreeAsync(ct), _settings.Current);
+            var settings = _settings.Current;
+            IsAddressView = IsAddressSetting(settings);
+            _previousFolder ??= AllAccounts;
+            var tree = Engine.FolderTreeNames.Apply(await ReadTreeAsync(ct), settings);
             FolderRoots.Clear();
             // "All accounts" = number of distinct mails (what the unfiltered list shows); a mail in two accounts counts once.
-            // Adding up the account counts would count it twice.
+            // Adding up the account counts would count it twice. In the address view a mail from two sources counts once as well.
             long total;
-            try { total = (await _index.SearchAsync(new SearchQuery { Take = 0 }, ct)).TotalCount; }
+            try { total = (await _index.SearchAsync(new SearchQuery { Take = 0, CollapseDuplicates = IsAddressView }, ct)).TotalCount; }
             catch (Exception ex) when (ex is not OperationCanceledException) { total = tree.Sum(n => n.MessageCount); }
             _accountNames = tree.ToDictionary(n => n.AccountId, n => n.AccountName);
             // hits of grouped accounts name their own account, not the group
-            foreach (var a in _settings.Current.Accounts) _accountNames.TryAdd(a.Id, a.DisplayName);
+            foreach (var a in settings.Accounts) _accountNames.TryAdd(a.Id, a.DisplayName);
+            foreach (var i in settings.Imports) _accountNames.TryAdd(i.Id, i.DisplayName);
             AllAccounts.CountText = Formatting.Count(total);
             FolderRoots.Add(AllAccounts);
+            var roots = new List<FolderItem>();
             foreach (var n in tree)
             {
                 var item = FolderItem.FromNode(n, true);
-                if (item.IsGroup)
+                if (item.IsGroup && item.MemberAccountIds.Count > 1)
                     item.MembersText = L10n.Format("Archive.Members", item.MemberAccountIds.Count) + " " + string.Join(", ", item.MemberAccountIds.Select(id => _accountNames.GetValueOrDefault(id, id)));
-                FolderRoots.Add(item);
+                roots.Add(item);
             }
+            if (IsAddressView)
+            {
+                // "Other sources" (no address) goes last.
+                foreach (var r in roots.Where(r => r.GroupId != AddressGroups.OtherId)) FolderRoots.Add(r);
+                foreach (var r in roots.Where(r => r.GroupId == AddressGroups.OtherId)) FolderRoots.Add(r);
+            }
+            else
+            {
+                // Sources view: the imports (PST files imported once) sit together under "Imports", not among the accounts.
+                var importIds = settings.Imports.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+                foreach (var r in roots.Where(r => r.AccountId is null || !importIds.Contains(r.AccountId))) FolderRoots.Add(r);
+                var imports = roots.Where(r => r.AccountId is not null && importIds.Contains(r.AccountId)).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                if (imports.Count > 0)
+                {
+                    var container = new FolderItem { Name = L10n.Get("Archive.Imports"), Glyph = "\uE8B7", IsContainer = true, CountText = Formatting.Count(imports.Sum(i => ParseCount(i))) };
+                    foreach (var i in imports) container.Children.Add(i);
+                    FolderRoots.Add(container);
+                }
+            }
+            _previousFolder = AllAccounts;
             SelectedFolder = AllAccounts;
         }
         catch (Exception ex) { ErrorText = L10n.Format("Archive.TreeFailed", ex.Message); }
         await SearchNowAsync();
     }
+
+    private static long ParseCount(FolderItem f) => long.TryParse(new string(f.CountText.Where(char.IsDigit).ToArray()), out var n) ? n : 0;
 
     /// <summary>Builds the query from search box, filters and the selected folder.</summary>
     public SearchQuery BuildQuery(int skip = 0)
@@ -152,6 +230,7 @@ public sealed partial class ArchiveViewModel : ObservableObject
             From = DateFrom?.Date is { } f ? new DateTimeOffset(f, TimeZoneInfo.Local.GetUtcOffset(f)) : null,
             To = DateTo?.Date is { } t ? new DateTimeOffset(t.AddDays(1), TimeZoneInfo.Local.GetUtcOffset(t)) : null,
             HasAttachments = OnlyAttachments ? true : null,
+            CollapseDuplicates = IsAddressView,
             Sort = SearchSort.DateDesc,
             Skip = skip,
             Take = PageSize,
@@ -244,8 +323,13 @@ public sealed partial class ArchiveViewModel : ObservableObject
     {
         if (_index is IAccountGrouping grouping)
         {
-            await grouping.SetAccountGroupsAsync(AccountGroups.Mappings(_settings.Current), ct);
-            return await grouping.GetGroupedFolderTreeAsync(ct);
+            var settings = _settings.Current;
+            // Sources: only the manual groups. Addresses: one group per address (manual groups still win).
+            var mappings = IsAddressView
+                ? AddressGroups.Mappings(settings, Mailgrove.Localization.Loc.Get("Addr.OtherSources"), UserNameOf)
+                : AccountGroups.Mappings(settings);
+            await grouping.SetAccountGroupsAsync(mappings, ct);
+            return await grouping.GetGroupedFolderTreeAsync(IsAddressView, ct);
         }
         return await _index.GetFolderTreeAsync(ct);
     }

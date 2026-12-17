@@ -66,6 +66,24 @@ public class RetentionCopiesTests
     }
 
     [Fact]
+    public void PermanentDelete_IsOffered_OnlyWithTwoRequiredLocations_AndTheReasonIsShownOtherwise()
+    {
+        var editor = new RetentionEditor();
+        Assert.True(editor.PermanentAllowed);                      // nothing known yet: no block
+
+        editor.SetCopies(RetentionEditor.SummarizeCopies([Item("main", StorageKind.LocalFolder, true), Item("spare", StorageKind.SmbShare, false)]));
+        Assert.False(editor.PermanentAllowed);
+        Assert.True(editor.HasPermanentBlocked);
+        Assert.Contains("two required", editor.PermanentBlockedText);
+        Assert.Contains("1", editor.PermanentBlockedText);
+
+        editor.SetCopies(RetentionEditor.SummarizeCopies([Item("a", StorageKind.LocalFolder, true), Item("b", StorageKind.SmbShare, true)]));
+        Assert.True(editor.PermanentAllowed);
+        Assert.False(editor.HasPermanentBlocked);
+        Assert.Equal("", editor.PermanentBlockedText);
+    }
+
+    [Fact]
     public void DaysUntilDeletion_HasAMinimumOfOneDay()
     {
         var account = new AccountItem(new AccountSettings { Id = "a", DisplayName = "a", Kind = SourceKind.Imap });

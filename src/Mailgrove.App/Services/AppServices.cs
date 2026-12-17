@@ -92,6 +92,28 @@ public interface IMaintenanceService
     Task<long> EstimateDeletionAsync(string accountId, int olderThanDays, CancellationToken ct);
 }
 
+/// <summary>How an import run ended. <see cref="Result"/> counts what was new, what the archive already had, and what was skipped.</summary>
+public sealed record ImportRunOutcome(bool Cancelled, bool Failed, ImportResult Result, string? Message);
+
+/// <summary>
+/// The one-time PST import behind the import dialog: a quick analysis of the file, and the run itself (in the agent, so that only the agent
+/// writes the archive). The same file again continues where it stopped (own cursor key in the agent).
+/// </summary>
+public interface IImportService
+{
+    /// <summary>Mails, size, folders and a sample read for the time estimate. Reads the file only; never changes it.</summary>
+    Task<PstAnalysis> AnalyzeAsync(string pstPath, CancellationToken ct);
+
+    /// <summary>
+    /// Runs the import and reports progress (processed and total mails) about once a second. Cancelling the token (or <see cref="Cancel"/>)
+    /// stops the run gracefully: what was archived stays and a later start continues.
+    /// </summary>
+    Task<ImportRunOutcome> RunAsync(string pstPath, string? address, IProgress<RunProgress> progress, CancellationToken ct);
+
+    /// <summary>Asks the running agent to stop (cancel.request).</summary>
+    void Cancel();
+}
+
 /// <summary>State of the Outlook (classic) add-in, and installing/removing it (see Integration\OutlookAddinService).</summary>
 public interface IOutlookAddinService
 {

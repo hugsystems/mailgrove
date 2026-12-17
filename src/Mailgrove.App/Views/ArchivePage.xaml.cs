@@ -18,7 +18,34 @@ public sealed partial class ArchivePage : Page
         Reader.Initialize(ViewModel.Reader);
         ViewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArchiveViewModel.SelectedFolder)) SyncTreeSelection(); };
         ViewModel.FolderRoots.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(SyncTreeSelection);
-        Loaded += (_, _) => SyncTreeSelection();
+        Loaded += (_, _) =>
+        {
+            SyncViewSwitch(); SyncTreeSelection();
+            // --dialog merge (only with --demo): opens "Merge with another account" for the first account (screenshots).
+            if (App.StartArgs.TryGetValue("dialog", out var which) && which == "merge")
+                DispatcherQueue.TryEnqueue(async () =>
+                {
+                    await Task.Delay(800);
+                    if (ViewModel.FolderRoots.FirstOrDefault(f => f.IsAccountRoot) is { } first) await MergeAsync(first);
+                });
+        };
+        ViewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArchiveViewModel.IsAddressView)) SyncViewSwitch(); };
+    }
+
+    private bool _syncingSwitch;
+
+    /// <summary>The switch shows the view that is active (it is remembered in the settings).</summary>
+    private void SyncViewSwitch()
+    {
+        _syncingSwitch = true;
+        ViewSwitch.SelectedIndex = ViewModel.IsAddressView ? 1 : 0;
+        _syncingSwitch = false;
+    }
+
+    private async void ViewSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSwitch || ViewSwitch.SelectedIndex < 0 || (ViewSwitch.SelectedIndex == 1) == ViewModel.IsAddressView) return;
+        await SafeAsync.RunAsync(() => ViewModel.SetAddressViewAsync(ViewSwitch.SelectedIndex == 1), "ViewSwitch");
     }
 
     /// <summary>The tree always shows the folder whose mails are listed (initially "All accounts").</summary>
@@ -77,7 +104,7 @@ public sealed partial class ArchivePage : Page
         var candidates = ViewModel.MergeCandidates(source);
         if (candidates.Count == 0)
         {
-            await new ContentDialog { XamlRoot = XamlRoot, Title = L10n.Get("Archive.MergeTitle"), Content = L10n.Get("Archive.NothingToMerge"), CloseButtonText = L10n.Get("Common.Ok") }.ShowAsync();
+            await DialogLayout.Apply(new ContentDialog { XamlRoot = XamlRoot, Title = L10n.Get("Archive.MergeTitle"), Content = L10n.Get("Archive.NothingToMerge"), CloseButtonText = L10n.Get("Common.Ok") }).ShowAsync();
             return;
         }
         var list = new ListView { ItemsSource = candidates, DisplayMemberPath = nameof(FolderItem.Name), SelectionMode = ListViewSelectionMode.Single, MinWidth = 360, MaxHeight = 280 };
@@ -87,12 +114,12 @@ public sealed partial class ArchivePage : Page
             TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
             Text = L10n.Get("Archive.MergeInfo"),
         };
-        var dlg = new ContentDialog
+        var dlg = DialogLayout.Apply(new ContentDialog
         {
             XamlRoot = XamlRoot, Title = L10n.Format("Archive.MergeWith", source.Name), PrimaryButtonText = L10n.Get("Archive.MergeTitle"), CloseButtonText = L10n.Get("Common.Cancel"),
             DefaultButton = ContentDialogButton.Primary, IsPrimaryButtonEnabled = false,
-            Content = new StackPanel { Spacing = 10, Children = { new TextBlock { Text = L10n.Get("Archive.PickOther") }, list, name, info } },
-        };
+            Content = new StackPanel { Spacing = DialogLayout.FieldSpacing, Children = { new TextBlock { Text = L10n.Get("Archive.PickOther") }, list, name, info } },
+        });
         list.SelectionChanged += (_, _) => dlg.IsPrimaryButtonEnabled = list.SelectedItem is not null;
         if (await dlg.ShowAsync() == ContentDialogResult.Primary && list.SelectedItem is FolderItem other)
             await ViewModel.MergeAsync(source, other, string.IsNullOrWhiteSpace(name.Text) ? null : name.Text);
@@ -100,11 +127,11 @@ public sealed partial class ArchivePage : Page
 
     private async Task DissolveAsync(FolderItem group)
     {
-        var dlg = new ContentDialog
+        var dlg = DialogLayout.Apply(new ContentDialog
         {
             XamlRoot = XamlRoot, Title = L10n.Format("Archive.DissolveTitle", group.Name), PrimaryButtonText = L10n.Get("Archive.Dissolve"), CloseButtonText = L10n.Get("Common.Cancel"), DefaultButton = ContentDialogButton.Close,
             Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = L10n.Get("Archive.DissolveInfo") },
-        };
+        });
         if (await dlg.ShowAsync() == ContentDialogResult.Primary) await ViewModel.DissolveAsync(group);
     }
 

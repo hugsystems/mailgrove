@@ -13,6 +13,6 @@ public sealed class LegacyAccountsCommand : CliCommand
     {
         if (!ctx.Json) return Task.FromResult(ctx.Usage(Loc.Format("Cli2.NeedsJson", "accounts")));
         return JsonCommands.AccountsAsync(() => ctx.Root.CreateIndex(ctx.Settings), tree => Mailgrove.Engine.FolderTreeNames.Apply(tree, ctx.Settings),
-            AgentProgram.IndexProblem(ctx.Settings), ctx.Out, ctx.Ct);
+            AgentProgram.IndexProblem(ctx.Settings), ctx.Out, ctx.Ct, ctx.Settings);
     }
 }

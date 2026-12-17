@@ -19,6 +19,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IMaintenanceService _maintenance;
     private readonly ICredentialStore _credentials;
     private readonly IOutlookStoreCatalog _stores;
+    private readonly IOutlookAccountDiscovery? _discovery;
     private AppSettings _loaded;
     private CancellationTokenSource? _testCts;
 
@@ -39,8 +40,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(ISettingsService settings, IStorageService storage, IMaintenanceService maintenance,
         ICredentialStore credentials, IOutlookStoreCatalog stores, UiPreferences prefs,
         IOutlookAddinService? addin = null, IQuickSearchService? quickSearch = null, ISyncService? sync = null,
-        IImapConnectionTester? imapTester = null, IOutlookPresence? presence = null)
+        IImapConnectionTester? imapTester = null, IOutlookPresence? presence = null, IOutlookAccountDiscovery? discovery = null)
     {
+        _discovery = discovery;
         _presence = presence ?? AssumeClassicOutlook.Instance;
         _settings = settings; _storage = storage; _maintenance = maintenance; _credentials = credentials; _stores = stores;
         _addin = addin; _quickSearch = quickSearch; _sync = sync;
@@ -51,6 +53,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _loaded = settings.Current;
         Load(_loaded);
         Accounts.CollectionChanged += OnAccountsChanged;
+        Imports.CollectionChanged += OnImportsChanged;
         Storages.CollectionChanged += (_, e) => { HookStorages(e); UpdateStorageSummary(); ApplySync(); RequestSave(); };
         foreach (var st in Storages) st.PropertyChanged += OnStorageChanged;
         _settings.Changed += OnSettingsChanged;
@@ -107,9 +110,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         RequestSave();
     }
 
+    private void OnImportsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null) foreach (ImportItem i in e.OldItems) i.PropertyChanged -= OnImportChanged;
+        if (e.NewItems is not null) foreach (ImportItem i in e.NewItems) i.PropertyChanged += OnImportChanged;
+        OnPropertyChanged(nameof(HasImports));
+        RequestSave();
+    }
+
+    private void OnImportChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ImportItem.EmailAddress)) RequestSave();
+    }
+
     private void OnAccountChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AccountItem.DisplayName) or nameof(AccountItem.Enabled) or nameof(AccountItem.ArchiveOlderThanDays)
+        if (e.PropertyName is nameof(AccountItem.DisplayName) or nameof(AccountItem.EmailAddress) or nameof(AccountItem.Enabled) or nameof(AccountItem.ArchiveOlderThanDays)
             or nameof(AccountItem.DeleteFromSource) or nameof(AccountItem.DeleteOlderThanDays) or nameof(AccountItem.PermanentDelete))
             RequestSave();
     }
@@ -124,7 +140,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (e.PropertyName is nameof(StorageItem.DisplayName) or nameof(StorageItem.Path) or nameof(StorageItem.Kind)
             or nameof(StorageItem.CredentialTarget) or nameof(StorageItem.Required) or nameof(StorageItem.Enabled))
+        {
+            if (e.PropertyName is nameof(StorageItem.Required) or nameof(StorageItem.Enabled)) UpdateStorageSummary();
             RequestSave();
+        }
     }
 
     /// <summary>The archive tree merged or split accounts and saved: take the new groups over so the next save does not undo them.</summary>
@@ -138,7 +157,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             try
             {
                 foreach (var item in Accounts) item.SetGroup(current.Accounts.FirstOrDefault(a => a.Id == item.Id)?.AccountGroupId);
-                _loaded = _loaded with { AccountGroups = current.AccountGroups };
+                // the archive page remembers its view, the import dialog adds imports: take both over so the next save does not undo them
+                _loaded = _loaded with { AccountGroups = current.AccountGroups, Ui = _loaded.Ui with { ArchiveView = current.Ui.ArchiveView } };
+                foreach (var entry in current.Imports.Where(c => Imports.All(i => i.Id != c.Id))) Imports.Add(new ImportItem(entry));
             }
             finally { _loading = false; }
         });
@@ -268,6 +289,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     public UiPreferences Prefs { get; }
     public ObservableCollection<AccountItem> Accounts { get; } = [];
 
+    /// <summary>One-time PST imports (U1). Not accounts: no retention, nothing runs by itself.</summary>
+    public ObservableCollection<ImportItem> Imports { get; } = [];
+    public bool HasImports => Imports.Count > 0;
+
     // ---- storage targets
     public ObservableCollection<StorageItem> Storages { get; } = [];
     public ObservableCollection<StorageTestLine> TestLines { get; } = [];
@@ -305,6 +330,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         var enabled = Storages.Where(s => s.Enabled).ToList();
         NoRequiredTarget = !enabled.Any(s => s.Required);
+        Retention.SetCopies(RetentionEditor.SummarizeCopies(Storages));
         StorageSummary = Formatting.StorageText(enabled.Count(s => s.IsOnline), enabled.Count, Storages.Count - enabled.Count);
     }
 
@@ -382,6 +408,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         Accounts.Clear();
         foreach (var a in s.Accounts) { var item = new AccountItem(a); Revalidate(item); Accounts.Add(item); }
         SelectedAccount = Accounts.FirstOrDefault();
+        Imports.Clear();
+        foreach (var i in s.Imports) Imports.Add(new ImportItem(i));
         _loading = wasLoading;
     }
 
@@ -398,7 +426,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         Storages = Storages.Select(s => s.ToSettings()).ToList(),
         SharePath = "",
         PstImport = Enum.IsDefined(typeof(PstImportMode), PstImportIndex) ? (PstImportMode)PstImportIndex : PstImportMode.Auto,
-        Ui = new UiSettings { Language = LanguageSetting(LanguageIndex) },
+        Ui = _loaded.Ui with { Language = LanguageSetting(LanguageIndex) },
+        Imports = Imports.Select(i => i.ToSettings()).ToList(),
         Schedule = _loaded.Schedule with
         {
             Enabled = ScheduleModeIndex != 2,
@@ -918,17 +947,44 @@ public sealed partial class SettingsViewModel : ObservableObject
         return item;
     }
 
-    /// <summary>"Alte PST einmalig importieren": taken by manual runs only, never deleted from.</summary>
-    public AccountItem AddPstImportOnce(string path)
+    /// <summary>
+    /// "Remove import entry": only the entry goes. The archived emails stay (the archive is append-only) and the PST file is never changed;
+    /// the confirmation says exactly that (<see cref="RemoveImportText"/>).
+    /// </summary>
+    public void RemoveImport(ImportItem item)
     {
-        var name = Path.GetFileNameWithoutExtension(path);
-        var item = new AccountItem(new AccountSettings
+        Imports.Remove(item);
+        OnPropertyChanged(nameof(HasImports));
+    }
+
+    public static string RemoveImportText(ImportItem item) => Loc.Format("Cfg.RemoveImportReason", item.DisplayName);
+
+    /// <summary>
+    /// The IMAP accounts of the Outlook profile for "Take over from Outlook" (server, port, encryption, user and address are known; the password is not).
+    /// Empty without Outlook or without discovery.
+    /// </summary>
+    public async Task<IReadOnlyList<DiscoveredAccount>> DiscoverImapAccountsAsync(CancellationToken ct = default)
+    {
+        if (_discovery is null) return [];
+        try
         {
-            Id = UniqueId("pst-import-" + name), DisplayName = "PST-Import " + name, Kind = SourceKind.PstFile, PstFilePath = path, OneTimeImport = true,
-        });
-        Revalidate(item);
-        Accounts.Add(item); SelectedAccount = item;
-        return item;
+            var all = await Task.Run(() => _discovery.DiscoverAsync(ct), ct);
+            return all.Where(d => d.Imap is not null && d.Type == OutlookAccountType.Imap).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return []; }
+    }
+
+    /// <summary>The prefilled IMAP form for a discovered account (everything except the password, all editable).</summary>
+    public static ImapAccountForm FormFromDiscovered(DiscoveredAccount d) => ImapAccountForm.FromDiscovered(d);
+
+    /// <summary>"Add this account directly via IMAP" for a mailbox in Outlook that is an IMAP OST: the discovered account with the same address, or null.</summary>
+    public async Task<ImapAccountForm?> ImapFormForOstAsync(AccountItem item, CancellationToken ct = default)
+    {
+        var address = AddressGroups.Normalize(item.EmailAddress);
+        var storeId = item.ToSettings().OutlookStoreId;
+        var match = (await DiscoverImapAccountsAsync(ct)).FirstOrDefault(d =>
+            (storeId is not null && d.Store?.StoreId == storeId) || (address is not null && AddressGroups.Normalize(d.EmailAddress) == address));
+        return match is null ? null : ImapAccountForm.FromDiscovered(match);
     }
 
     public Task<IReadOnlyList<OutlookStoreInfo>> ListOutlookStoresAsync() => _stores.ListStoresAsync(CancellationToken.None);
