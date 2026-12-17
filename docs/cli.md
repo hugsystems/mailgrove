@@ -1,10 +1,8 @@
 # Command line: `mailgrove`
 
-Everything you can do in the Mailgrove window you can do from the command line, so that scripts and AI agents can run Mailgrove without the GUI.
-There is no network interface: no HTTP listener, no open port. The command line runs locally only.
+Everything the window does, the command line does too. Scripts can run Mailgrove without the GUI. There is no network interface: no listener, no open port.
 
-`mailgrove.exe` is the same program as `Mailgrove.Agent.exe` (a copy of the apphost next to it). `Mailgrove.Agent.exe` stays for the scheduled task, the
-app and the Outlook add-in. The installer puts the folder of `mailgrove.exe` on the user PATH (a new terminal is needed). A copy built from source is called by its full path.
+`mailgrove.exe` is the same program as `Mailgrove.Agent.exe`. The agent name stays for the scheduled task, the app and the Outlook add-in. The installer puts `mailgrove.exe` on your PATH (open a new terminal). A build from source needs its full path.
 
 ## Grammar
 
@@ -12,8 +10,7 @@ app and the Outlook add-in. The installer puts the folder of `mailgrove.exe` on 
 mailgrove <noun> <verb> [arguments] [options]
 ```
 
-Options may stand anywhere after the command; `--name=value` works too; `--` ends the options (an argument that starts with a dash goes behind it).
-`mailgrove --help`, `mailgrove <noun> --help` and `mailgrove <noun> <verb> --help` explain every level.
+Options can stand anywhere after the command. `--name=value` works too. `--` ends the options. `--help` works at every level.
 
 ### Options for every command
 
@@ -36,22 +33,17 @@ Options may stand anywhere after the command; `--name=value` works too; `--` end
 | 4 | The archive (storage location) is not reachable. |
 | 130 | Cancelled (Ctrl+C, `mailgrove cancel`, or "no" at a question). |
 
-Code 4 is an addition to the list of the first draft (0, 1, 2, 3, 130); the app and the Outlook add-in already relied on it.
-
 ## JSON output
 
-`--json` prints exactly one JSON object on stdout; messages for people go to stderr. Every object has `"version": 1`.
-Errors have the same shape on every command (exit code 1, 2, 3, 4 or 130 with it):
+`--json` prints one JSON object on stdout. Messages for people go to stderr. Every object has `"version": 1`. Errors look the same on every command:
 
 ```json
 { "version": 1, "error": { "code": "not-found", "message": "No account 'x'." } }
 ```
 
-Codes seen so far: `usage`, `not-found`, `exists`, `invalid`, `blocked`, `confirmation-required`, `settings-invalid`, `already-running`, `share-unreachable`, `cancelled`,
-`not-supported`, `failed`. Messages are written for people and are translated; scripts should use `code` and the exit code.
+Codes: `usage`, `not-found`, `exists`, `invalid`, `blocked`, `confirmation-required`, `settings-invalid`, `already-running`, `share-unreachable`, `cancelled`, `not-supported`, `failed`. Messages are translated. Scripts should use `code` and the exit code.
 
-The schema is fixed by snapshot tests (`tests/Mailgrove.Cli.Tests/Snapshots/*.txt`: one line per property path and type). A field is only added, never renamed or removed,
-without raising `version`. What each command prints:
+Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields are only added, never renamed or removed, unless `version` goes up. What each command prints:
 
 | Command | Top-level fields |
 |---|---|
@@ -79,26 +71,20 @@ without raising `version`. What each command prints:
 | `credential test` | `ok`, `target`, `message` |
 | `update check` | `supported`, `currentVersion`, `updateAvailable`; with an update also `latestVersion`, `critical`, `notes` (`version`, `text`) |
 
-Arrays that were empty when the snapshot was taken (`attachments[]`, `cc[]`, `problems[]`) are fixed as arrays, but not by the shape of their elements.
-
 ## Passwords
 
-No option takes a password as its value, so a password never shows up in the process list, in shell history or in a log. Give it on standard input or by the name of an
-environment variable:
+No option takes a password as its value, so it never shows up in the process list, shell history or logs. Pass it on standard input or through an environment variable:
 
 ```
 echo %PW% | mailgrove credential set anna --user anna@example.com --password-stdin
 mailgrove credential set anna --user anna@example.com --password-env MAILGROVE_IMAP_PASSWORD
 ```
 
-`--password <value>`, `--pass <value>` and `--password=<value>` are refused with exit code 2, and the message does not repeat the value. Passwords are kept in the Windows
-Credential Manager, never in `settings.json`, never in `config export` and never in `--json` output. `credential test` and `account test` log in with the stored password and
-print only whether it worked.
+`--password <value>`, `--pass <value>` and `--password=<value>` are refused with exit code 2. Passwords live in the Windows Credential Manager, never in `settings.json`, `config export` or `--json` output. `credential test` and `account test` only say whether the login worked.
 
 ## Dangerous actions
 
-These need `--yes` when there is no terminal (a script, an agent). At a terminal the command asks once; anything but "y" cancels with exit code 130.
-Without a terminal and without `--yes` they refuse with exit code 2 and the code `confirmation-required`, and change nothing.
+These need `--yes` without a terminal. At a terminal the command asks once, and anything but "y" cancels (exit code 130). Without a terminal and without `--yes` they change nothing and exit with code 2 (`confirmation-required`).
 
 | Action | Why |
 |---|---|
@@ -108,14 +94,13 @@ Without a terminal and without `--yes` they refuse with exit code 2 and the code
 | `restore <path>` on a PC that already has accounts | Replaces the settings (the old file stays as `settings.json.bak`). |
 | `setup` on a PC that already has a settings file | Replaces storage locations. |
 
-`--dry-run` shows what would happen and changes nothing (`retention set`, `schedule set`, `config import`, `account remove`, `storage remove`, `storage refill`, `restore`, `setup`).
-The safety rules of the window apply unchanged, because the command line uses the same rules (`Mailgrove.Composition`, `ConfigurationRetention` and `ConfigurationEdits`):
+`--dry-run` shows what would happen and changes nothing (`retention set`, `schedule set`, `config import`, `account remove`, `storage remove`, `storage refill`, `restore`, `setup`). The window and the command line share the same safety rules:
 
-- the wait before deleting is at least 1 day (a smaller value is raised to 1, with a warning);
-- deleting needs at least one required storage location; deleting for good needs at least two;
-- a storage location that deleting depends on cannot be removed, switched off or made optional;
-- a one-time PST import and an OST store never delete from their source;
-- deleting stays off for the pause after a restore, until it is confirmed.
+- The wait before deleting is at least 1 day. A smaller value is raised, with a warning.
+- Deleting needs one required storage location. Deleting for good needs two.
+- A location that deleting depends on cannot be removed, switched off or made optional.
+- A one-time PST import and an OST store never delete from their source.
+- After a restore, deleting stays off until you confirm it.
 
 ## Commands
 
@@ -166,12 +151,11 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `update check` / `update apply` | Only for an installed copy (Setup.exe, MSI). `apply` downloads and installs when the command ends; it refuses while an archive run is active (exit 3). |
 | `version` / `about [--licenses]` | |
 
-The first flat commands of the agent (`sync`, `accounts`, `import-pst`, `rebuild-index`, `test-storage`) still work for old scripts and are not listed in the help.
+The old flat commands (`sync`, `accounts`, `import-pst`, `rebuild-index`, `test-storage`) still work and are not listed in the help.
 
 ## GUI action → CLI command
 
-The same table is `ParityMap` in `Mailgrove.Composition`. A test (`ParityTests`) reads every `[RelayCommand]` in the ViewModels and fails when one has no row here,
-and when this table differs from `ParityMap`.
+This table is `ParityMap` in `Mailgrove.Composition`. `ParityTests` fails when a `[RelayCommand]` has no row here or when the table differs from `ParityMap`.
 
 <!-- parity-table:start -->
 | GUI action | CLI command | Note |
@@ -229,9 +213,7 @@ and when this table differs from `ParityMap`.
 
 ## Known gaps
 
-- **GUI and CLI share the rules by copy, not by one code path.** The safety rules of the CLI are in `Mailgrove.Composition` (`ConfigurationRetention`, `ConfigurationEdits`,
-  `ConfigurationValidator`) and are tested there. The window still has its own copies (`RetentionEditor`, `AccountItem`, `SettingsPage`, `OnboardingViewModel`). They agree today, but nothing
-  forces them to. The next step is to call the shared services from those ViewModels.
-- **`update check` and `update apply`** work for an installed copy only. A build from source or the portable zip has no installer to update it: `update check` prints `supported: false` and `update apply` exits with code 1.
-- **`open` and `account discover` need classic Outlook.** They are covered by the shared code and by unit tests with a fake session, but were not run against Outlook here.
-- **`addin`, `autostart` and the scheduled task** change the registry and the Task Scheduler. The tests replace both with a fake, so only the arguments and the stored settings are tested.
+- **GUI and CLI share the rules by copy.** The CLI rules live in `Mailgrove.Composition` (`ConfigurationRetention`, `ConfigurationEdits`, `ConfigurationValidator`). The window has its own copies (`RetentionEditor`, `AccountItem`, `SettingsPage`, `OnboardingViewModel`). They agree today, but nothing forces it.
+- **`update check` and `update apply`** only work for an installed copy. A build from source or the portable zip prints `supported: false`, and `update apply` exits with code 1.
+- **`open` and `account discover`** need classic Outlook. Unit tests cover them with a fake session, not with Outlook.
+- **`addin`, `autostart` and the scheduled task** change the registry and Task Scheduler. Tests use fakes, so only the arguments and stored settings are checked.
