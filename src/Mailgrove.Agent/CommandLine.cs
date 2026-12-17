@@ -15,7 +15,7 @@ public static class CommandLine
     private static readonly Dictionary<string, Spec> Commands = new(StringComparer.OrdinalIgnoreCase)
     {
         ["run"] = new(["account"], ["scheduled", "dry-run-delete"], false, false, []),
-        ["import-pst"] = new(["account"], [], true, true, ["account"]),
+        ["import-pst"] = new(["account", "address"], ["analyze", "json"], true, true, []),
         ["verify"] = new([], ["deep"], false, false, []),
         ["rebuild-index"] = new([], [], false, false, []),
         ["search"] = new(["limit", "account", "folder", "from", "to"], ["json"], true, true, []),
@@ -33,7 +33,8 @@ public static class CommandLine
 
         Commands:
           run [--account <id>] [--scheduled] [--dry-run-delete]   Archive run (--dry-run-delete: rehearse the deleting only)
-          import-pst <path> --account <id>                        One-off PST import
+          import-pst <path> [--address <email>] [--analyze]       One-time PST import as an import entry (not an account);
+                                                                  the same file again continues. --analyze: mails, size, folders, time.
           verify [--deep]                                         Check the archive; one line per storage location
           rebuild-index                                           Rebuild the search index from the archive
           search [--json] [--limit <n>] [--account <id>] [--folder <path>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] "<query>"

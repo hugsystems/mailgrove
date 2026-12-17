@@ -162,10 +162,13 @@ public sealed class CliSafetyTests : IDisposable
         var pst = Path.Combine(_h.Dir, "old.pst");
         File.WriteAllText(pst, "x");
         _h.Seed(Base());
-        Assert.Equal(0, (await _h.RunAsync("account", "add", "pst", pst, "--once", "--id", "alt")).Exit);
-        var once = await _h.RunAsync("retention", "set", "alt", "--delete", "--yes");
+        Assert.Equal(0, (await _h.RunAsync("account", "add", "pst", pst, "--once")).Exit);
+        Assert.DoesNotContain(_h.Settings.Accounts, a => a.OneTimeImport);   // U1: a one-time import is an import entry, not an account
+        var import = Assert.Single(_h.Settings.Imports);
+        // An import is no account: there is nothing to switch deleting on for.
+        var once = await _h.RunAsync("retention", "set", import.Id, "--delete", "--yes");
         Assert.Equal(1, once.Exit);
-        Assert.False(_h.Settings.Accounts.Single(a => a.Id == "alt").Retention.DeleteFromSourceAfterArchive);
+        Assert.DoesNotContain(_h.Settings.Accounts, a => a.Retention.DeleteFromSourceAfterArchive);
 
         DeletePause.Set(_h.Dir, DateTimeOffset.UtcNow, "archive-1");
         var paused = await _h.RunAsync("retention", "set", "mail", "--delete", "--yes", "--json");

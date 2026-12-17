@@ -54,7 +54,8 @@ public sealed class SettingsService
             var isObject = root.ValueKind == JsonValueKind.Object;
             var hasStorages = isObject && root.TryGetProperty("storages", out var st) && st.ValueKind == JsonValueKind.Array;
             settings = MigrateStorages(settings, hasStorages);
-            return isObject && !root.TryGetProperty("schemaVersion", out _) ? MigrateToV2(settings, root) : settings;
+            settings = isObject && !root.TryGetProperty("schemaVersion", out _) ? MigrateToV2(settings, root) : settings;
+            return ImportMigration.Apply(settings);   // U1: "PST imported once" accounts become import entries
         }
         catch (JsonException ex)
         {

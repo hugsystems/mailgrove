@@ -19,8 +19,17 @@ public sealed class FolderItem
     public string MembersText { get; set; } = "";
     public string CountText { get; set; } = "";
     public string Glyph { get; init; } = ""; // folder
+    /// <summary>Segoe Fluent "Mail": the icon of an address node in the address view.</summary>
+    public const string AddressGlyph = "\uE715";
+    /// <summary>The badge after the count (several sources behind the node) shows only when it has a tooltip to explain it.</summary>
+    public bool HasMembersBadge => IsGroup && MembersText.Length > 0;
     /// <summary>Accessible name of the tree node (screen reader, UI Automation).</summary>
     public override string ToString() => $"{Name} ({CountText})";
+
+    /// <summary>A node that only holds others ("Imports" in the sources view). It is not a search scope and cannot be selected.</summary>
+    public bool IsContainer { get; init; }
+    /// <summary>Address view: the node stands for one e-mail address (or "Other sources") and may hold several sources.</summary>
+    public bool IsAddress => GroupId is not null && GroupId.StartsWith("addr:", StringComparison.Ordinal) && FolderPath.Length == 0;
 
     public bool IsAccountRoot => AccountId is not null && FolderPath.Length == 0;
     public ObservableCollection<FolderItem> Children { get; } = [];
@@ -36,7 +45,7 @@ public sealed class FolderItem
             GroupId = groupId,
             MemberAccountIds = isRoot && groupId is not null ? n.MemberAccountIds ?? [] : [],
             CountText = Formatting.Count(n.MessageCount),
-            Glyph = isRoot ? (groupId is not null ? "\uE902" : "") : "",
+            Glyph = isRoot ? (groupId is null ? "" : groupId.StartsWith("addr:", StringComparison.Ordinal) ? AddressGlyph : "\uE902") : "",
         };
         foreach (var c in n.Children) item.Children.Add(FromNode(c, false, groupId));
         return item;

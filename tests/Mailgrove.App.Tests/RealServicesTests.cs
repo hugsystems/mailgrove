@@ -117,6 +117,9 @@ public class RealRunServiceTests
     private static void WriteStatus(string dir, EngineRunStatus status) =>
         File.WriteAllText(Path.Combine(dir, "status.json"), JsonSerializer.Serialize(status, SettingsService.JsonOptions));
 
+    /// <summary>Own run-lock name per test, so parallel test runs (and a running Mailgrove) never share the machine-wide mutex.</summary>
+    private static string UniqueLockName() => $@"Local\Mailgrove.Test.{Guid.NewGuid():N}";
+
     [Fact]
     public async Task IdleStatus_ShowsLastRunNextRunAndShare_AndHistoryNewestFirst()
     {
@@ -127,7 +130,7 @@ public class RealRunServiceTests
         await history.AppendAsync(new RunHistoryEntry(t0.AddDays(1), t0.AddDays(1).AddMinutes(9), RunState.Failed, 7, 1, 3, 4, ["Konto lima: kaputt"], false));
         WriteStatus(dir.Path, new EngineRunStatus { State = RunState.Failed, ShareReachable = false, NextRunAt = t0.AddDays(2) });
 
-        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)));
+        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)), UniqueLockName());
 
         Assert.False(svc.Status.IsRunning);
         Assert.Null(svc.Status.Progress);
@@ -145,7 +148,7 @@ public class RealRunServiceTests
     {
         using var dir = new TempFolder();
         WriteStatus(dir.Path, new EngineRunStatus { State = RunState.Running, CurrentAccountId = "lima", Phase = "Enumerate", Processed = 5 });
-        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)));
+        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)), UniqueLockName());
         Assert.False(svc.Status.IsRunning);      // nobody holds the run lock: the agent crashed
     }
 
@@ -153,11 +156,12 @@ public class RealRunServiceTests
     public void RunningStatus_WithRunLockHeld_ShowsProgressWithAccountDisplayName()
     {
         using var dir = new TempFolder();
-        using var lockHolder = SingleInstance.TryAcquire();
+        var lockName = UniqueLockName();
+        using var lockHolder = SingleInstance.TryAcquire(lockName);
         Assert.NotNull(lockHolder);               // the "agent"
         WriteStatus(dir.Path, new EngineRunStatus { State = RunState.Running, CurrentAccountId = "lima", Phase = "Enumerate", Processed = 42, Total = 100 });
 
-        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)));
+        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)), lockName);
 
         Assert.True(svc.Status.IsRunning);
         var p = svc.Status.Progress!;
@@ -169,7 +173,7 @@ public class RealRunServiceTests
     public async Task StatusChanged_IsRaisedWhenTheAgentWritesNewProgress()
     {
         using var dir = new TempFolder();
-        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)));
+        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)), UniqueLockName());
         var raised = new TaskCompletionSource<Mailgrove.App.Services.RunStatus>();
         svc.StatusChanged += (_, s) => { if (s.LastRun is not null) raised.TrySetResult(s); };
 
@@ -185,7 +189,7 @@ public class RealRunServiceTests
     public void Cancel_WritesTheCancelRequestForTheAgent()
     {
         using var dir = new TempFolder();
-        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)));
+        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)), UniqueLockName());
         svc.Cancel();
         Assert.True(File.Exists(CancelRequest.PathFor(dir.Path)));
     }
@@ -195,7 +199,7 @@ public class RealRunServiceTests
     {
         using var dir = new TempFolder();
         var old = Environment.GetEnvironmentVariable(Mailgrove.Composition.AgentProcess.OverrideEnvironmentVariable);
-        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)));
+        using var svc = new RealRunService(new StubSettings(Settings(dir.Path)), UniqueLockName());
         // The test host folder has no Mailgrove.Agent.exe.
         if (Mailgrove.Composition.AgentProcess.Locate() is not null) return;
         var ex = await Assert.ThrowsAsync<FileNotFoundException>(() => svc.StartAsync(default));

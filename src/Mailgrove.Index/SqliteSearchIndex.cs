@@ -189,6 +189,7 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
                 group_name TEXT NOT NULL
             ) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS ix_account_groups_group ON account_groups(group_id);
+            CREATE INDEX IF NOT EXISTS ix_messages_message_id ON messages(message_id);
             CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
                 subject, from_addr, to_addr, body, attachments,
                 tokenize = 'unicode61 remove_diacritics 2',
@@ -542,6 +543,15 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
             if (locSource) where.AddRange(locConds);
             else where.Add($"EXISTS (SELECT 1 FROM locations l WHERE l.msg_id = {idCol} AND {string.Join(" AND ", locConds)})");
         }
+        if (q.CollapseDuplicates)
+        {
+            // Keep the message with the lowest id of each (Message-ID, date) pair inside one group (address). Display only.
+            const string grpA = "COALESCE((SELECT group_id FROM account_groups WHERE account_id = la.account_id), la.account_id)";
+            const string grpB = "COALESCE((SELECT group_id FROM account_groups WHERE account_id = lb.account_id), lb.account_id)";
+            where.Add($"NOT EXISTS (SELECT 1 FROM messages me JOIN messages d ON d.message_id = me.message_id AND d.date = me.date AND d.id < me.id " +
+                      $"WHERE me.id = {idCol} AND me.message_id IS NOT NULL AND me.message_id <> '' " +
+                      $"AND EXISTS (SELECT 1 FROM locations la JOIN locations lb ON lb.msg_id = d.id WHERE la.msg_id = me.id AND {grpA} = {grpB}))");
+        }
         var whereSql = where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where);
         var source = useFts ? "fts" : locSource ? "locations l" : "messages m";
         var distinct = locSource ? "DISTINCT " : "";
@@ -723,7 +733,9 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
         }, ct);
     }
 
-    public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(CancellationToken ct)
+    public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(CancellationToken ct) => GetGroupedFolderTreeAsync(false, ct);
+
+    public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(bool collapseDuplicates, CancellationToken ct)
     {
         ThrowIfDisposed();
         ct.ThrowIfCancellationRequested();
@@ -784,17 +796,22 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
                 if (path.Length == 0) cond = "1=1";
                 else if (subtree)
                 {
-                    cond = "(folder_path = $p COLLATE NOCASE OR (folder_path >= $lo COLLATE NOCASE AND folder_path < $hi COLLATE NOCASE))";
+                    cond = "(l.folder_path = $p COLLATE NOCASE OR (l.folder_path >= $lo COLLATE NOCASE AND l.folder_path < $hi COLLATE NOCASE))";
                     count.Parameters.AddWithValue("$p", path);
                     count.Parameters.AddWithValue("$lo", path + "/");
                     count.Parameters.AddWithValue("$hi", path + "0");
                 }
                 else
                 {
-                    cond = "folder_path = $p COLLATE NOCASE";
+                    cond = "l.folder_path = $p COLLATE NOCASE";
                     count.Parameters.AddWithValue("$p", path);
                 }
-                count.CommandText = $"SELECT COUNT(DISTINCT msg_id) FROM locations WHERE account_id IN ({inList}) AND {cond}";
+                // Collapsing: a message with a Message-ID and a date counts once per (Message-ID, date) inside the group's accounts.
+                var key = collapseDuplicates
+                    ? "CASE WHEN m.message_id IS NULL OR m.message_id = '' OR m.date IS NULL THEN 'i' || l.msg_id ELSE 'm' || m.message_id || '|' || m.date END"
+                    : "l.msg_id";
+                var join = collapseDuplicates ? " JOIN messages m ON m.id = l.msg_id" : "";
+                count.CommandText = $"SELECT COUNT(DISTINCT {key}) FROM locations l{join} WHERE l.account_id IN ({inList}) AND {cond}";
                 return (long)count.ExecuteScalar()!;
             }
 

@@ -25,9 +25,13 @@ public sealed class RealRunService : IRunService, IDisposable
     private RunStatus _status;
     private string _signature = "";
 
-    public RealRunService(ISettingsService settings)
+    private readonly string? _instanceName;
+
+    /// <param name="instanceName">Name of the run lock (the agent's mutex). Null = the machine-wide default; tests pass their own so parallel runs do not share it.</param>
+    public RealRunService(ISettingsService settings, string? instanceName = null)
     {
         _settings = settings;
+        _instanceName = instanceName;
         _status = Compute();
         _signature = Signature(_status);
         _timer = new Timer(_ => Poll(), null, BusyInterval, BusyInterval);
@@ -107,9 +111,9 @@ public sealed class RealRunService : IRunService, IDisposable
         id is null ? "" : _settings.Current.Accounts.FirstOrDefault(a => a.Id == id)?.DisplayName ?? id;
 
     /// <summary>The run lock is the mutex of the agent; if we can take it, nobody runs (and status.json is stale).</summary>
-    private static bool IsRunLockHeld()
+    private bool IsRunLockHeld()
     {
-        using var gate = SingleInstance.TryAcquire();
+        using var gate = SingleInstance.TryAcquire(_instanceName);
         return gate is null;
     }
 

@@ -41,6 +41,7 @@
     <Compile Include="..\..\src\Mailgrove.App\Services\Real\RealSettingsService.cs" Link="Linked\RealSettingsService.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\Real\RealRunService.cs" Link="Linked\RealRunService.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\Real\RealServices.cs" Link="Linked\RealServices.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Real\ImportSkippedParser.cs" Link="Linked\ImportSkippedParser.cs" />
     <!-- Integration (O2): hotkey, add-in service, shell registration; view models of the archive and the quick search. -->
     <Compile Include="..\..\src\Mailgrove.App\Services\Integration\Hotkey.cs" Link="Linked\Hotkey.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\Integration\HotkeyManager.cs" Link="Linked\HotkeyManager.cs" />
@@ -70,6 +71,9 @@
     <Compile Include="..\..\src\Mailgrove.App\Helpers\SafeAsync.cs" Link="Linked\SafeAsync.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\ImapConnection.cs" Link="Linked\ImapConnection.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\Fakes\FakeAccountDiscovery.cs" Link="Linked\FakeAccountDiscovery.cs" />
+    <!-- U1: import dialog. -->
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\ImportViewModel.cs" Link="Linked\ImportViewModel.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\ImportItem.cs" Link="Linked\ImportItem.cs" />
   </ItemGroup>
 
   <!-- The same resw files the app uses: L10n reads them, the resource tests compare the languages. -->

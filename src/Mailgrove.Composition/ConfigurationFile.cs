@@ -13,7 +13,7 @@ namespace Mailgrove.Composition;
 public static class ConfigurationFile
 {
     /// <summary>Top-level keys "config set" refuses: they have their own commands with their own safety rules.</summary>
-    private static readonly string[] Guarded = ["accounts", "storages", "accountGroups", "localDataDir", "sharePath", "schemaVersion"];
+    private static readonly string[] Guarded = ["accounts", "imports", "storages", "accountGroups", "localDataDir", "sharePath", "schemaVersion"];
 
     public static string Export(AppSettings s) => JsonSerializer.Serialize(s, SettingsService.JsonOptions);
 
@@ -31,7 +31,8 @@ public static class ConfigurationFile
             // An older file is migrated the way SettingsService.Load does it.
             var hasStorages = root.TryGetProperty("storages", out var st) && st.ValueKind == JsonValueKind.Array;
             s = SettingsService.MigrateStorages(s, hasStorages);
-            return !root.TryGetProperty("schemaVersion", out _) ? SettingsService.MigrateToV2(s, root) : s;
+            s = !root.TryGetProperty("schemaVersion", out _) ? SettingsService.MigrateToV2(s, root) : s;
+            return ImportMigration.Apply(s);
         }
         catch (JsonException ex)
         {

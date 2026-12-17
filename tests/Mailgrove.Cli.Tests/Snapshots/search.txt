@@ -5,9 +5,11 @@ hits[].folder:string
 hits[].format:string
 hits[].from:string
 hits[].hasAttachments:boolean
+hits[].itemId:string
 hits[].messageId:string
 hits[].sha256:string
 hits[].snippet:string
+hits[].source:string
 hits[].subject:string
 shown:number
 total:number

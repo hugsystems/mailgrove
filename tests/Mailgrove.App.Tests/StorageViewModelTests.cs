@@ -157,7 +157,7 @@ public class StorageViewModelTests
         Assert.True(vm.Storages[1].IsOffline);
         Assert.Contains("nicht gefunden", vm.Storages[1].StatusText);
         Assert.True(vm.Storages[2].IsUnknown);                       // disabled: grey dot
-        Assert.Equal("1/2 storage locations reachable (1 disabled)", vm.StorageSummary);   // the switched-off target is not counted, and the text says so
+        Assert.Equal("1 of 2 storage locations reachable · 1 off", vm.StorageSummary);   // the switched-off target is not counted, and the text says so
         Assert.StartsWith("last confirmed", vm.Storages[0].LastConfirmedText);
     }
 
@@ -226,9 +226,10 @@ public class StorageViewModelTests
     }
 
     [Theory]
-    [InlineData(2, 2, "2/2 storage locations reachable")]
-    [InlineData(1, 2, "1/2 storage locations reachable")]
-    [InlineData(1, 1, "1/1 storage location reachable")]
+    [InlineData(2, 2, "2 storage locations reachable")]
+    [InlineData(1, 2, "1 of 2 storage locations reachable")]
+    [InlineData(1, 1, "1 storage location reachable")]
+    [InlineData(0, 1, "0 of 1 storage location reachable")]
     [InlineData(0, 0, "No storage location active")]
     public void StatusBarText(int reachable, int total, string expected) =>
         Assert.Equal(expected, Formatting.StorageText(reachable, total));

@@ -257,12 +257,12 @@ namespace Mailgrove.OutlookAddin.Tests
         public ManualScheduler Scheduler = new ManualScheduler();
         public SearchPaneView View = null!;
 
-        public static ViewHarness Create(PaneTheme theme, Size? size = null)
+        public static ViewHarness Create(PaneTheme theme, Size? size = null, IOutlookJump? jump = null)
         {
             var h = new ViewHarness();
             var temp = new OpenTempFiles(Path.Combine(Path.GetTempPath(), "mg-v2-" + Guid.NewGuid().ToString("N")));
             var ui = new ControlPost();
-            var model = new SearchPaneModel(h.Client, ui, h.Scheduler, () => new DateTime(2026, 12, 17, 10, 0, 0), new FakeLog());
+            var model = new SearchPaneModel(h.Client, ui, h.Scheduler, () => new DateTime(2026, 12, 17, 10, 0, 0), new FakeLog(), jump);
             var actions = new PaneActions(h.Client, h.Opener, temp, ui, (m, e) => model.ReportInfo(m, e), (q, id) => { }, new FakeLog());
             h.View = new SearchPaneView(model, actions, theme, () => null);
             h.View.Size = size ?? new Size(420, 780);

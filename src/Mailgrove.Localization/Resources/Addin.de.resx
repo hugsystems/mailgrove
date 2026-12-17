@@ -95,4 +95,6 @@
   <data name="Save.FilterEml" xml:space="preserve"><value>E-Mail (*.eml)|*.eml|Alle Dateien (*.*)|*.*</value></data>
   <data name="Save.FilterMsg" xml:space="preserve"><value>Outlook-Nachricht (*.msg)|*.msg|Alle Dateien (*.*)|*.*</value></data>
   <data name="Save.Title" xml:space="preserve"><value>Mail als Datei speichern</value></data>
+  <data name="Pane.InOutlook" xml:space="preserve"><value>In Outlook ausgewählt. Der Lesebereich von Outlook zeigt diese Mail.</value></data>
+  <data name="Pane.BackToOrigin" xml:space="preserve"><value>Zurück, wo ich war</value></data>
 </root>

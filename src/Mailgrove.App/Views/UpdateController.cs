@@ -79,7 +79,7 @@ public sealed class UpdateController : IDisposable
         window.ShowAndActivate();
         var outcome = await CheckAsync(manual: true);
         if (DescribeOutcome(outcome) is { } text && window.Content?.XamlRoot is { } root)
-            await new ContentDialog { XamlRoot = root, Title = "Mailgrove", Content = text, CloseButtonText = L10n.Get("Common.Ok") }.ShowAsync();
+            await DialogLayout.Apply(new ContentDialog { XamlRoot = root, Title = "Mailgrove", Content = text, CloseButtonText = L10n.Get("Common.Ok") }).ShowAsync();
     }
 
     private async Task AutomaticCheckAsync()
@@ -167,7 +167,7 @@ public sealed class UpdateController : IDisposable
 
         var progress = new ProgressBar { Minimum = 0, Maximum = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 12, 0, 0) };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
-        var dialog = new ContentDialog
+        var dialog = DialogLayout.Apply(new ContentDialog
         {
             XamlRoot = root,
             PrimaryButtonText = L10n.Get("Update.Install"),
@@ -175,7 +175,7 @@ public sealed class UpdateController : IDisposable
             CloseButtonText = offer.Critical ? "" : L10n.Get("Update.Skip"),   // a critical release cannot be skipped
             DefaultButton = ContentDialogButton.Primary,
             Content = BuildContent(offer, progress, status),
-        };
+        });
         if (offer.Critical) status.Text = L10n.Get("Update.Critical");
         if (offer.Critical) status.Visibility = Visibility.Visible;
 
@@ -324,14 +324,14 @@ public sealed class UpdateController : IDisposable
     {
         if (window.Content?.XamlRoot is not { } root) return;
         var version = _client.CurrentVersion;
-        var dialog = new ContentDialog
+        var dialog = DialogLayout.Apply(new ContentDialog
         {
             XamlRoot = root,
             Title = L10n.Format("Update.InstalledTitle", version),
             Content = L10n.Get("Update.InstalledText"),
             PrimaryButtonText = L10n.Get("Update.ReleaseNotes"),
             CloseButtonText = L10n.Get("Common.Ok"),
-        };
+        });
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"{VelopackUpdateClient.RepositoryUrl}/releases/tag/v{version}") { UseShellExecute = true }); }
             catch (Exception ex) { CrashLog.Write("Could not open the release notes: " + ex.Message); }

@@ -209,13 +209,13 @@ public partial class App : Application
         {
             try
             {
-                await new Microsoft.UI.Xaml.Controls.ContentDialog
+                await DialogLayout.Apply(new Microsoft.UI.Xaml.Controls.ContentDialog
                 {
                     XamlRoot = root,
                     Title = L10n.Get("Error.Unexpected.Title"),
                     Content = text,
                     CloseButtonText = L10n.Get("Common.Ok"),
-                }.ShowAsync();
+                }).ShowAsync();
             }
             catch (Exception ex) { LogCrash("The error dialog could not be shown (another dialog is open?): " + ex.Message); }
         });

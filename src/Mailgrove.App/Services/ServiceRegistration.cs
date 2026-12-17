@@ -25,6 +25,7 @@ public static class ServiceRegistration
         s.AddSingleton<IRunService, FakeRunService>();
         s.AddSingleton<IStorageService, FakeStorageService>();
         s.AddSingleton<ISyncService, FakeSyncService>();
+        s.AddSingleton<IImportService, FakeImportService>();
         s.AddSingleton<IMaintenanceService, FakeMaintenanceService>();
         s.AddSingleton<IOutlookStoreCatalog, FakeOutlookStoreCatalog>();
         s.AddSingleton<IOutlookAccountDiscovery, FakeOutlookAccountDiscovery>();
@@ -59,6 +60,7 @@ public static class ServiceRegistration
         s.AddSingleton<IRunService, RealRunService>();
         s.AddSingleton<IStorageService>(p => new RealStorageService(p.GetRequiredService<ICredentialStore>()));
         s.AddSingleton<ISyncService, RealSyncService>();
+        s.AddSingleton<IImportService, RealImportService>();
         s.AddSingleton<IMaintenanceService, RealMaintenanceService>();
         s.AddSingleton<IOutlookStoreCatalog, RealOutlookStoreCatalog>();
         s.AddSingleton<IOutlookAccountDiscovery>(_ => new Mailgrove.Sources.Outlook.OutlookAccountDiscovery());

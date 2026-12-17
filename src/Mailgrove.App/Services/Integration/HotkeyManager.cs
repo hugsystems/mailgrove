@@ -54,15 +54,18 @@ public sealed class HotkeyManager : IDisposable
         if (result.IsConflict)
         {
             var alt = FindFreeAlternative(hotkey);
-            var text = L10n.Format("Hotkey.Taken", hotkey.ToDisplayString());
+            var text = L10n.Format("Hotkey.Taken", NoBreak(hotkey.ToDisplayString()));
             text += alt is { } a
-                ? " " + L10n.Format("Hotkey.Suggestion", a.ToDisplayString())
+                ? " " + L10n.Format("Hotkey.Suggestion", NoBreak(a.ToDisplayString()))
                 : " " + L10n.Get("Hotkey.ChooseOther");
             return Current = new HotkeyStatus(HotkeyState.Conflict, text, alt?.ToStorageString());
         }
         return Current = new HotkeyStatus(HotkeyState.Error,
             L10n.Format("Hotkey.Error", hotkey.ToDisplayString(), result.ErrorCode));
     }
+
+    /// <summary>"Strg+Alt+S" must not wrap at "+": U+2060 WORD JOINER after each plus keeps the shortcut on one line.</summary>
+    private static string NoBreak(string shortcut) => shortcut.Replace("+", "+\u2060");
 
     /// <summary>Tries the alternatives for a moment (register and release at once) and returns the first free one.</summary>
     private Hotkey? FindFreeAlternative(Hotkey taken)

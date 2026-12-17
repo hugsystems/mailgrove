@@ -10,7 +10,7 @@ namespace Mailgrove.App.Services.Real;
 /// through <c>sync-progress.json</c> in the local data folder. That file is written by the agent at most once a second; the timer only
 /// reads this local file while a sync runs. The share itself is never polled. Cancel uses the existing cancel.request mechanism.
 /// </summary>
-public sealed class RealSyncService(ISettingsService settings) : ISyncService, IDisposable
+public sealed class RealSyncService(ISettingsService settings, string? instanceName = null) : ISyncService, IDisposable
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
 
@@ -91,9 +91,9 @@ public sealed class RealSyncService(ISettingsService settings) : ISyncService, I
         if (changed) Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private static bool IsRunLockHeld()
+    private bool IsRunLockHeld()
     {
-        using var gate = SingleInstance.TryAcquire();
+        using var gate = SingleInstance.TryAcquire(instanceName);
         return gate is null;
     }
 

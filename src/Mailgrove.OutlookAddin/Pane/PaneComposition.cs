@@ -24,12 +24,13 @@ namespace Mailgrove.OutlookAddin.Pane
         private readonly IAddinLog _log;
         private readonly Action<string?, string?> _showInApp;
         private readonly Func<DateTime> _now = () => DateTime.Now;
+        private readonly Func<object?> _application;
 
         public CtpPaneService Panes { get; private set; }
 
         public PaneComposition(Func<object?> application, IAddinLog log, Action<string?, string?> showInApp)
         {
-            _log = log; _showInApp = showInApp;
+            _log = log; _showInApp = showInApp; _application = application;
             _ui = new ControlPost();
             var addinDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? "";
             _client = new AgentArchiveClient(() => AgentLocator.Find(addinDir, AppExecutable), new ProcessRunner());
@@ -41,9 +42,10 @@ namespace Mailgrove.OutlookAddin.Pane
 
         /// <summary>Test seam: the same wiring with a given client and opener.</summary>
         internal static SearchPaneView CreateView(IArchiveClient client, IMailOpener opener, OpenTempFiles temp, IUiPost ui, IAddinLog log,
-            Action<string?, string?> showInApp, PaneTheme theme, Func<DateTime>? now = null, IScheduler? scheduler = null, Func<PaneTheme>? themeProvider = null)
+            Action<string?, string?> showInApp, PaneTheme theme, Func<DateTime>? now = null, IScheduler? scheduler = null, Func<PaneTheme>? themeProvider = null,
+            IOutlookJump? jump = null)
         {
-            var model = new SearchPaneModel(client, ui, scheduler ?? new TimerScheduler(), now ?? (() => DateTime.Now), log);
+            var model = new SearchPaneModel(client, ui, scheduler ?? new TimerScheduler(), now ?? (() => DateTime.Now), log, jump);
             var actions = new PaneActions(client, opener, temp, ui, (m, e) => model.ReportInfo(m, e), showInApp, log);
             SearchPaneView? view = null;
             view = new SearchPaneView(model, actions, theme, () => AskSavePath(view!), themeProvider);
@@ -52,7 +54,9 @@ namespace Mailgrove.OutlookAddin.Pane
 
         private SearchPaneView CreateView()
         {
-            return CreateView(_client, _opener, _temp, _ui, _log, _showInApp, ThemeDetector.Detect(), _now, null, () => ThemeDetector.Detect());
+            // one jump per pane (per Explorer window): it remembers where that window was before the first jump into Outlook's folders
+            var jump = new OutlookJump(new ComOutlookExplorer(_application, _log), _log);
+            return CreateView(_client, _opener, _temp, _ui, _log, _showInApp, ThemeDetector.Detect(), _now, null, () => ThemeDetector.Detect(), jump);
         }
 
         private static string? AskSavePath(SearchPaneView view)

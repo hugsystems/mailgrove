@@ -46,6 +46,11 @@ public sealed partial class SettingsPage : Page
             }
             // --storage-dialog (only with --demo): opens "Add storage location" and runs test and analysis (screenshots).
             if (App.StartArgs.ContainsKey("storage-dialog")) _ = ShowStorageDialogAsync(null, demo: true);
+            // --dialog imap|imap-edit|remove-account|remove-import|retention-confirm|choose-store (only with --demo): opens that dialog (screenshots).
+            if (App.StartArgs.TryGetValue("dialog", out var demoDialog)) _ = ShowDemoDialogAsync(demoDialog);
+            // --import-dialog analysis|progress|result (only with --demo): opens the import dialog in that state (screenshots).
+            if (App.StartArgs.TryGetValue("import-dialog", out var importStage))
+                _ = ImportDialog.ShowAsync(XamlRoot, null, string.IsNullOrEmpty(importStage) ? "analysis" : importStage);
             if (App.StartArgs.TryGetValue("scroll", out var s) && double.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var f))
                 DispatcherQueue.TryEnqueue(() => Scroller.ChangeView(null, Scroller.ScrollableHeight * f, null, true));
         };
@@ -105,11 +110,11 @@ public sealed partial class SettingsPage : Page
 
     private async Task<ContentDialogResult> ConfirmAsync(string title, string text, string primary, bool danger)
     {
-        var dlg = new ContentDialog
+        var dlg = DialogLayout.Apply(new ContentDialog
         {
             XamlRoot = Root, Title = title, Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = primary, CloseButtonText = L10n.Get("Common.Cancel"), DefaultButton = ContentDialogButton.Close,
-        };
+        });
         if (danger) dlg.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"];
         return await dlg.ShowAsync();
     }
@@ -144,12 +149,12 @@ public sealed partial class SettingsPage : Page
     /// <summary>Confirmation with a third choice (secondary button) next to confirm and cancel.</summary>
     private async Task<ContentDialogResult> ConfirmWithSecondAsync(string title, string text, string primary, string secondary)
     {
-        var dlg = new ContentDialog
+        var dlg = DialogLayout.Apply(new ContentDialog
         {
             XamlRoot = Root, Title = title, Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = primary, SecondaryButtonText = secondary, CloseButtonText = L10n.Get("Common.Cancel"),
             DefaultButton = ContentDialogButton.Secondary,
-        };
+        });
         return await dlg.ShowAsync();
     }
 
@@ -259,7 +264,7 @@ public sealed partial class SettingsPage : Page
         var imapHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] };
         void SyncImapHint() => imapHint.Text = L10n.Format("Dialog.ImapHint", imapForm.BaseFolder.Trim().Length > 0 ? imapForm.BaseFolder.Trim() : "Mailgrove");
         SyncImapHint();
-        var imapPanel = new StackPanel { Spacing = 10, Children = { imapView, imapHint } };
+        var imapPanel = new StackPanel { Spacing = DialogLayout.FieldSpacing, Children = { imapView, imapHint } };
         var name = new TextBox { Header = L10n.Get("Dialog.DisplayName"), PlaceholderText = L10n.Get("Dialog.NamePlaceholder"), Text = existing?.DisplayName ?? (demo ? L10n.Get("Dialog.DemoName") : "") };
         var path = new TextBox { Header = L10n.Get("Dialog.Path"), Text = existing?.Path ?? (demo ? @"\\nas\archive\mail2" : "") };
         var pick = new Button { Content = L10n.Get("Dialog.Browse"), VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Visible };
@@ -276,7 +281,7 @@ public sealed partial class SettingsPage : Page
         var pass = new PasswordBox { Header = L10n.Get("Dialog.Password"), PlaceholderText = editing && !string.IsNullOrEmpty(existing!.CredentialTarget) ? L10n.Get("Dialog.PasswordSaved") : "" };
         var credNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
             Text = L10n.Get("Dialog.CredNote") };
-        var credPanel = new StackPanel { Spacing = 8, Children = { user, pass, credNote } };
+        var credPanel = new StackPanel { Spacing = DialogLayout.FieldSpacing, Children = { user, pass, credNote } };
         var required = new CheckBox { Content = L10n.Get("Dialog.Required"), IsChecked = existing?.Required ?? existing is null };
         var requiredNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
             Text = L10n.Get("Dialog.RequiredNote") };
@@ -482,14 +487,14 @@ public sealed partial class SettingsPage : Page
 
         var panel = new StackPanel
         {
-            Spacing = 10, MinWidth = 880,
+            Spacing = DialogLayout.FieldSpacing, MinWidth = 880,
             Children = { kind, name, pathRow, pathHint, imapPanel, useCred, credPanel, required, requiredNote, enabled, testButton, testBar, testStatus, analysisPanel, error },
         };
-        var dlg = new ContentDialog
+        var dlg = DialogLayout.Apply(new ContentDialog
         {
             XamlRoot = Root, Title = editing ? L10n.Get("Dialog.EditStorage") : L10n.Get("Dialog.AddStorage"), Content = scroller,
             PrimaryButtonText = editing ? L10n.Get("Dialog.Apply") : StorageAnalysisViewModel.AddText, CloseButtonText = L10n.Get("Common.Cancel"), DefaultButton = ContentDialogButton.Primary,
-        };
+        });
         scroller.Content = panel;
         // wide enough for the three buttons of the analysis with their full texts
         dlg.Resources["ContentDialogMaxWidth"] = 1000.0;
@@ -571,7 +576,22 @@ public sealed partial class SettingsPage : Page
     /// </summary>
     private async Task<ImapAccountForm?> ShowImapDialogAsync(ImapAccountForm form, bool editing)
     {
-        var view = new ImapAccountFormView { Form = form, MinWidth = 520 };
+        var view = new ImapAccountFormView { Form = form, MinWidth = 480 };   // a dialog is 548 px wide at most; 24 px padding on each side leaves about 500
+        // "Take over from Outlook": the IMAP accounts of the Outlook profile, everything is filled in except the password. Manual entry stays.
+        ComboBox? takeOver = null;
+        IReadOnlyList<DiscoveredAccount> discovered = [];
+        if (!editing && ViewModel.HasOutlook)
+        {
+            discovered = await ViewModel.DiscoverImapAccountsAsync();
+            if (discovered.Count > 0)
+            {
+                takeOver = new ComboBox { Header = L10n.Get("Settings.TakeOverFromOutlook"), HorizontalAlignment = HorizontalAlignment.Stretch };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(takeOver, "TakeOverFromOutlook");
+                takeOver.Items.Add(L10n.Get("Settings.TakeOverNone"));
+                foreach (var d in discovered) takeOver.Items.Add(string.IsNullOrWhiteSpace(d.EmailAddress) ? d.DisplayName : d.EmailAddress);
+                takeOver.SelectedIndex = 0;
+            }
+        }
         var error = new TextBlock { Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
         var note = new TextBlock
         {
@@ -582,8 +602,23 @@ public sealed partial class SettingsPage : Page
         {
             XamlRoot = Root, Title = editing ? L10n.Get("Dialog.EditImap") : L10n.Get("Dialog.AddImap"), PrimaryButtonText = editing ? L10n.Get("Dialog.Apply") : StorageAnalysisViewModel.AddText,
             CloseButtonText = L10n.Get("Common.Cancel"), DefaultButton = ContentDialogButton.Primary,
-            Content = new ScrollViewer { MaxHeight = 700, Content = new StackPanel { Spacing = 10, Children = { view, error, note } } },
+            Content = new ScrollViewer { MaxHeight = 700, Content = new StackPanel { Spacing = DialogLayout.FieldSpacing } },
         };
+        DialogLayout.Apply(dlg);
+        var stack = (StackPanel)((ScrollViewer)dlg.Content).Content;
+        if (takeOver is not null)
+        {
+            stack.Children.Add(takeOver);
+            stack.Children.Add(new TextBlock { Text = L10n.Get("Settings.TakeOverHint"), Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+            takeOver.SelectionChanged += (_, _) =>
+            {
+                if (takeOver.SelectedIndex <= 0) return;
+                var d = ImapAccountForm.FromDiscovered(discovered[takeOver.SelectedIndex - 1]);
+                form.DisplayName = d.DisplayName; form.Host = d.Host; form.Security = d.Security; form.Port = d.Port; form.User = d.User; form.EmailAddress = d.EmailAddress;
+                view.Form = form; view.FocusFirstEmptyField();   // only the password is left
+            };
+        }
+        stack.Children.Add(view); stack.Children.Add(error); stack.Children.Add(note);
         dlg.PrimaryButtonClick += (_, a) =>
         {
             if (form.Validate(passwordRequired: !editing) is { } problem)
@@ -614,9 +649,12 @@ public sealed partial class SettingsPage : Page
     private async Task AddOutlook_ClickAsync(object sender, RoutedEventArgs e)
     {
         var stores = await ViewModel.ListOutlookStoresAsync();
-        var list = new ListView { ItemsSource = stores, DisplayMemberPath = nameof(OutlookStoreInfo.Description), SelectionMode = ListViewSelectionMode.Single, MinWidth = 380, MaxHeight = 260 };
-        var panel = new StackPanel { Spacing = 10, Children = { new TextBlock { Text = L10n.Get("Dialog.StoresIntro"), TextWrapping = TextWrapping.Wrap }, list } };
-        var dlg = new ContentDialog { XamlRoot = Root, Title = L10n.Get("Dialog.ChooseStore"), Content = panel, PrimaryButtonText = StorageAnalysisViewModel.AddText, CloseButtonText = L10n.Get("Common.Cancel"), IsPrimaryButtonEnabled = false };
+        var list = new ListView { ItemsSource = stores, SelectionMode = ListViewSelectionMode.Single, MinWidth = 380, MaxHeight = 260 };
+        // long paths wrap instead of being cut off at the dialog edge
+        list.ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+            "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><TextBlock Text='{Binding Description}' TextWrapping='Wrap' Margin='0,4' /></DataTemplate>");
+        var panel = new StackPanel { Spacing = DialogLayout.FieldSpacing, Children = { new TextBlock { Text = L10n.Get("Dialog.StoresIntro"), TextWrapping = TextWrapping.Wrap }, list } };
+        var dlg = DialogLayout.Apply(new ContentDialog { XamlRoot = Root, Title = L10n.Get("Dialog.ChooseStore"), Content = panel, PrimaryButtonText = StorageAnalysisViewModel.AddText, CloseButtonText = L10n.Get("Common.Cancel"), IsPrimaryButtonEnabled = false });
         list.SelectionChanged += (_, _) => dlg.IsPrimaryButtonEnabled = list.SelectedItem is not null;
         if (await dlg.ShowAsync() == ContentDialogResult.Primary && list.SelectedItem is OutlookStoreInfo s)
             ViewModel.AddOutlookStore(s);
@@ -629,11 +667,48 @@ public sealed partial class SettingsPage : Page
         foreach (var path in await PickPstFilesAsync()) ViewModel.AddPstFile(path);
     }
 
-    private async void AddPstOnce_Click(object sender, RoutedEventArgs e) => await SafeAsync.RunAsync(() => AddPstOnce_ClickAsync(sender, e), "AddPstOnce_Click");
-
-    private async Task AddPstOnce_ClickAsync(object sender, RoutedEventArgs e)
+    private async Task ShowDemoDialogAsync(string which)
     {
-        foreach (var path in await PickPstFilesAsync()) ViewModel.AddPstImportOnce(path);
+        await Task.Delay(400);
+        switch (which)
+        {
+            case "imap": await ShowImapDialogAsync(new ImapAccountForm(), editing: false); break;
+            case "imap-edit":
+                if (ViewModel.Accounts.FirstOrDefault(a => a.IsImap) is { } imap) await ShowImapDialogAsync(ViewModel.EditFormFor(imap), editing: true);
+                break;
+            case "remove-account":
+                if (ViewModel.Accounts.FirstOrDefault() is { } a) await ConfirmAsync(L10n.Get("Account.RemoveTitle"), L10n.Format("Account.RemoveBody", a.DisplayName), L10n.Get("Account.RemoveButton"), true);
+                break;
+            case "remove-import":
+                if (ViewModel.Imports.FirstOrDefault() is { } i) await ConfirmAsync(L10n.Get("Import.RemoveTitle"), SettingsViewModel.RemoveImportText(i), L10n.Get("Import.RemoveButton"), true);
+                break;
+            case "retention-confirm":
+                await ConfirmAsync(L10n.Get("Retention.ConfirmTitle"), L10n.Format("Retention.ConfirmBody", "1,284", L10n.Format("Common.Quoted", "Example Mail"), "365") + " " + L10n.Get("Retention.ConfirmMove"), L10n.Get("Retention.ConfirmButton"), true);
+                break;
+            case "choose-store": await AddOutlook_ClickAsync(this, new RoutedEventArgs()); break;
+        }
+    }
+
+    private async void ImportPst_Click(object sender, RoutedEventArgs e) => await SafeAsync.RunAsync(() => ImportDialog.ShowAsync(Root), "ImportPst_Click");
+
+    private async void RemoveImport_Click(object sender, RoutedEventArgs e) => await SafeAsync.RunAsync(() => RemoveImport_ClickAsync(sender, e), "RemoveImport_Click");
+
+    private async Task RemoveImport_ClickAsync(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is not ImportItem item) return;
+        // The text says exactly what happens: only the entry goes, the emails stay, the PST file is not changed.
+        var r = await ConfirmAsync(L10n.Get("Import.RemoveTitle"), SettingsViewModel.RemoveImportText(item), L10n.Get("Import.RemoveButton"), true);
+        if (r == ContentDialogResult.Primary) ViewModel.RemoveImport(item);
+    }
+
+    /// <summary>"Add this account directly via IMAP" under a mailbox in Outlook that is an IMAP OST: the IMAP dialog, prefilled from Outlook. The OST source stays.</summary>
+    private async void AddImapFromOst_Click(object sender, RoutedEventArgs e) => await SafeAsync.RunAsync(() => AddImapFromOst_ClickAsync(sender, e), "AddImapFromOst_Click");
+
+    private async Task AddImapFromOst_ClickAsync(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is not AccountItem item) return;
+        var form = await ViewModel.ImapFormForOstAsync(item) ?? new ImapAccountForm { EmailAddress = item.EmailAddress, User = item.EmailAddress };
+        if (await ShowImapDialogAsync(form, editing: false) is { } done) ViewModel.AddImapAccount(done);
     }
 
     private static async Task<IReadOnlyList<string>> PickPstFilesAsync()

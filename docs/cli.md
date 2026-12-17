@@ -112,7 +112,9 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `restore <path>` | `--dry-run` |
 | `account list` / `account show <id>` | |
 | `account add imap` | `--host` `--port` `--no-ssl` `--name` `--id` `--email` `--user` `--password-stdin` `--password-env` |
-| `account add pst <file>` | `--once` `--name` `--id` |
+| `account add pst <file>` | `--once` (adds an import entry, not an account) `--name` `--id` |
+| `import-pst <file>` | `--address <email>` `--analyze` (old form: `--account <id>`). A one-time import as an import entry; the same file again continues where it stopped. |
+| `import list` / `import remove <id>` | `remove`: `--dry-run`. Removes only the entry; the archived emails stay and the PST file is not changed. |
 | `account add outlook` | `--store-id` `--store-path` `--name` `--id` `--email` |
 | `account set <id>` | `--name` `--enable` `--disable` `--host` `--port` `--ssl` `--no-ssl` `--email` `--exclude-folder <path>` (repeatable) `--clear-excluded` |
 | `account remove <id>` | `--remove-credential` `--dry-run` |
@@ -151,7 +153,7 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `update check` / `update apply` | Only for an installed copy (Setup.exe, MSI). `apply` downloads and installs when the command ends; it refuses while an archive run is active (exit 3). |
 | `version` / `about [--licenses]` | |
 
-The old flat commands (`sync`, `accounts`, `import-pst`, `rebuild-index`, `test-storage`) still work and are not listed in the help.
+The old flat commands (`sync`, `accounts`, `import-pst`, `rebuild-index`, `test-storage`) still work and are not listed in the help. `import-pst` no longer needs `--account`.
 
 ## GUI action → CLI command
 
@@ -185,7 +187,10 @@ This table is `ParityMap` in `Mailgrove.Composition`. `ParityTests` fails when a
 | Merge accounts | `mailgrove account group merge` |  |
 | Unmerge account | `mailgrove account group unmerge` |  |
 | Rename account group | `mailgrove account group rename` |  |
-| Import PST once | `mailgrove account add pst --once / mailgrove import-pst` |  |
+| Import PST once | `mailgrove import-pst` | --analyze shows mails, size, folders and time first; --address sets the address. |
+| List imports | `mailgrove import list` |  |
+| Remove import entry | `mailgrove import remove` | Needs --yes. Emails stay, the PST file is not changed. |
+| Archive view (sources or addresses) | `mailgrove config set` | Key ui.archiveView: sources or addresses. |
 | List storage locations | `mailgrove storage list` |  |
 | Add storage location | `mailgrove storage add` |  |
 | Edit storage location | `mailgrove storage set` |  |

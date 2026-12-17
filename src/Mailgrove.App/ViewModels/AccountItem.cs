@@ -21,6 +21,7 @@ public sealed partial class AccountItem : ObservableObject
         _deleteFromSource = s.Retention.DeleteFromSourceAfterArchive && DeleteBlockedReason is null;
         _deleteOlderThanDays = s.Retention.DeleteOlderThanDays;
         _permanentDelete = s.Retention.PermanentDelete;
+        _emailAddress = s.EmailAddress ?? "";
     }
 
     /// <summary>Shown next to the "SSL/TLS" switch and in the account list when SSL is off.</summary>
@@ -33,7 +34,19 @@ public sealed partial class AccountItem : ObservableObject
     public SourceKind Kind => _source.Kind;
     public bool IsImap => Kind == SourceKind.Imap;
     public bool OneTimeImport => _source.OneTimeImport;
-    public string? EmailAddress => _source.EmailAddress;
+    /// <summary>
+    /// Address the source belongs to (U1). Prefilled from discovery, editable; a PST without one is listed under "Other sources" in the
+    /// address view. Empty = no address.
+    /// </summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(EmailProblem))] private string _emailAddress;
+
+    /// <summary>Text under the field when the address is not usable, otherwise null. An empty field is fine.</summary>
+    public string? EmailProblem => string.IsNullOrWhiteSpace(EmailAddress) || AddressGroups.Normalize(EmailAddress) is not null ? null : L10n.Format("Account.BadAddress", EmailAddress.Trim());
+
+    /// <summary>A mailbox in Outlook that is an IMAP account's offline copy (OST): adding the account directly via IMAP is more complete.</summary>
+    public bool IsImapOst => Kind == SourceKind.OutlookStore && (_source.OutlookStoreFilePath?.EndsWith(".ost", StringComparison.OrdinalIgnoreCase) ?? false);
+    public static string OstHint => L10n.Get("Account.OstHint");
+    public static string OstSuggestion => L10n.Get("Account.OstSuggestion");
     public string? AccountGroupId => _source.AccountGroupId;
 
     public string KindText => Kind switch
@@ -97,6 +110,7 @@ public sealed partial class AccountItem : ObservableObject
     {
         _source = source;
         DisplayName = source.DisplayName;
+        EmailAddress = source.EmailAddress ?? "";
         OnPropertyChanged(string.Empty);
     }
 
@@ -112,6 +126,8 @@ public sealed partial class AccountItem : ObservableObject
     {
         DisplayName = DisplayName,
         Enabled = Enabled,
+        // an address that is not usable is not saved (the field shows why); an empty one clears it
+        EmailAddress = AddressGroups.Normalize(EmailAddress) ?? (string.IsNullOrWhiteSpace(EmailAddress) ? null : _source.EmailAddress),
         Retention = new RetentionSettings
         {
             ArchiveOlderThanDays = (int)Math.Max(0, double.IsNaN(ArchiveOlderThanDays) ? 0 : ArchiveOlderThanDays),

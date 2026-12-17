@@ -9,9 +9,9 @@
   <data name="Account.DeletesAfter" xml:space="preserve"><value>löscht nach {0} Tagen aus der Quelle</value></data>
   <data name="Account.DeletesNothing" xml:space="preserve"><value>löscht nichts aus der Quelle</value></data>
   <data name="Account.Incomplete" xml:space="preserve"><value>unvollständig</value></data>
-  <data name="Account.KindOutlookStore" xml:space="preserve"><value>Outlook-Datendatei</value></data>
+  <data name="Account.KindOutlookStore" xml:space="preserve"><value>Postfach in Outlook</value></data>
   <data name="Account.KindPstOnce" xml:space="preserve"><value>PST einmalig importiert</value></data>
-  <data name="Account.KindPstOngoing" xml:space="preserve"><value>PST-Datei (laufend)</value></data>
+  <data name="Account.KindPstOngoing" xml:space="preserve"><value>PST-Datei</value></data>
   <data name="Account.MissingPassword" xml:space="preserve"><value>Passwort fehlt</value></data>
   <data name="Account.MissingPst" xml:space="preserve"><value>PST-Datei fehlt</value></data>
   <data name="Account.MissingServer" xml:space="preserve"><value>Server fehlt</value></data>
@@ -131,7 +131,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Dialog.Analysis" xml:space="preserve"><value>Analyse vor dem Hinzufügen</value></data>
   <data name="Dialog.Apply" xml:space="preserve"><value>Übernehmen</value></data>
   <data name="Dialog.Browse" xml:space="preserve"><value>Durchsuchen…</value></data>
-  <data name="Dialog.ChooseStore" xml:space="preserve"><value>Outlook-Datendatei wählen</value></data>
+  <data name="Dialog.ChooseStore" xml:space="preserve"><value>Postfach in Outlook wählen</value></data>
   <data name="Dialog.CredNote" xml:space="preserve"><value>Nötig, wenn die Freigabe nicht in Windows eingebunden ist (zum Beispiel für den automatischen Nachtlauf). Das Passwort liegt im Windows-Anmeldeinformationsspeicher, nie in den Einstellungen. Ohne Anmeldedaten gilt deine Windows-Anmeldung.</value></data>
   <data name="Dialog.DemoName" xml:space="preserve"><value>Büro-Server</value></data>
   <data name="Dialog.DisplayName" xml:space="preserve"><value>Anzeigename</value></data>
@@ -156,7 +156,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Dialog.RowFree" xml:space="preserve"><value>Freier Platz am Speicherort</value></data>
   <data name="Dialog.RowMissing" xml:space="preserve"><value>Es fehlt noch</value></data>
   <data name="Dialog.RowTarget" xml:space="preserve"><value>Der Speicherort</value></data>
-  <data name="Dialog.StoresIntro" xml:space="preserve"><value>Alle Datendateien des Outlook-Profils (klassisches Outlook), auch IMAP- und Exchange-Postfächer. Löschen nach Ablauf der Frist geht nur bei PST-Dateien und direkt per IMAP.</value></data>
+  <data name="Dialog.StoresIntro" xml:space="preserve"><value>Postfächer und Datendateien, die in Outlook offen sind (PST oder OST, klassisches Outlook). Sie werden über Outlook gelesen und bei jedem Lauf archiviert. Löschen nach Ablauf der Frist geht nur bei PST-Dateien und direkt per IMAP.</value></data>
   <data name="Dialog.TestConnection" xml:space="preserve"><value>Verbindung testen</value></data>
   <data name="Dialog.TestFailed" xml:space="preserve"><value>Test fehlgeschlagen: {0}</value></data>
   <data name="Dialog.Testing" xml:space="preserve"><value>Verbindung wird getestet …</value></data>
@@ -165,10 +165,10 @@ Details stehen im Protokoll.</value></data>
   <data name="Dialog.UseSubfolder" xml:space="preserve"><value>Eigenen Unterordner verwenden: {0}</value></data>
   <data name="Dialog.User" xml:space="preserve"><value>Benutzername</value></data>
   <data name="Dialog.UserPlaceholder" xml:space="preserve"><value>z. B. DOMÄNE\name oder name</value></data>
-  <data name="Format.Disabled" xml:space="preserve"><value>({0} deaktiviert)</value></data>
+  <data name="Format.Disabled" xml:space="preserve"><value>· {0} aus</value></data>
   <data name="Format.NoStorage" xml:space="preserve"><value>Kein Speicherort aktiv</value></data>
-  <data name="Format.StorageMany" xml:space="preserve"><value>{0}/{1} Speicherorte erreichbar</value></data>
-  <data name="Format.StorageOne" xml:space="preserve"><value>{0}/1 Speicherort erreichbar</value></data>
+  <data name="Format.StorageMany" xml:space="preserve"><value>{0} von {1} Speicherorten erreichbar</value></data>
+  <data name="Format.StorageOne" xml:space="preserve"><value>{0} von 1 Speicherort erreichbar</value></data>
   <data name="Format.Today" xml:space="preserve"><value>heute {0}</value></data>
   <data name="Format.Unknown" xml:space="preserve"><value>(unbekannt)</value></data>
   <data name="Format.Yesterday" xml:space="preserve"><value>gestern {0}</value></data>
@@ -287,7 +287,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Onb.PstImportName" xml:space="preserve"><value>PST-Import </value></data>
   <data name="Onb.PstLiveSub" xml:space="preserve"><value>PST-Datei laufend archivieren · </value></data>
   <data name="Onb.PstLiveSubOutlook" xml:space="preserve"><value>PST-Datei laufend archivieren · über Outlook · </value></data>
-  <data name="Onb.PstOnceSub" xml:space="preserve"><value>Alte PST einmalig importieren · wird nie verändert · </value></data>
+  <data name="Onb.PstOnceSub" xml:space="preserve"><value>PST-Datei einmal importieren · der Import-Dialog öffnet sich nach der Einrichtung · </value></data>
   <data name="Onb.RetentionHint" xml:space="preserve"><value>Gelöschte Mails landen in „Gelöschte Elemente“. Mailgrove löscht eine Mail erst, wenn sie an allen Pflicht-Speicherorten geprüft ist. Standardmäßig ist das aus.</value></data>
   <data name="Onb.SaveFailed" xml:space="preserve"><value>Die Einstellungen ließen sich nicht speichern: {0}</value></data>
   <data name="Onb.SaveFailedShort" xml:space="preserve"><value>Speichern fehlgeschlagen: {0}</value></data>
@@ -319,8 +319,8 @@ Details stehen im Protokoll.</value></data>
   <data name="Onboarding_Accounts.AutomationProperties.Name" xml:space="preserve"><value>Konten</value></data>
   <data name="Onboarding_AddIMAPAccount.AutomationProperties.Name" xml:space="preserve"><value>IMAP-Konto hinzufügen</value></data>
   <data name="Onboarding_AddIMAPAccount2.Text" xml:space="preserve"><value>IMAP-Konto hinzufügen</value></data>
-  <data name="Onboarding_ArchivePSTFileOngoing.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei laufend archivieren</value></data>
-  <data name="Onboarding_ArchivePSTFileOngoing2.Text" xml:space="preserve"><value>PST-Datei laufend archivieren…</value></data>
+  <data name="Onboarding_ArchivePSTFileOngoing.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei</value></data>
+  <data name="Onboarding_ArchivePSTFileOngoing2.Text" xml:space="preserve"><value>PST-Datei …</value></data>
   <data name="Onboarding_ArchiveTheOutlookDataFile.Content" xml:space="preserve"><value>Stattdessen die Outlook-Datendatei (OST) archivieren</value></data>
   <data name="Onboarding_Back.Content" xml:space="preserve"><value>Zurück</value></data>
   <data name="Onboarding_Browse.AutomationProperties.Name" xml:space="preserve"><value>Netzwerkfreigabe durchsuchen</value></data>
@@ -339,8 +339,8 @@ Details stehen im Protokoll.</value></data>
   <data name="Onboarding_FinishWithoutAFirstRun.Content" xml:space="preserve"><value>Ohne ersten Lauf fertigstellen</value></data>
   <data name="Onboarding_HourlyWhileThePCIs.Content" xml:space="preserve"><value>Stündlich, solange der PC an ist</value></data>
   <data name="Onboarding_IMAPServer.Content" xml:space="preserve"><value>IMAP-Server</value></data>
-  <data name="Onboarding_ImportOldPSTOnce.AutomationProperties.Name" xml:space="preserve"><value>Alte PST einmalig importieren</value></data>
-  <data name="Onboarding_ImportOldPSTOnce2.Text" xml:space="preserve"><value>Alte PST einmalig importieren…</value></data>
+  <data name="Onboarding_ImportOldPSTOnce.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei importieren</value></data>
+  <data name="Onboarding_ImportOldPSTOnce2.Text" xml:space="preserve"><value>PST-Datei importieren …</value></data>
   <data name="Onboarding_ImportPstFile.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei importieren</value></data>
   <data name="Onboarding_ImportPstFile2.Text" xml:space="preserve"><value>PST-Datei importieren…</value></data>
   <data name="Onboarding_LocalPath.AutomationProperties.Name" xml:space="preserve"><value>Pfad des lokalen Ordners</value></data>
@@ -501,8 +501,8 @@ Mailgrove entfernt sie nach dem Archivieren und der Prüfung der Archivkopie aus
   <data name="Settings_Advanced.Header" xml:space="preserve"><value>Erweitert</value></data>
   <data name="Settings_ArchiveFileCheck.Text" xml:space="preserve"><value>Prüfung der Archivdateien</value></data>
   <data name="Settings_ArchiveOnlyMessagesOlderThan.Header" xml:space="preserve"><value>Nur Mails archivieren, die älter sind als (Tage; 0 = alle)</value></data>
-  <data name="Settings_ArchivePSTFileOngoing.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei laufend archivieren</value></data>
-  <data name="Settings_ArchivePSTFileOngoing2.Text" xml:space="preserve"><value>PST-Datei laufend archivieren…</value></data>
+  <data name="Settings_ArchivePSTFileOngoing.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei</value></data>
+  <data name="Settings_ArchivePSTFileOngoing2.Text" xml:space="preserve"><value>PST-Datei …</value></data>
   <data name="Settings_AutomaticOutlookIfInstalled.Content" xml:space="preserve"><value>Automatisch (Outlook, falls installiert)</value></data>
   <data name="Settings_Cancel.AutomationProperties.Name" xml:space="preserve"><value>Nachfüllen abbrechen</value></data>
   <data name="Settings_Cancel.Content" xml:space="preserve"><value>Abbrechen</value></data>
@@ -514,8 +514,8 @@ Mailgrove entfernt sie nach dem Archivieren und der Prüfung der Archivkopie aus
   <data name="Settings_CheckTheArchiveAutomatically.Content" xml:space="preserve"><value>Archiv automatisch prüfen</value></data>
   <data name="Settings_ChooseAStorageLocation.AutomationProperties.Name" xml:space="preserve"><value>Speicherort für den Test</value></data>
   <data name="Settings_ChooseAStorageLocation.PlaceholderText" xml:space="preserve"><value>Speicherort wählen</value></data>
-  <data name="Settings_ChooseOutlookDataFile.AutomationProperties.Name" xml:space="preserve"><value>Outlook-Datendatei wählen</value></data>
-  <data name="Settings_ChooseOutlookDataFile2.Text" xml:space="preserve"><value>Outlook-Datendatei wählen</value></data>
+  <data name="Settings_ChooseOutlookDataFile.AutomationProperties.Name" xml:space="preserve"><value>Postfach in Outlook</value></data>
+  <data name="Settings_ChooseOutlookDataFile2.Text" xml:space="preserve"><value>Postfach in Outlook …</value></data>
   <data name="Settings_ClassicOutlookLosslessMsg.Content" xml:space="preserve"><value>Klassisches Outlook (verlustfrei, .msg)</value></data>
   <data name="Settings_DailyAt.Header" xml:space="preserve"><value>Täglich um</value></data>
   <data name="Settings_DailyAtAFixedTime.Content" xml:space="preserve"><value>Täglich zu einer festen Uhrzeit</value></data>
@@ -535,8 +535,8 @@ Mailgrove entfernt sie nach dem Archivieren und der Prüfung der Archivkopie aus
   <data name="Settings_EverythingRunsLocallyByDefault.Text" xml:space="preserve"><value>Standardmäßig läuft alles lokal. Jeder aktive Speicherort enthält eine vollständige, eigenständig lesbare Kopie des Archivs. Auch ein Netzwerkordner (SMB) ist möglich. Der Suchindex bleibt immer auf diesem PC.</value></data>
   <data name="Settings_FullCheckEveryDays.Header" xml:space="preserve"><value>Vollständig alle (Tage)</value></data>
   <data name="Settings_HourlyWhileThePCIs.Content" xml:space="preserve"><value>Stündlich, solange der PC an ist (Standard)</value></data>
-  <data name="Settings_ImportOldPSTOnce.AutomationProperties.Name" xml:space="preserve"><value>Alte PST einmalig importieren</value></data>
-  <data name="Settings_ImportOldPSTOnce2.Text" xml:space="preserve"><value>Alte PST einmalig importieren…</value></data>
+  <data name="Settings_ImportOldPSTOnce.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei importieren</value></data>
+  <data name="Settings_ImportOldPSTOnce2.Text" xml:space="preserve"><value>PST-Datei importieren …</value></data>
   <data name="Settings_InstallOutlookAddIn.AutomationProperties.Name" xml:space="preserve"><value>Outlook-Add-in installieren oder entfernen</value></data>
   <data name="Settings_InstallOutlookAddIn.Header" xml:space="preserve"><value>Outlook-Add-in installieren</value></data>
   <data name="Settings_InstallOutlookAddIn.OffContent" xml:space="preserve"><value>Nicht installiert</value></data>
@@ -766,4 +766,70 @@ Die Dateien am Speicherort bleiben unverändert. Es wird nichts gelöscht, und d
   <data name="Settings_AutoInstallUpdates.Header" xml:space="preserve"><value>Updates automatisch laden und installieren</value></data>
   <data name="Settings_AutoInstallUpdates.OffContent" xml:space="preserve"><value>Aus</value></data>
   <data name="Settings_AutoInstallUpdates.OnContent" xml:space="preserve"><value>An</value></data>
+  <data name="Archive.Imports" xml:space="preserve"><value>Importe</value></data>
+  <data name="Archive.ViewSources" xml:space="preserve"><value>Quellen</value></data>
+  <data name="Archive.ViewAddresses" xml:space="preserve"><value>Adressen</value></data>
+  <data name="Import.Title" xml:space="preserve"><value>PST-Datei importieren</value></data>
+  <data name="Import.ChooseFile" xml:space="preserve"><value>Datei wählen …</value></data>
+  <data name="Import.ChooseOther" xml:space="preserve"><value>Andere Datei wählen …</value></data>
+  <data name="Import.Address" xml:space="preserve"><value>E-Mail-Adresse</value></data>
+  <data name="Import.AddressHint" xml:space="preserve"><value>Der Import erscheint unter dieser Adresse.</value></data>
+  <data name="Import.AddressOther" xml:space="preserve"><value>Andere</value></data>
+  <data name="Import.Mails.One" xml:space="preserve"><value>{0} Mail</value></data>
+  <data name="Import.Mails.Other" xml:space="preserve"><value>{0} Mails</value></data>
+  <data name="Import.Folders.One" xml:space="preserve"><value>{0} Ordner</value></data>
+  <data name="Import.Folders.Other" xml:space="preserve"><value>{0} Ordner</value></data>
+  <data name="Import.EstimateLine" xml:space="preserve"><value>Geschätzte Dauer: {0}</value></data>
+  <data name="Import.Start" xml:space="preserve"><value>Import starten</value></data>
+  <data name="Import.Continue" xml:space="preserve"><value>Fortsetzen</value></data>
+  <data name="Import.Pause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Import.Cancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="Import.Close" xml:space="preserve"><value>Schließen</value></data>
+  <data name="Import.Analyzing" xml:space="preserve"><value>Datei wird angesehen …</value></data>
+  <data name="Import.Running" xml:space="preserve"><value>Import läuft …</value></data>
+  <data name="Import.Paused" xml:space="preserve"><value>Pausiert. Beim Fortsetzen geht es dort weiter, wo es stand.</value></data>
+  <data name="Import.CancelledText" xml:space="preserve"><value>Abgebrochen. Was archiviert ist, bleibt. Dieselbe Datei erneut zu wählen setzt fort.</value></data>
+  <data name="Import.DoneText" xml:space="preserve"><value>Import fertig.</value></data>
+  <data name="Import.FailedText" xml:space="preserve"><value>Der Import wurde mit einem Fehler beendet.</value></data>
+  <data name="Import.NoMails" xml:space="preserve"><value>In dieser Datei gibt es keine Mails zum Importieren.</value></data>
+  <data name="Import.AnalyzeFailed" xml:space="preserve"><value>Die Datei konnte nicht gelesen werden: {0}</value></data>
+  <data name="Import.BadAddress" xml:space="preserve"><value>„{0}“ ist keine E-Mail-Adresse.</value></data>
+  <data name="Import.Elapsed" xml:space="preserve"><value>Vergangen: {0}</value></data>
+  <data name="Import.ProgressOf" xml:space="preserve"><value>{0} von {1} Mails</value></data>
+  <data name="Import.SizeOf" xml:space="preserve"><value>etwa {0} von {1}</value></data>
+  <data name="Import.Remaining" xml:space="preserve"><value>Noch etwa {0}</value></data>
+  <data name="Import.RemainingUnknown" xml:space="preserve"><value>Restzeit wird berechnet …</value></data>
+  <data name="Import.ResultNew" xml:space="preserve"><value>Neu: {0}</value></data>
+  <data name="Import.ResultAlready" xml:space="preserve"><value>Schon im Archiv: {0}</value></data>
+  <data name="Import.ResultSkipped.One" xml:space="preserve"><value>Übersprungen: {0}</value></data>
+  <data name="Import.ResultSkipped.Other" xml:space="preserve"><value>Übersprungen: {0}</value></data>
+  <data name="Import.Note" xml:space="preserve"><value>Die PST-Datei wird nicht verändert. Der Import läuft nie von selbst erneut.</value></data>
+  <data name="Demo.ImportSkipNoMail" xml:space="preserve"><value>keine Mail</value></data>
+  <data name="Demo.ImportSkipDamaged" xml:space="preserve"><value>Eintrag beschädigt</value></data>
+  <data name="Archive.OtherSourcesAddress" xml:space="preserve"><value>Ohne Adresse</value></data>
+  <data name="Account.BadAddress" xml:space="preserve"><value>„{0}“ ist keine E-Mail-Adresse und wird nicht gespeichert.</value></data>
+  <data name="Account.OstHint" xml:space="preserve"><value>Das ist die Offline-Kopie eines Server-Postfachs von Outlook. Bei IMAP-Postfächern ist es vollständiger, das Konto direkt über IMAP hinzuzufügen.</value></data>
+  <data name="Account.OstSuggestion" xml:space="preserve"><value>Dieses Konto direkt über IMAP hinzufügen</value></data>
+  <data name="Settings.TakeOverFromOutlook" xml:space="preserve"><value>Aus Outlook übernehmen</value></data>
+  <data name="Settings.TakeOverNone" xml:space="preserve"><value>Von Hand eingeben</value></data>
+  <data name="Settings.TakeOverHint" xml:space="preserve"><value>Füllt alles aus, außer dem Passwort.</value></data>
+  <data name="Import.RemoveTitle" xml:space="preserve"><value>Import-Eintrag entfernen?</value></data>
+  <data name="Import.RemoveButton" xml:space="preserve"><value>Eintrag entfernen</value></data>
+  <data name="Settings_PstFileHint.Text" xml:space="preserve"><value>PST-Datei: eine PST auf der Festplatte, sie muss nicht in Outlook offen sein. Postfach in Outlook: ein Postfach oder eine Datendatei, die in Outlook offen ist.</value></data>
+  <data name="Settings_AccountEmail.Header" xml:space="preserve"><value>E-Mail-Adresse</value></data>
+  <data name="Settings_AccountEmail.PlaceholderText" xml:space="preserve"><value>keine (erscheint unter Andere Quellen)</value></data>
+  <data name="Settings_ImportsTitle.Text" xml:space="preserve"><value>Importe</value></data>
+  <data name="Settings_ImportsHint.Text" xml:space="preserve"><value>Einmal importierte PST-Dateien. Das sind keine Konten, und nichts läuft von selbst erneut.</value></data>
+  <data name="Settings_ImportsNone.Text" xml:space="preserve"><value>Noch keine Importe.</value></data>
+  <data name="Settings_RemoveImport.AutomationProperties.Name" xml:space="preserve"><value>Import-Eintrag entfernen</value></data>
+  <data name="Settings_ImportAddress.Header" xml:space="preserve"><value>E-Mail-Adresse</value></data>
+  <data name="Settings_ImportAddress.PlaceholderText" xml:space="preserve"><value>keine (erscheint unter Andere Quellen)</value></data>
+  <data name="Archive_ViewSources.Content" xml:space="preserve"><value>Quellen</value></data>
+  <data name="Archive_ViewAddresses.Content" xml:space="preserve"><value>Adressen</value></data>
+  <data name="Archive_ViewSwitch.AutomationProperties.Name" xml:space="preserve"><value>Baum nach Quellen oder nach Adressen zeigen</value></data>
+  <data name="Format.StorageAllMany" xml:space="preserve"><value>{0} Speicherorte erreichbar</value></data>
+  <data name="Format.StorageAllOne" xml:space="preserve"><value>1 Speicherort erreichbar</value></data>
+  <data name="Import.FileLabel" xml:space="preserve"><value>Datei</value></data>
+  <data name="Import.AnalysisLabel" xml:space="preserve"><value>Analyse</value></data>
+  <data name="Retention.PermBlocked" xml:space="preserve"><value>Endgültiges Löschen braucht mindestens zwei Speicherorte mit Pflicht (jetzt: {0}).</value></data>
 </root>

@@ -9,7 +9,7 @@
 
   <Grid Padding="8,0,8,8" ColumnSpacing="8">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="250" />
+      <ColumnDefinition Width="300" />
       <ColumnDefinition Width="3*" MinWidth="360" />
       <ColumnDefinition Width="4*" MinWidth="400" />
     </Grid.ColumnDefinitions>
@@ -17,8 +17,16 @@
     <!-- Left: account / folder tree -->
     <Border Grid.Column="0" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8"
             BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-      <TreeView x:Uid="Archive_AccountsAndFolders" x:Name="FolderTree" ItemsSource="{x:Bind ViewModel.FolderRoots}" SelectionMode="Single"
-                ItemInvoked="FolderTree_ItemInvoked" ContextRequested="FolderTree_ContextRequested" Margin="0,6">
+      <Grid RowSpacing="8">
+      <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+      <!-- U1: two-way switch above the tree: one node per source, or one node per e-mail address -->
+      <RadioButtons x:Uid="Archive_ViewSwitch" x:Name="ViewSwitch" Grid.Row="0" MaxColumns="2" Margin="12,12,12,0" SelectionChanged="ViewSwitch_SelectionChanged"
+                    AutomationProperties.AutomationId="ArchiveViewSwitch">
+        <RadioButton x:Uid="Archive_ViewSources" MinWidth="0" />
+        <RadioButton x:Uid="Archive_ViewAddresses" MinWidth="0" />
+      </RadioButtons>
+      <TreeView x:Uid="Archive_AccountsAndFolders" x:Name="FolderTree" Grid.Row="1" ItemsSource="{x:Bind ViewModel.FolderRoots}" SelectionMode="Single"
+                ItemInvoked="FolderTree_ItemInvoked" ContextRequested="FolderTree_ContextRequested" Margin="0,0,0,6">
         <TreeView.ItemTemplate>
           <DataTemplate x:DataType="vm:FolderItem">
             <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="True">
@@ -30,12 +38,13 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <!-- Account group: several sources of the same address as one account -->
                 <FontIcon Glyph="&#xE716;" FontSize="11" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                          Visibility="{x:Bind helpers:Vis.Show(IsGroup)}" ToolTipService.ToolTip="{x:Bind MembersText}" />
+                          Visibility="{x:Bind helpers:Vis.Show(HasMembersBadge)}" ToolTipService.ToolTip="{x:Bind MembersText}" />
               </StackPanel>
             </TreeViewItem>
           </DataTemplate>
         </TreeView.ItemTemplate>
       </TreeView>
+      </Grid>
     </Border>
 
     <!-- Middle: filters + hit list -->

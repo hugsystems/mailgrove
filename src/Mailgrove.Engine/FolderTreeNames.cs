@@ -8,6 +8,7 @@ public static class FolderTreeNames
     public static IReadOnlyList<FolderNode> Apply(IReadOnlyList<FolderNode> tree, AppSettings settings)
     {
         var names = settings.Accounts.ToDictionary(a => a.Id, a => a.DisplayName, StringComparer.Ordinal);
+        foreach (var i in settings.Imports) names.TryAdd(i.Id, i.DisplayName);   // an import shows its PST file name
         return tree.Select(n => Rename(n, names)).ToList();
     }
 

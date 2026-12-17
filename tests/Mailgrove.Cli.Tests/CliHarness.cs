@@ -60,6 +60,8 @@ internal sealed class CliHarness : IDisposable
             CreateSources = s => RealBackend.CreateSources(s, Credentials),
             CreateStore = s => RealBackend.CreateStore(s, Credentials),
         };
+        // Never ask GitHub or Velopack from a test: behave like a development build that cannot update itself.
+        Mailgrove.Updates.UpdateClientFactory.Override = () => new NotInstalledUpdateClient();
     }
 
     public string StorageDir => Path.Combine(Dir, "archive");
@@ -84,8 +86,21 @@ internal sealed class CliHarness : IDisposable
         Environment.SetEnvironmentVariable(AppSettings.DataDirEnvironmentVariable, _previousData);
         CliHost.Platform = _previousPlatform;
         CompositionRoot.Current = _previousRoot;
+        Mailgrove.Updates.UpdateClientFactory.Override = null;
         try { Directory.Delete(Dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
+}
+
+/// <summary>A copy that was not installed by Setup.exe/MSI: "update check" reports supported = false.</summary>
+internal sealed class NotInstalledUpdateClient : Mailgrove.Updates.IUpdateClient
+{
+    public bool IsInstalled => false;
+    public string CurrentVersion => "0.0.0";
+    public string? PendingVersion => null;
+    public Task<Mailgrove.Updates.UpdateOffer?> CheckAsync(CancellationToken ct) => Task.FromResult<Mailgrove.Updates.UpdateOffer?>(null);
+    public Task DownloadAsync(Mailgrove.Updates.UpdateOffer offer, Action<int> progress, CancellationToken ct) => throw new InvalidOperationException("Not installed.");
+    public void ApplyAfterExit(Mailgrove.Updates.UpdateOffer offer, bool restart) => throw new InvalidOperationException("Not installed.");
+    public void ApplyPendingNowAndRestart() => throw new InvalidOperationException("Not installed.");
 }
 
 [CollectionDefinition("cli", DisableParallelization = true)]

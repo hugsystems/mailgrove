@@ -5,7 +5,7 @@
     xmlns:helpers="using:Mailgrove.App.Helpers">
 
   <!-- All details of an IMAP server by hand: display name, server, port, encryption, user, password. Plus "Check connection". -->
-  <StackPanel Spacing="10">
+  <StackPanel Spacing="12">
     <!-- for an IMAP storage location the name is in the dialog above -->
     <TextBox x:Uid="ImapForm_DisplayName" x:Name="NameBox"   Text="{x:Bind Form.DisplayName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
              Visibility="{x:Bind helpers:Vis.Hide(ShowBaseFolder), Mode=OneWay}"  />

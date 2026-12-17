@@ -12,7 +12,9 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
     public Task SetAccountGroupsAsync(IReadOnlyList<AccountGroupMapping> mappings, CancellationToken ct) { _groups = mappings; return Task.CompletedTask; }
 
     /// <summary>Accounts of one group appear as one account; folders with the same name are united (like the real index does).</summary>
-    public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(CancellationToken ct)
+    public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(CancellationToken ct) => GetGroupedFolderTreeAsync(false, ct);
+
+    public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(bool collapseDuplicates, CancellationToken ct)
     {
         var plain = FakeData.BuildFolderTree();
         var result = new List<FolderNode>();
@@ -21,7 +23,8 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
         {
             var map = _groups.FirstOrDefault(g => g.AccountId == root.AccountId);
             var members = map is null ? [] : _groups.Where(g => g.GroupId == map.GroupId).ToList();
-            if (map is null || members.Count < 2) { result.Add(root); continue; }
+            // an address node (group id differs from the account id) shows even with one source: it carries the address as its name
+            if (map is null || (members.Count < 2 && map.GroupId == map.AccountId)) { result.Add(root); continue; }
             if (!done.Add(map.GroupId)) continue;
             var nodes = plain.Where(n => members.Any(m => m.AccountId == n.AccountId)).ToList();
             result.Add(new FolderNode(map.GroupId, map.GroupName, "", nodes.Sum(n => n.MessageCount),

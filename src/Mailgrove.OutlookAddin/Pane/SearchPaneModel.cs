@@ -23,7 +23,8 @@ namespace Mailgrove.OutlookAddin.Pane
         public ArchiveErrorKind? ErrorKind { get; set; }
     }
 
-    internal enum PreviewStatus { None, Loading, Ready, Error }
+    /// <summary>InOutlook: the mail is selected in Outlook; Outlook's own reading pane shows it (U1).</summary>
+    internal enum PreviewStatus { None, Loading, Ready, Error, InOutlook }
 
     /// <summary>What the reading preview shows (new instance per change).</summary>
     internal sealed class PreviewState
@@ -82,6 +83,7 @@ namespace Mailgrove.OutlookAddin.Pane
         private readonly IScheduler _scheduler;
         private readonly Func<DateTime> _today;
         private readonly IAddinLog _log;
+        private readonly IOutlookJump? _jump;
         private readonly object _gate = new object();
         private IDisposable? _pending;
         private CancellationTokenSource? _running;
@@ -89,13 +91,17 @@ namespace Mailgrove.OutlookAddin.Pane
         private bool _disposed;
         private bool _accountsRequested;
 
-        public SearchPaneModel(IArchiveClient client, IUiPost ui, IScheduler scheduler, Func<DateTime> today, IAddinLog log)
+        /// <param name="jump">Selects a hit in Outlook when the mail still exists there (null: the pane always shows the archive preview).</param>
+        public SearchPaneModel(IArchiveClient client, IUiPost ui, IScheduler scheduler, Func<DateTime> today, IAddinLog log, IOutlookJump? jump = null)
         {
-            _client = client; _ui = ui; _scheduler = scheduler; _today = today; _log = log;
+            _client = client; _ui = ui; _scheduler = scheduler; _today = today; _log = log; _jump = jump;
             State = new PaneState { Status = PaneStatus.Idle, Message = IdleHint };
         }
 
         public static string IdleHint { get { return AddinTexts.IdleTitle; } }
+
+        /// <summary>The door to Outlook's explorer (null without Outlook, e.g. in tests).</summary>
+        public IOutlookJump? Jump { get { return _jump; } }
 
         /// <summary>Raised on the UI thread.</summary>
         public event Action<PaneState>? StateChanged;
@@ -247,6 +253,7 @@ namespace Mailgrove.OutlookAddin.Pane
                     using (var cts = new CancellationTokenSource(AgentArchiveClient.SearchTimeout))
                     {
                         var accounts = await _client.AccountsAsync(cts.Token).ConfigureAwait(false);
+                        _jump?.SetAccounts(accounts);
                         _ui.Post(() => { if (!_disposed) AccountsLoaded?.Invoke(accounts); });
                     }
                 }
@@ -275,6 +282,15 @@ namespace Mailgrove.OutlookAddin.Pane
                 if (running != null) { try { running.Cancel(); } catch (Exception) { } }
                 var generation = ++_previewGeneration;
                 if (hit == null || string.IsNullOrEmpty(hit.Sha256)) { PublishPreview(new PreviewState { Status = PreviewStatus.None }); return; }
+                if (_jump == null) _log.Info("Preview: no Outlook jump in this pane, showing the archive preview.");
+                if (_jump != null)
+                {
+                    // Outlook first: a mail that is still in Outlook is selected there (Outlook's reading pane shows it), otherwise the archive preview.
+                    // Outlook objects belong to the UI thread; the pause keeps arrow keys through the list from jumping on every row.
+                    PublishPreview(new PreviewState { Status = PreviewStatus.Loading, Hit = hit });
+                    _previewPending = _scheduler.Schedule(PreviewDelay, () => { lock (_gate) { if (generation != _previewGeneration || _disposed) return; } _ui.Post(() => JumpOrPreview(hit, generation)); });
+                    return;
+                }
                 if (_previewCache.TryGetValue(hit.Sha256, out var cached))
                 {
                     PublishPreview(new PreviewState { Status = PreviewStatus.Ready, Hit = hit, Preview = cached });
@@ -282,6 +298,21 @@ namespace Mailgrove.OutlookAddin.Pane
                 }
                 PublishPreview(new PreviewState { Status = PreviewStatus.Loading, Hit = hit });
                 _previewPending = _scheduler.Schedule(PreviewDelay, () => { lock (_gate) { if (generation == _previewGeneration && !_disposed) StartPreview(hit, generation); } });
+            }
+        }
+
+        /// <summary>UI thread. Selects the hit in Outlook if it is there, else shows (or loads) the archive preview.</summary>
+        private void JumpOrPreview(ArchiveHit hit, int generation)
+        {
+            var result = JumpResult.NotInOutlook;
+            try { if (_jump != null) result = _jump.TryShow(hit); }
+            catch (Exception ex) { _log.Warn("Jump failed: " + ex.GetType().Name); }
+            lock (_gate)
+            {
+                if (generation != _previewGeneration || _disposed) return;
+                if (result == JumpResult.Selected) { PublishPreview(new PreviewState { Status = PreviewStatus.InOutlook, Hit = hit }); return; }
+                if (_previewCache.TryGetValue(hit.Sha256, out var cached)) { PublishPreview(new PreviewState { Status = PreviewStatus.Ready, Hit = hit, Preview = cached }); return; }
+                StartPreview(hit, generation);
             }
         }
 

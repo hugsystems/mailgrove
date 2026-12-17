@@ -45,15 +45,16 @@ public static class Formatting
     }
 
     /// <summary>
-    /// Status bar text: "2/2 storage locations reachable". Disabled locations are not counted and the text says so:
-    /// "2/2 storage locations reachable (1 disabled)".
+    /// Status bar and settings header: "2 storage locations reachable", or "1 of 2 storage locations reachable" when one is down.
+    /// Switched-off locations are not counted and the text says so: "2 storage locations reachable · 1 off".
     /// </summary>
     public static string StorageText(int reachable, int total, int disabled = 0)
     {
         var note = disabled > 0 ? " " + L10n.Format("Format.Disabled", disabled) : "";
+        var all = reachable == total;
         return total == 0 ? L10n.Get("Format.NoStorage") + note
-            : total == 1 ? L10n.Format("Format.StorageOne", reachable) + note
-            : L10n.Format("Format.StorageMany", reachable, total) + note;
+            : total == 1 ? (all ? L10n.Get("Format.StorageAllOne") : L10n.Format("Format.StorageOne", reachable)) + note
+            : (all ? L10n.Format("Format.StorageAllMany", total) : L10n.Format("Format.StorageMany", reachable, total)) + note;
     }
 
     public static string Count(long n) => n.ToString("N0", Culture);

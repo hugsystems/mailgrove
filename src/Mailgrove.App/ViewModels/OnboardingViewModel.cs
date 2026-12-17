@@ -16,7 +16,8 @@ public enum OnboardingOrigin { Outlook, ManualImap, PstLive, PstOnce }
 public sealed record SummaryLine(string Label, string Value);
 
 /// <summary>How the assistant was closed: skipped, or finished (and whether the first run was started).</summary>
-public sealed record OnboardingResult(bool Skipped, bool FirstRunStarted);
+/// <param name="ImportPaths">PST files the user chose for a one-time import: no account is made for them; the import dialog opens for each once the setup is saved.</param>
+public sealed record OnboardingResult(bool Skipped, bool FirstRunStarted, IReadOnlyList<string>? ImportPaths = null);
 
 /// <summary>One account in the "Accounts" step: a proposal from Outlook, an IMAP account typed in by hand, or a PST file.</summary>
 public sealed partial class OnboardingAccount : ObservableObject
@@ -608,7 +609,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
             : [.. current.Storages, .. wanted.Where(w => !current.Storages.Any(t => t.Id == w.Id))];
 
         var accounts = new List<AccountSettings>(current.Accounts);
-        foreach (var a in SelectedAccounts)
+        foreach (var a in SelectedAccounts.Where(a => a.Origin != OnboardingOrigin.PstOnce))   // a one-time PST import is no account (U1): see ImportPaths
         {
             var retention = a.Item.ToSettings().Retention;
             AccountSettings final;
@@ -659,6 +660,10 @@ public sealed partial class OnboardingViewModel : ObservableObject
     private static bool SamePath(string a, string b) =>
         string.Equals(a.Trim().TrimEnd('\\'), b.Trim().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The PST files chosen for a one-time import (U1). They are imported with the import dialog after the setup is saved.</summary>
+    public IReadOnlyList<string> ImportPaths => SelectedAccounts.Where(a => a.Origin == OnboardingOrigin.PstOnce)
+        .Select(a => a.Item.ToSettings().PstFilePath).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!).ToList();
+
     /// <summary>Writes credentials and settings, optionally starts the first run, and closes the assistant.</summary>
     public async Task FinishAsync(bool startFirstRun, CancellationToken ct = default)
     {
@@ -675,7 +680,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
                 _ = Task.Run(() => _run.StartAsync(CancellationToken.None));
                 started = true;
             }
-            Closed?.Invoke(this, new OnboardingResult(false, started));
+            Closed?.Invoke(this, new OnboardingResult(false, started, ImportPaths));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

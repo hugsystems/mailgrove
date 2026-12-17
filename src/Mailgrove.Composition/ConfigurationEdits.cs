@@ -53,9 +53,13 @@ public static class ConfigurationEdits
         return WithAccounts(s, s.Accounts.Append(account).ToList());
     }
 
-    /// <summary>A PST file: <paramref name="oneTime"/> = import once (never deleted from), otherwise archived continuously.</summary>
+    /// <summary>
+    /// A PST file: <paramref name="oneTime"/> = import once. That is no account any more (U1): it becomes an import entry
+    /// (<see cref="AddImport"/>). Otherwise the PST is archived continuously as an account.
+    /// </summary>
     public static ConfigurationChange AddPstAccount(AppSettings s, string pstPath, string? id = null, string? displayName = null, bool oneTime = false)
     {
+        if (oneTime) return AddImport(s, pstPath, null, displayName);
         if (string.IsNullOrWhiteSpace(pstPath)) throw Invalid(Loc.Get("Cfg.PstPathMissing"));
         var full = System.IO.Path.GetFullPath(pstPath.Trim());
         if (!File.Exists(full)) throw new ConfigurationException(ConfigurationCodes.NotFound, Loc.Format("Cli.PstNotFound", full));
@@ -69,6 +73,46 @@ public static class ConfigurationEdits
             OneTimeImport = oneTime,
         };
         return WithAccounts(s, s.Accounts.Append(account).ToList());
+    }
+
+    /// <summary>
+    /// A one-time PST import (U1): an entry in <see cref="AppSettings.Imports"/>, never an account. The same file again reuses its entry
+    /// (same id, so the cursor key is the same and a cancelled import continues). A given address replaces the old one; no address keeps it.
+    /// </summary>
+    public static ConfigurationChange AddImport(AppSettings s, string pstPath, string? address, string? displayName = null)
+    {
+        if (string.IsNullOrWhiteSpace(pstPath)) throw Invalid(Loc.Get("Cfg.PstPathMissing"));
+        var full = System.IO.Path.GetFullPath(pstPath.Trim());
+        if (!File.Exists(full)) throw new ConfigurationException(ConfigurationCodes.NotFound, Loc.Format("Cli.PstNotFound", full));
+        string? normalized = null;
+        if (!string.IsNullOrWhiteSpace(address))
+            normalized = AddressGroups.Normalize(address) ?? throw Invalid(Loc.Format("Cfg.AddressInvalid", address.Trim()));
+
+        var existing = s.Imports.FirstOrDefault(i => string.Equals(System.IO.Path.GetFullPath(i.PstFilePath), full, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            var updated = existing with { EmailAddress = normalized ?? existing.EmailAddress };
+            return ConfigurationChange.Of(s with { Imports = s.Imports.Select(i => i.Id == existing.Id ? updated : i).ToList() });
+        }
+        var name = string.IsNullOrWhiteSpace(displayName) ? System.IO.Path.GetFileName(full) : displayName.Trim();
+        var taken = s.Accounts.Select(a => a.Id).Concat(s.Imports.Select(i => i.Id));
+        var entry = new ImportEntry
+        {
+            Id = UniqueId("import-" + AccountIds.Slug(System.IO.Path.GetFileNameWithoutExtension(full)), taken),
+            DisplayName = name,
+            PstFilePath = full,
+            EmailAddress = normalized,
+        };
+        return ConfigurationChange.Of(s with { Imports = s.Imports.Append(entry).ToList() });
+    }
+
+    /// <summary>Removes only the import entry. The archived emails stay (the archive is append-only) and the PST file is never touched.</summary>
+    public static ConfigurationChange RemoveImport(AppSettings s, string id)
+    {
+        var entry = s.Imports.FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ConfigurationException(ConfigurationCodes.NotFound, Loc.Format("Cfg.ImportUnknown", id));
+        return new ConfigurationChange(s with { Imports = s.Imports.Where(i => i.Id != entry.Id).ToList() }, [], true,
+            Loc.Format("Cfg.RemoveImportReason", entry.DisplayName));
     }
 
     /// <summary>A store of the classic Outlook profile (found with "account discover"), identified by store id or file path.</summary>

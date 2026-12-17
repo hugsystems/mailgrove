@@ -72,6 +72,13 @@ public sealed partial class MainWindow : WindowEx
         if (Nav.SelectedItem != Nav.MenuItems[0]) Nav.SelectedItem = Nav.MenuItems[0];
         // Accounts and settings changed: reload the tree. A started first run shows its progress in the status bar.
         await ViewModel.Archive.InitializeAsync();
+        // PST files chosen for a one-time import in the assistant: the import dialog for each (the setup is saved, so the storage is known).
+        if (result.ImportPaths is { Count: > 0 } paths && Content?.XamlRoot is { } root)
+            foreach (var path in paths)
+            {
+                await ImportDialog.ShowAsync(root, path);
+                await ViewModel.Archive.InitializeAsync();
+            }
     }
 
     public void ShowAndActivate()
@@ -205,7 +212,8 @@ public sealed partial class MainWindow : WindowEx
             var dpiScale = Content.XamlRoot?.RasterizationScale ?? 1.0;
             AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Math.Round(1400 * dpiScale), (int)Math.Round(900 * dpiScale)));
             await Task.Delay(TimeSpan.FromSeconds(seconds));
-            await Helpers.WindowCapture.SaveAsync((FrameworkElement)Content, file);
+            double? captureScale = App.StartArgs.TryGetValue("capture-scale", out var cs) && double.TryParse(cs, System.Globalization.CultureInfo.InvariantCulture, out var f) && f > 0 ? f : null;
+            await Helpers.WindowCapture.SaveAsync((FrameworkElement)Content, file, captureScale);
         }
         catch (Exception ex)
         {
