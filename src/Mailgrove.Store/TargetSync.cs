@@ -57,9 +57,14 @@ public sealed record SyncReport(IReadOnlyList<TargetSyncResult> Targets, bool Ca
 }
 
 /// <summary>Check result of one copy of the archive. <see cref="UniqueMessages"/> counts the messages this copy holds (each hash once).</summary>
-public sealed record TargetVerifyResult(StoreTarget Target, bool Reachable, int Packs, int Messages, int UniqueMessages, IReadOnlyList<string> Problems)
+/// <param name="ChainProblemCount">How many of the last <paramref name="Problems"/> come from the GoBD chain check (added by the engine). They are reported
+/// and make <c>verify</c> exit with 1, but they do not pause deleting from the source: a chain can break without tampering. Pack problems do.</param>
+public sealed record TargetVerifyResult(StoreTarget Target, bool Reachable, int Packs, int Messages, int UniqueMessages, IReadOnlyList<string> Problems, int ChainProblemCount = 0)
 {
     public bool Ok => Reachable && Problems.Count == 0;
+
+    /// <summary>The problems of the archive files themselves (hash mismatch, missing or unreadable file): these keep deleting paused.</summary>
+    public IReadOnlyList<string> PackProblems => ChainProblemCount <= 0 ? Problems : Problems.Take(Math.Max(0, Problems.Count - ChainProblemCount)).ToList();
 }
 
 /// <summary>Per-target check plus the number of different messages over all copies (the sum over the copies looks like duplicates).</summary>
@@ -74,7 +79,21 @@ public interface IReplicaStore : IAsyncDisposable
     Task<IReadOnlyList<TargetCopyState>> GetCopyStatesAsync(CancellationToken ct);
     Task<SyncReport> SyncAsync(SyncOptions options, IProgress<SyncProgress>? progress, CancellationToken ct);
     Task<ReplicaVerifyReport> VerifyPerTargetAsync(bool deep, CancellationToken ct);
+
+    // ---- W4 P3: check of single packs (sample, slice with cursor, throttled), one pack target at a time
+
+    /// <summary>The active pack targets (local folders and shares; IMAP targets have no packs).</summary>
+    IReadOnlyList<StoreTarget> PackTargets => [];
+
+    /// <summary>The packs of one target (cheap, opens no pack); null when the target is not reachable.</summary>
+    Task<IReadOnlyList<PackFileInfo>?> ListPacksAsync(string targetId, CancellationToken ct) => throw new NotSupportedException();
+
+    /// <summary>Checks the packs selected by <paramref name="options"/> of one pack target.</summary>
+    Task<TargetPackVerify> VerifyTargetPacksAsync(string targetId, PackVerifyOptions options, CancellationToken ct) => throw new NotSupportedException();
 }
+
+/// <summary>Check of some packs of one target: the per-target result for reports plus the pack details (bytes, cursor, speed).</summary>
+public sealed record TargetPackVerify(TargetVerifyResult Result, PackVerifyResult? Packs);
 
 /// <summary>What a folder looks like before it becomes a storage target.</summary>
 public enum TargetFolderKind

@@ -6,13 +6,13 @@ The installer only installs. Everything else is done afterwards with the [comman
 
 | Way | Install | Uninstall |
 |---|---|---|
-| Setup program | `Mailgrove-win-Setup.exe --silent` (per user, no admin rights; `--installto <folder>` picks another folder) | `%LOCALAPPDATA%\Mailgrove.App\Update.exe --uninstall --silent` |
-| MSI | `msiexec /i Mailgrove-win-Setup.msi /qn` (`VELOPACK_INSTALLDIR="D:\Apps\Mailgrove"` sets the folder) | `msiexec /x Mailgrove-win-Setup.msi /qn` |
+| Setup program | `Mailgrove-Setup.exe --silent` (per user, no admin rights; `--installto <folder>` picks another folder) | `%LOCALAPPDATA%\Mailgrove.App\Update.exe --uninstall --silent` |
+| MSI | `msiexec /i Mailgrove-Setup.msi /qn` (`VELOPACK_INSTALLDIR="D:\Apps\Mailgrove"` sets the folder) | `msiexec /x Mailgrove-Setup.msi /qn` |
 | winget (once accepted) | `winget install HugSystems.Mailgrove --silent` | `winget uninstall HugSystems.Mailgrove --silent` |
 
 The install folder is `%LOCALAPPDATA%\Mailgrove.App`. Settings and the search index stay in `%LOCALAPPDATA%\Mailgrove`. An uninstall leaves them alone.
 
-The installer adds the folder of `mailgrove.exe` to the user PATH (open a new terminal), registers the `mailgrove://` link type, and registers the Outlook add-in if classic Outlook is installed. The uninstaller stops the agent and removes all of that, plus the autostart entry and the scheduled task.
+The installer adds the install folder (`Mailgrove.exe` and `Mailgrove.com`) to the user PATH (open a new terminal), registers the `mailgrove://` link type, and registers the Outlook add-in if classic Outlook is installed. The uninstaller stops the agent (`Mailgrove.Agent.exe`) and removes all of that, plus the autostart entry and the scheduled task.
 
 All three installers update the same way, from GitHub Releases (see [development.md](development.md)). To pin a managed PC to one version, switch *Automatically check for updates* off in Settings › About. It is stored in `updates.json` next to `settings.json`.
 
@@ -84,3 +84,7 @@ Deleting stays paused after a restore until you confirm it.
 - `CliSafetyTests`, `RestoreCliTests`, `JsonSchemaTests`, `ParityTests`, `NoSecretOptionTests`.
 
 Not covered: a real network share (a local folder stands in), the MSI, real Outlook, and the real Credential Manager and Task Scheduler (fakes in the tests).
+
+## Update from 1.1.0
+
+The program was `Mailgrove.App.exe` plus a copy `mailgrove.exe`; it is now `Mailgrove.exe` plus `Mailgrove.com`. The pack ID and the install folder (`%LOCALAPPDATA%\Mailgrove.App`) do not change. Because `mailgrove.exe` and `Mailgrove.exe` differ only in case, 1.2.0 ships without a delta package (Velopack's delta patch would drop the renamed file): the update downloads the full package once (about 80 MB). The release workflow detects such case-only renames by itself. The update hook (it has 15 seconds on update) runs in the new version and re-registers the `mailgrove://` link, the start-with-Windows entry and the Outlook add-in with `Mailgrove.exe`, writes the scheduled task again (it still starts `Mailgrove.Agent.exe`), keeps the PATH entry (the same folder) and deletes the old `mailgrove.exe` and `Mailgrove.App.exe` if they are still there. The release files are called `Mailgrove-Setup.exe`, `Mailgrove-Setup.msi` and `Mailgrove-Portable.zip` (the update feed files keep their names).

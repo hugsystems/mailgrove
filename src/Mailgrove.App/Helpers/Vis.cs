@@ -13,6 +13,10 @@ public static class Vis
     public static bool HasText(string? s) => !string.IsNullOrEmpty(s);
     public static Microsoft.UI.Xaml.Controls.InfoBarSeverity Severity(bool isError) =>
         isError ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success;
+    /// <summary>Archive check box: red on a failed check, informational while there is no result yet, green otherwise.</summary>
+    public static Microsoft.UI.Xaml.Controls.InfoBarSeverity CheckSeverity(bool isError, bool noResultYet) =>
+        isError ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error
+        : noResultYet ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success;
     public static Microsoft.UI.Xaml.Controls.InfoBarSeverity OkOrError(bool ok) =>
         ok ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error;
     public static double Num(double d) => d;

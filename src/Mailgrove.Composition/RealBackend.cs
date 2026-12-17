@@ -46,6 +46,10 @@ public static class RealBackend
             var ordered = StoreTargets.Order(active).Select(t => StoreTargets.ToStoreTarget(t, credentials)).ToList();
             var store = new ReplicatedArchiveStore(ordered, s.LocalDataDir, s.PackTargetBytes, Environment.MachineName,
                 accountNames: StoreTargets.AccountNames(s));
+            // W4/P4: hash chain, read-only attribute and deletion lock; all no-ops while GoBD mode was never used. Read live from settings.json:
+            // a store that stays open (the app keeps one) must see GoBD mode being turned on or off.
+            store.JournalChain = new Mailgrove.Engine.Gobd.GobdJournalChain(
+                Mailgrove.Engine.Gobd.GobdSettingsSource.Live(Path.Combine(s.LocalDataDir, "settings.json"), s.GobdMode));
             return new FlushReportingArchiveStore(store, connections, warn, s.LocalDataDir);
         }
         catch

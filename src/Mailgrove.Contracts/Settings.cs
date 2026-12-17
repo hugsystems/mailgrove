@@ -60,6 +60,38 @@ public sealed record AppSettings
 
     /// <summary>User interface language (settings.json, key "ui"). The app, the agent and the Outlook add-in all read it.</summary>
     public UiSettings Ui { get; init; } = new();
+
+    /// <summary>
+    /// GoBD mode (W4/P4, settings.json key "gobd"). Null = never used (the key is then not written, old files stay byte-identical).
+    /// Read it through <see cref="GobdMode"/>.
+    /// </summary>
+    public GobdSettings? Gobd { get; init; }
+
+    /// <summary>The GoBD settings, never null (off if the key is missing).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public GobdSettings GobdMode => Gobd ?? new GobdSettings();
+}
+
+/// <summary>
+/// GoBD mode, opt-in. Turning it on protects what is archived from then on (hash chain, audit log, deletion lock in the archive);
+/// turning it off only stops new protection, existing locks stay (docs/gobd.md). Mailgrove is not certified.
+/// </summary>
+public sealed record GobdSettings
+{
+    public bool Enabled { get; init; }
+    /// <summary>Retention period in years: 6, 8 or 10. Default 10.</summary>
+    public int RetentionYears { get; init; } = DefaultRetentionYears;
+    /// <summary>When GoBD mode was turned on the first time (UTC).</summary>
+    public DateTimeOffset? EnabledAt { get; init; }
+    /// <summary>When it was last turned off (UTC); null while on or never used.</summary>
+    public DateTimeOffset? DisabledAt { get; init; }
+
+    public const int DefaultRetentionYears = 10;
+    public static readonly IReadOnlyList<int> AllowedRetentionYears = [6, 8, 10];
+
+    /// <summary>The deletion lock is active: while on, and after turning it off (existing locks stay once GoBD mode was used).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LockActive => Enabled || EnabledAt is not null;
 }
 
 /// <summary>Language of the user interface: "system" (follow Windows), "en" or "de". See <see cref="Mailgrove.Localization.UiLanguage"/>.</summary>
@@ -333,6 +365,10 @@ public sealed record VerificationSettings
     public int SampleRecentDays { get; init; } = 7;
     public int SamplePercent { get; init; } = 2;
     public int FullEveryDays { get; init; } = 30;
+    /// <summary>Read speed limit of the background check in MB/s (0 = unlimited). Keeps the PC and the network usable.</summary>
+    public int MaxMegabytesPerSecond { get; init; } = 40;
+    /// <summary>One run checks for at most this long; a full check that is not finished goes on in the next run (cursor).</summary>
+    public int MaxMinutesPerRun { get; init; } = 20;
 }
 
 public sealed record AccountSettings

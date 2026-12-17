@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Mailgrove.Contracts;
@@ -191,8 +191,58 @@ public sealed class SettingsService
     {
         BackupOldVersion();
         BackupLastValid();
+        var previous = ReadTextOrNull();
+        settings = KeepGobdLock(previous, settings);
         AtomicFile.WriteAllText(_path, Serialize(settings));
         if (_backupToStorages) ConfigBackup.TryWriteSettings(settings);
+        AuditChange(previous, settings);
+    }
+
+    private string? ReadTextOrNull()
+    {
+        try { return File.Exists(_path) ? File.ReadAllText(_path) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// GoBD lock guard for every save path (settings page, CLI, <c>config import</c>, restore): once GoBD mode was used, a save can never
+    /// clear <see cref="GobdSettings.EnabledAt"/> or shorten the period, and it can only switch GoBD off the documented way
+    /// (<see cref="Gobd.GobdService.TurnOff"/> sets <see cref="GobdSettings.DisabledAt"/>). A file without a "gobd" block keeps the lock.
+    /// </summary>
+    internal static AppSettings KeepGobdLock(string? previousJson, AppSettings next)
+    {
+        if (previousJson is null) return next;
+        AppSettings before;
+        try { before = Parse(previousJson, "previous settings"); }
+        catch (InvalidDataException) { return next; }
+        return KeepGobdLock(before.GobdMode, next);
+    }
+
+    internal static AppSettings KeepGobdLock(GobdSettings before, AppSettings next)
+    {
+        if (!before.LockActive) return next;
+        var g = next.GobdMode;
+        var silentOff = before.Enabled && !g.Enabled && g.DisabledAt is null;
+        var kept = g with
+        {
+            Enabled = silentOff || g.Enabled,
+            EnabledAt = before.EnabledAt ?? g.EnabledAt,
+            RetentionYears = Math.Max(before.RetentionYears, g.RetentionYears),
+            DisabledAt = silentOff ? null : g.DisabledAt,
+        };
+        return kept == g && next.Gobd is not null ? next : next with { Gobd = kept };
+    }
+
+    /// <summary>GoBD lock active (before or after): a changed settings file goes into the audit log with old and new value of every setting that changed (no secrets). Never fails the save.</summary>
+    private static void AuditChange(string? previousJson, AppSettings now)
+    {
+        if (previousJson is null) return;
+        try
+        {
+            var before = Parse(previousJson, "previous settings");
+            Gobd.GobdService.RecordSettingsChange(before, now);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { /* the audit entry is best effort here; the settings are saved */ }
     }
 
     public Task<AppSettings> LoadAsync(CancellationToken ct = default) => Task.Run(Load, ct);
@@ -201,9 +251,12 @@ public sealed class SettingsService
     {
         BackupOldVersion();
         BackupLastValid();
+        var previous = ReadTextOrNull();
+        settings = KeepGobdLock(previous, settings);
         await AtomicFile.WriteAllTextAsync(_path, Serialize(settings), ct);
         // A share can be slow: the copy to the storage locations must not hold up the caller.
         if (_backupToStorages) await Task.Run(() => ConfigBackup.TryWriteSettings(settings), CancellationToken.None);
+        await Task.Run(() => AuditChange(previous, settings), CancellationToken.None);
     }
 
     /// <summary>A legacy SharePath on an object that was never loaded is written as a storage target, never as SharePath.</summary>
@@ -228,7 +281,10 @@ public sealed class SettingsService
                     {
                         if (typeInfo.Type != typeof(AppSettings)) return;
                         foreach (var p in typeInfo.Properties)
+                        {
                             if (p.Name == "sharePath") p.ShouldSerialize = (_, value) => value is string { Length: > 0 };
+                            if (p.Name == "gobd") p.ShouldSerialize = (_, value) => value is not null;   // never used: the key stays out of the file
+                        }
                     },
                 },
             },

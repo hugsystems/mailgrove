@@ -74,6 +74,9 @@
     <!-- U1: import dialog. -->
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\ImportViewModel.cs" Link="Linked\ImportViewModel.cs" />
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\ImportItem.cs" Link="Linked\ImportItem.cs" />
+    <!-- W4/P4: GoBD mode card and the audit filter of the runs page. -->
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\GobdViewModel.cs" Link="Linked\GobdViewModel.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\RunsViewModel.cs" Link="Linked\RunsViewModel.cs" />
   </ItemGroup>
 
   <!-- The same resw files the app uses: L10n reads them, the resource tests compare the languages. -->

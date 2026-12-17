@@ -16,6 +16,13 @@ public sealed class ReplicaView(ReplicatedArchiveStore inner, StorageConnections
 
     public Task<ReplicaVerifyReport> VerifyPerTargetAsync(bool deep, CancellationToken ct) => inner.VerifyPerTargetAsync(deep, ct);
 
+    public IReadOnlyList<StoreTarget> PackTargets => inner.PackTargets;
+
+    public Task<IReadOnlyList<PackFileInfo>?> ListPacksAsync(string targetId, CancellationToken ct) => inner.ListPacksAsync(targetId, ct);
+
+    public Task<TargetPackVerify> VerifyTargetPacksAsync(string targetId, PackVerifyOptions options, CancellationToken ct) =>
+        inner.VerifyTargetPacksAsync(targetId, options, ct);
+
     public async ValueTask DisposeAsync()
     {
         await inner.DisposeAsync().ConfigureAwait(false);

@@ -19,7 +19,7 @@ These switches exist for tests, screenshots and diagnosis. A normal installation
 
 ## App start options
 
-`Mailgrove.App.exe --option [value]`
+`Mailgrove.exe --option [value]`
 
 | Option | Effect |
 |---|---|

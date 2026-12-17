@@ -219,6 +219,10 @@ public sealed class RestoreService(IRestoreEnvironment env)
             var errors = rebuilt.Errors.Take(100).ToList();
             var outcome = errors.Count == 0 ? RestoreOutcome.Restored : RestoreOutcome.RestoredWithProblems;
             log.Info($"Restore finished: {rebuilt.Added} indexed, {rebuilt.Located} further locations, {rebuilt.Errors.Count} problem(s).");
+            // GoBD mode: the restore goes into the audit log of the location it read (best effort, never fails the restore).
+            var sourcePath = archiveOnly.Storages[0].Path;
+            if (plan.Settings.GobdMode.Enabled || File.Exists(Gobd.AuditLog.PathIn(sourcePath)))
+                Gobd.AuditLog.TryAppend(sourcePath, Gobd.AuditEvents.Restore, new { indexed = rebuilt.Added, problems = rebuilt.Errors.Count });
             return new RestoreResult(outcome, Loc.Get(errors.Count == 0 ? "Restore.Done" : "Restore.DoneWithProblems"), inspection, plan,
                 rebuilt.Added, rebuilt.Located, rebuilt.Tombstoned, errors, DeletePaused: true);
         }

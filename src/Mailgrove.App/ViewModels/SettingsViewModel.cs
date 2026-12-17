@@ -49,6 +49,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _imapTester = imapTester ?? new FakeImapConnectionTester();
         Prefs = prefs;
         Retention = new RetentionEditor(RequestSave);
+        Gobd = new GobdViewModel(settings);
         _autoSaver = new AutoSaver(SaveNowAsync, TimeSpan.FromMilliseconds(700), a => _ui.Post(a));
         _loaded = settings.Current;
         Load(_loaded);
@@ -399,6 +400,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         RunOnIdle = s.Schedule.RunOnIdle;
         CatchUpMissedRuns = s.Schedule.CatchUpMissedRuns;
         MinHoursBetweenRuns = s.Schedule.MinHoursBetweenRuns;
+        RefreshCheckStatus(s);
         var v = s.Schedule.Verification;
         VerificationEnabled = v.Enabled;
         VerifySampleEveryDays = v.SampleEveryDays;
@@ -421,8 +423,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         item.IncompleteReason = missing;
     }
 
+    /// <summary>GoBD mode card (W4/P4). It saves itself; <see cref="BuildSettings"/> always takes the GoBD part from the saved settings so that a form save never undoes it.</summary>
+    public GobdViewModel Gobd { get; }
+
     public AppSettings BuildSettings() => _loaded with
     {
+        Gobd = _settings.Current.Gobd,
         Storages = Storages.Select(s => s.ToSettings()).ToList(),
         SharePath = "",
         PstImport = Enum.IsDefined(typeof(PstImportMode), PstImportIndex) ? (PstImportMode)PstImportIndex : PstImportMode.Auto,
@@ -1002,6 +1008,24 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     // ---- maintenance ----
 
+    /// <summary>Last archive check, its result and the next due date (the agent runs the checks; W4 P3).</summary>
+    [ObservableProperty] private string _checkStatusText = "";
+    [ObservableProperty] private bool _checkStatusIsError;
+    /// <summary>No storage location has a check result yet: the status box is informational, not green.</summary>
+    [ObservableProperty] private bool _checkStatusNoResult;
+
+    private void RefreshCheckStatus(AppSettings s)
+    {
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            CheckStatusText = string.Join("\n", Mailgrove.Engine.VerificationStatus.Lines(s, now));
+            CheckStatusIsError = Mailgrove.Engine.VerificationStatus.AnyFailed(s, now);
+            CheckStatusNoResult = Mailgrove.Engine.VerificationStatus.NoResultYet(s, now);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { CheckStatusText = ""; CheckStatusIsError = false; CheckStatusNoResult = false; }
+    }
+
     [RelayCommand]
     private async Task RebuildIndexAsync()
     {
@@ -1022,8 +1046,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         try
         {
             // Per copy and the number of different mails; the sum over the copies would look like duplicates.
-            if (await _maintenance.VerifyPerTargetAsync(DeepVerify, CancellationToken.None) is { } perTarget)
+            if (await _maintenance.VerifyPerTargetAsync(DeepVerify, CancellationToken.None) is { } checkedReport)
             {
+                // The GoBD chain check counts like a hash mismatch; a manual check is recorded so that a failed one can be cleared by checking again.
+                var perTarget = await Mailgrove.Engine.VerificationTools.WithExtraChecksAsync(_settings.Current, checkedReport, CancellationToken.None);
+                Mailgrove.Engine.VerificationTools.RecordManual(_settings.Current, perTarget, DeepVerify, DateTimeOffset.UtcNow);
+                RefreshCheckStatus(_settings.Current);
                 MaintenanceIsError = !perTarget.Ok;
                 MaintenanceText = perTarget.Ok
                     ? L10n.Format("Maint.VerifyOk", StorageTexts.VerifyLine(perTarget))

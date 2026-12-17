@@ -255,6 +255,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Maint.VerifyOk" xml:space="preserve"><value>Das Archiv ist in Ordnung: {0} geprüft.</value></data>
   <data name="Maint.VerifyProblems" xml:space="preserve"><value>Probleme gefunden: {0}.</value></data>
   <data name="Maint.Verifying" xml:space="preserve"><value>Archiv wird geprüft …</value></data>
+  <data name="Main.CheckFailed" xml:space="preserve"><value>Archivprüfung fehlgeschlagen · Löschen pausiert</value></data>
   <data name="Maint.VerifyingDeep" xml:space="preserve"><value>Archiv wird gründlich geprüft …</value></data>
   <data name="Onb.AccountsSubNoOutlook" xml:space="preserve"><value>Füge die Konten hinzu, die archiviert werden sollen.</value></data>
   <data name="Onb.AccountsSubOutlook" xml:space="preserve"><value>Mailgrove hat dein Outlook-Profil gelesen. Passwörter liest es nie aus. Wo eins nötig ist, gibst du es hier ein.</value></data>
@@ -832,4 +833,29 @@ Die Dateien am Speicherort bleiben unverändert. Es wird nichts gelöscht, und d
   <data name="Import.FileLabel" xml:space="preserve"><value>Datei</value></data>
   <data name="Import.AnalysisLabel" xml:space="preserve"><value>Analyse</value></data>
   <data name="Retention.PermBlocked" xml:space="preserve"><value>Endgültiges Löschen braucht mindestens zwei Speicherorte mit Pflicht (jetzt: {0}).</value></data>
+  <data name="Gobd.Title" xml:space="preserve"><value>GoBD-Modus</value></data>
+  <data name="Gobd.Info" xml:space="preserve"><value>Schützt archivierte Mails für die Aufbewahrungsfrist und protokolliert jede Änderung am Archiv, damit Manipulation auffällt. Für schon archivierte Mails lässt sich das nicht rückgängig machen. Ausschalten beendet nur die Manipulationsprüfung für neue Mails; die Sperre bleibt.</value></data>
+  <data name="Gobd.Notice" xml:space="preserve"><value>Mailgrove unterstützt GoBD-konforme Archivierung. Die Verantwortung für die Einhaltung und die Verfahrensdokumentation liegt beim Betreiber. Mailgrove ist nicht zertifiziert.</value></data>
+  <data name="Gobd.YearsLabel" xml:space="preserve"><value>Aufbewahrungsfrist</value></data>
+  <data name="Gobd.YearsItem" xml:space="preserve"><value>{0} Jahre</value></data>
+  <data name="Gobd.TurnOn" xml:space="preserve"><value>GoBD-Modus einschalten</value></data>
+  <data name="Gobd.TurnOff" xml:space="preserve"><value>GoBD-Modus ausschalten</value></data>
+  <data name="Gobd.StatusOn" xml:space="preserve"><value>GoBD-Modus ist an. Aufbewahrungsfrist: {0} Jahre.</value></data>
+  <data name="Gobd.StatusOff" xml:space="preserve"><value>GoBD-Modus ist aus.</value></data>
+  <data name="Gobd.StatusOffLocks" xml:space="preserve"><value>GoBD-Modus ist aus. Die Sperre bleibt: Archivierte Mails bleiben {0} Jahre geschützt.</value></data>
+  <data name="Gobd.Error" xml:space="preserve"><value>Der GoBD-Modus konnte nicht geändert werden: {0}</value></data>
+  <data name="Runs.FilterRuns" xml:space="preserve"><value>Läufe</value></data>
+  <data name="Runs.FilterAudit" xml:space="preserve"><value>GoBD-Protokoll</value></data>
+  <data name="Runs.AuditEmpty" xml:space="preserve"><value>Noch keine Einträge im GoBD-Protokoll. Es wird geschrieben, sobald der GoBD-Modus eingeschaltet wurde.</value></data>
+  <data name="Runs.AuditLine" xml:space="preserve"><value>{0} · {1} · {2} auf {3}</value></data>
+  <data name="Audit.Event.archiveRun" xml:space="preserve"><value>Archivlauf</value></data>
+  <data name="Audit.Event.deleteFromSource" xml:space="preserve"><value>Mails aus der Quelle gelöscht</value></data>
+  <data name="Audit.Event.export" xml:space="preserve"><value>Export für die Betriebsprüfung</value></data>
+  <data name="Audit.Event.verification" xml:space="preserve"><value>Archivprüfung</value></data>
+  <data name="Audit.Event.settingsChange" xml:space="preserve"><value>Einstellungen geändert</value></data>
+  <data name="Audit.Event.gobdOn" xml:space="preserve"><value>GoBD-Modus eingeschaltet</value></data>
+  <data name="Audit.Event.gobdOff" xml:space="preserve"><value>GoBD-Modus ausgeschaltet</value></data>
+  <data name="Audit.Event.restore" xml:space="preserve"><value>Archiv wiederhergestellt</value></data>
+  <data name="Audit.Event.chainAnchor" xml:space="preserve"><value>Prüfpunkt gesetzt</value></data>
+  <data name="Audit.Event.tornTail" xml:space="preserve"><value>Unvollständiger letzter Eintrag gefunden</value></data>
 </root>

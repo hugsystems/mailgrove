@@ -255,6 +255,7 @@ Details are in the log.</value></data>
   <data name="Maint.VerifyOk" xml:space="preserve"><value>The archive is fine: {0} checked.</value></data>
   <data name="Maint.VerifyProblems" xml:space="preserve"><value>Problems found: {0}.</value></data>
   <data name="Maint.Verifying" xml:space="preserve"><value>Checking the archive …</value></data>
+  <data name="Main.CheckFailed" xml:space="preserve"><value>Archive check failed · deleting paused</value></data>
   <data name="Maint.VerifyingDeep" xml:space="preserve"><value>Checking the archive thoroughly …</value></data>
   <data name="Onb.AccountsSubNoOutlook" xml:space="preserve"><value>Add the accounts you want to archive.</value></data>
   <data name="Onb.AccountsSubOutlook" xml:space="preserve"><value>Mailgrove has read your Outlook profile. It never reads passwords. Where one is needed, you enter it here.</value></data>
@@ -832,4 +833,29 @@ The files in the storage location stay as they are. Nothing is deleted, and the 
   <data name="Import.FileLabel" xml:space="preserve"><value>File</value></data>
   <data name="Import.AnalysisLabel" xml:space="preserve"><value>Analysis</value></data>
   <data name="Retention.PermBlocked" xml:space="preserve"><value>Deleting for good needs at least two required storage locations (now: {0}).</value></data>
+  <data name="Gobd.Title" xml:space="preserve"><value>GoBD mode</value></data>
+  <data name="Gobd.Info" xml:space="preserve"><value>Protects archived emails for the retention period and logs every change to the archive, so tampering shows up. This can't be undone for emails already archived. Turning it off only stops the tamper check for new emails; the lock stays.</value></data>
+  <data name="Gobd.Notice" xml:space="preserve"><value>Mailgrove supports GoBD-compliant archiving. The operator is responsible for compliance and the procedure documentation. Mailgrove is not certified.</value></data>
+  <data name="Gobd.YearsLabel" xml:space="preserve"><value>Retention period</value></data>
+  <data name="Gobd.YearsItem" xml:space="preserve"><value>{0} years</value></data>
+  <data name="Gobd.TurnOn" xml:space="preserve"><value>Turn on GoBD mode</value></data>
+  <data name="Gobd.TurnOff" xml:space="preserve"><value>Turn off GoBD mode</value></data>
+  <data name="Gobd.StatusOn" xml:space="preserve"><value>GoBD mode is on. Retention period: {0} years.</value></data>
+  <data name="Gobd.StatusOff" xml:space="preserve"><value>GoBD mode is off.</value></data>
+  <data name="Gobd.StatusOffLocks" xml:space="preserve"><value>GoBD mode is off. The lock stays: archived emails stay protected for {0} years.</value></data>
+  <data name="Gobd.Error" xml:space="preserve"><value>GoBD mode could not be changed: {0}</value></data>
+  <data name="Runs.FilterRuns" xml:space="preserve"><value>Runs</value></data>
+  <data name="Runs.FilterAudit" xml:space="preserve"><value>GoBD log</value></data>
+  <data name="Runs.AuditEmpty" xml:space="preserve"><value>No entries in the GoBD log yet. It is written once GoBD mode has been turned on.</value></data>
+  <data name="Runs.AuditLine" xml:space="preserve"><value>{0} · {1} · {2} on {3}</value></data>
+  <data name="Audit.Event.archiveRun" xml:space="preserve"><value>Archive run</value></data>
+  <data name="Audit.Event.deleteFromSource" xml:space="preserve"><value>Emails deleted from the source</value></data>
+  <data name="Audit.Event.export" xml:space="preserve"><value>Export for a tax audit</value></data>
+  <data name="Audit.Event.verification" xml:space="preserve"><value>Archive check</value></data>
+  <data name="Audit.Event.settingsChange" xml:space="preserve"><value>Settings changed</value></data>
+  <data name="Audit.Event.gobdOn" xml:space="preserve"><value>GoBD mode turned on</value></data>
+  <data name="Audit.Event.gobdOff" xml:space="preserve"><value>GoBD mode turned off</value></data>
+  <data name="Audit.Event.restore" xml:space="preserve"><value>Archive restored</value></data>
+  <data name="Audit.Event.chainAnchor" xml:space="preserve"><value>Checkpoint set</value></data>
+  <data name="Audit.Event.tornTail" xml:space="preserve"><value>Incomplete last entry found</value></data>
 </root>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 
@@ -11,12 +11,17 @@ namespace Mailgrove.OutlookAddin.Pane
     }
 
     /// <summary>
-    /// Width in <c>%LOCALAPPDATA%\Mailgrove\outlook-pane.txt</c> (<c>width=NNN</c>). Outlook keeps no width for add-in panes itself.
+    /// Width in <c>%LOCALAPPDATA%\Mailgrove\outlook-pane.txt</c> (<c>width3=NNN</c>). Outlook keeps no width for add-in panes itself.
     /// Never throws: a missing or damaged file means the default width.
     /// </summary>
     internal sealed class FilePaneSettings : IPaneSettings
     {
         public const int DefaultWidth = 420;
+        /// <summary>
+        /// The key changed (<c>width=</c>, <c>width2=</c>, now <c>width3=</c>) on purpose: earlier layouts had pushed stored widths up (816, 864),
+        /// so old values are ignored once and every pane starts at <see cref="DefaultWidth"/> again.
+        /// </summary>
+        private const string Key = "width3=";
         public const int MinWidth = 300;
         public const int MaxWidth = 1000;
         private readonly string _path;
@@ -39,7 +44,7 @@ namespace Mailgrove.OutlookAddin.Pane
                 {
                     if (File.Exists(_path))
                         foreach (var line in File.ReadAllLines(_path))
-                            if (line.StartsWith("width=", StringComparison.Ordinal) && int.TryParse(line.Substring(6).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var v)) w = Clamp(v);
+                            if (line.StartsWith(Key, StringComparison.Ordinal) && int.TryParse(line.Substring(Key.Length).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var v)) w = Clamp(v);
                 }
                 catch (Exception) { }
                 _width = w;
@@ -54,7 +59,7 @@ namespace Mailgrove.OutlookAddin.Pane
                 {
                     var dir = Path.GetDirectoryName(_path);
                     if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                    File.WriteAllText(_path, "width=" + w.ToString(CultureInfo.InvariantCulture) + Environment.NewLine);
+                    File.WriteAllText(_path, Key + w.ToString(CultureInfo.InvariantCulture) + Environment.NewLine);
                 }
                 catch (Exception) { }
             }

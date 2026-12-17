@@ -55,6 +55,8 @@ public sealed record JournalEvent
     public MessageEnvelope? Envelope { get; init; }         // Added / Located (message seen in another folder/account)
     public string? PackId { get; init; }
     public string? Reason { get; init; }                    // Tombstoned: why (user delete, retention)
+    /// <summary>GoBD mode: SHA-256 (hex) of the previous journal line. Absent in archives written without GoBD mode; readers ignore it.</summary>
+    public string? Prev { get; init; }
 }
 
 public sealed record VerifyReport(int PacksChecked, int MessagesChecked, IReadOnlyList<string> Problems)

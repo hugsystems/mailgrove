@@ -55,10 +55,51 @@ public sealed partial class RunsViewModel : ObservableObject
     private readonly IRunService _run;
     private readonly UiContext _ui = new();
 
-    public RunsViewModel(IRunService run)
+    private readonly ISettingsService? _settings;
+
+    public RunsViewModel(IRunService run, ISettingsService? settings = null)
     {
         _run = run;
+        _settings = settings;
         _run.StatusChanged += (_, s) => { if (!s.IsRunning) _ui.Post(() => _ = RefreshAsync()); };
+    }
+
+    // ---- filter "GoBD log" (W4/P4): the audit log of GoBD mode, read-only, newest first; details only as a tooltip
+
+    public string FilterRunsText => L10n.Get("Runs.FilterRuns");
+    public string FilterAuditText => L10n.Get("Runs.FilterAudit");
+    public string AuditEmptyText => L10n.Get("Runs.AuditEmpty");
+    public ObservableCollection<AuditRow> AuditLines { get; } = [];
+    [ObservableProperty] private bool _showAudit;
+    [ObservableProperty] private bool _auditIsEmpty = true;
+    public bool ShowRuns => !ShowAudit;
+    partial void OnShowAuditChanged(bool value) { OnPropertyChanged(nameof(ShowRuns)); if (value) LoadAudit(); }
+
+    /// <summary>Reads <c>audit.jsonl</c> of the first reachable storage location that has one (the copies are written alike).</summary>
+    public void LoadAudit()
+    {
+        AuditLines.Clear();
+        if (_settings is not null)
+        {
+            try
+            {
+                var entries = Mailgrove.Engine.Gobd.GobdService.Locations(_settings.Current)
+                    .Select(p => Mailgrove.Engine.Gobd.AuditLog.Read(p)).FirstOrDefault(e => e.Count > 0) ?? [];
+                foreach (var e in entries.OrderByDescending(e => e.Seq).Take(1000))
+                    AuditLines.Add(new AuditRow(L10n.Format("Runs.AuditLine", e.Time.ToLocalTime().ToString("g", Formatting.Culture), AuditEventText(e.Event), e.User, e.Machine),
+                                                e.Details is null ? "" : e.Details.ToJsonString()));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* an unreachable location shows as empty */ }
+        }
+        AuditIsEmpty = AuditLines.Count == 0;
+    }
+
+    /// <summary>A plain text per event; the event names are stable identifiers (docs/FORMAT.md), so an unknown one shows as it is written.</summary>
+    private static string AuditEventText(string name)
+    {
+        var key = "Audit.Event." + name;   // one key per event (the resource test checks every AuditEvents constant)
+        var text = L10n.Get(key);
+        return text.StartsWith('[') ? name : text;
     }
 
     public ObservableCollection<RunItem> Runs { get; } = [];
@@ -86,5 +127,9 @@ public sealed partial class RunsViewModel : ObservableObject
         foreach (var h in history) Runs.Add(new RunItem(h));
         IsEmpty = Runs.Count == 0;
         Selected = Runs.FirstOrDefault();
+        if (ShowAudit) LoadAudit();
     }
 }
+
+/// <summary>One line of the GoBD log: the readable text and the raw details (shown as a tooltip).</summary>
+public sealed record AuditRow(string Text, string Tooltip);

@@ -1,4 +1,4 @@
-using Mailgrove.Localization;
+﻿using Mailgrove.Localization;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -34,11 +34,12 @@ namespace Mailgrove.OutlookAddin.Pane
         private readonly FilterDropdown _account = new FilterDropdown();
         private readonly FilterDropdown _period = new FilterDropdown();
         private readonly ChipToggle _attachments = new ChipToggle();
-        private readonly TableLayoutPanel _chips = new TableLayoutPanel();
+        private readonly FlowLayoutPanel _chips = new FlowLayoutPanel();
         private readonly Panel _statusRow = new Panel();
         private readonly Label _status = new Label();
-        private readonly LinkLabel _openApp = new LinkLabel();
-        private readonly LinkLabel _back = new LinkLabel();
+        private readonly Label _note = new Label();
+        // Original design (v1.0): "Open in Mailgrove" is a quiet accent link at the right end of the status line.
+        private readonly LinkLabel _openLink = new LinkLabel();
         private readonly SplitContainer _split = new SplitContainer();
         private readonly HitList _list = new HitList();
         private readonly EmptyState _empty = new EmptyState();
@@ -54,11 +55,12 @@ namespace Mailgrove.OutlookAddin.Pane
         private bool _suppressSelection;
         private bool _focusSearchOnShow;
         private bool _splitting;
-        private double _splitRatio = 0.52;
-        private double _splitRatioSide = 0.46;
-
-        /// <summary>From this width (in 96-dpi pixels) the preview sits to the right of the result list; narrower, below it (U1).</summary>
-        public const int SideBySideWidth = 640;
+        private const double DefaultSplitRatio = 0.52;
+        private double _splitRatio = DefaultSplitRatio;
+        // The ratio is remembered only when the user really drags the splitter (mouse down on it, move, up), never for automatic moves.
+        private bool _splitMouseDown;
+        private bool _splitDragged;
+        private bool _showOpen;
         private IReadOnlyList<ArchiveHit> _shown = new ArchiveHit[0];
 
         /// <param name="saveDialog">Asks for the target file (null = cancelled); replaceable so that tests need no dialog.</param>
@@ -93,16 +95,15 @@ namespace Mailgrove.OutlookAddin.Pane
             _searchFrame.Controls.Add(_text);
 
             // --- filter chips ---
+            // Filters wrap onto a second row when the pane is narrow, instead of being cut off.
             _chips.Dock = DockStyle.Top;
-            _chips.ColumnCount = 3;
-            _chips.RowCount = 1;
-            _chips.Height = Dpi(40);
-            _chips.Padding = new Padding(Dpi(12), Dpi(2), Dpi(12), Dpi(8));
-            _chips.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
-            _chips.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
-            _chips.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dpi(112)));
-            _chips.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            _account.Dock = _period.Dock = _attachments.Dock = DockStyle.Fill;
+            _chips.FlowDirection = FlowDirection.LeftToRight;
+            _chips.WrapContents = true;
+            _chips.AutoSize = true;
+            _chips.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            _chips.Padding = new Padding(Dpi(12), Dpi(2), Dpi(12), Dpi(6));
+            _account.Width = Dpi(170); _period.Width = Dpi(150); _attachments.Width = Dpi(136);
+            _account.Height = _period.Height = _attachments.Height = Dpi(30);
             _account.AccessibleName = Loc.Addin("Pane.Account");
             _period.AccessibleName = Loc.Addin("Pane.PeriodName");
             _attachments.AccessibleName = Loc.Addin("Pane.WithAttachment");
@@ -126,14 +127,18 @@ namespace Mailgrove.OutlookAddin.Pane
             _period.SelectedIndexChanged += (s, e) => { if (!_suppress && _period.SelectedItem is PeriodItem p) _model.SetPeriod(p.Value); };
             _attachments.TabIndex = 3;
             _attachments.CheckedChanged += (s, e) => { if (!_suppress) _model.SetAttachmentsOnly(_attachments.Checked); };
-            _account.Margin = new Padding(0, 0, Dpi(6), 0);
-            _period.Margin = new Padding(0, 0, Dpi(6), 0);
-            _attachments.Margin = new Padding(0);
-            _chips.Controls.Add(_account, 0, 0);
-            _chips.Controls.Add(_period, 1, 0);
-            _chips.Controls.Add(_attachments, 2, 0);
+            _account.Margin = new Padding(0, 0, Dpi(6), Dpi(4));
+            _period.Margin = new Padding(0, 0, Dpi(6), Dpi(4));
+            _attachments.Margin = new Padding(0, 0, 0, Dpi(4));
+            _chips.Controls.Add(_account);
+            _chips.Controls.Add(_period);
+            _chips.Controls.Add(_attachments);
+            // Original design (v1.0): the three chips fill the row exactly (accounts 42 %, period 58 %, attachment 112 px), lined up with the
+            // search box. Only when the pane is too narrow for that do they wrap onto a second row.
+            _chips.Resize += (s, e) => LayoutChips();
+            _account.SelectedIndexChanged += (s, e) => LayoutChips();   // a longer account name gets its room
 
-            // --- status line ---
+            // --- status line with the quiet "Open in Mailgrove" link at its right end ---
             _statusRow.Dock = DockStyle.Top;
             _statusRow.Height = Dpi(24);
             _statusRow.Padding = new Padding(Dpi(14), 2, Dpi(12), 2);
@@ -141,26 +146,25 @@ namespace Mailgrove.OutlookAddin.Pane
             _status.AutoEllipsis = true;
             _status.TextAlign = ContentAlignment.MiddleLeft;
             _status.AccessibleName = Loc.Addin("Pane.StatusName");
-            _openApp.Text = Loc.Addin("Pane.OpenInApp");
-            _openApp.Dock = DockStyle.Right;
-            _openApp.AutoSize = true;
-            _openApp.TextAlign = ContentAlignment.MiddleRight;
-            _openApp.TabIndex = 5;
-            _openApp.LinkBehavior = LinkBehavior.HoverUnderline;
-            _openApp.LinkClicked += (s, e) => _actions.ShowInApp(new ArchiveHit(), _model.Query);
-            // "Back to where I was": after a jump into Outlook's own folders, returns to the folder and mail the user had before.
-            _back.Text = Loc.Addin("Pane.BackToOrigin");
-            _back.Dock = DockStyle.Right;
-            _back.AutoSize = true;
-            _back.TextAlign = ContentAlignment.MiddleRight;
-            _back.Padding = new Padding(0, 0, Dpi(12), 0);
-            _back.TabIndex = 7;
-            _back.LinkBehavior = LinkBehavior.HoverUnderline;
-            _back.Visible = false;
-            _back.LinkClicked += (s, e) => GoBack();
             _statusRow.Controls.Add(_status);
-            _statusRow.Controls.Add(_back);
-            _statusRow.Controls.Add(_openApp);
+            _openLink.Dock = DockStyle.Right;
+            _openLink.AutoSize = true;
+            _openLink.TextAlign = ContentAlignment.MiddleRight;
+            _openLink.LinkBehavior = LinkBehavior.HoverUnderline;
+            _openLink.Text = Loc.Addin("Pane.OpenInApp");
+            _openLink.TabIndex = 5;
+            _openLink.Visible = false;
+            _openLink.LinkClicked += (s, e) => _actions.ShowInApp(new ArchiveHit(), _model.Query);
+            _statusRow.Controls.Add(_openLink);
+
+            // What happened in Outlook (selected, own window, failed): one quiet line, because the preview area is not used for mails in Outlook.
+            _note.Dock = DockStyle.Top;
+            _note.Padding = new Padding(Dpi(14), Dpi(2), Dpi(12), Dpi(4));
+            _note.AutoSize = false;
+            _note.Height = Dpi(40);
+            _note.AutoEllipsis = true;
+            _note.Visible = false;
+            _note.AccessibleName = Loc.Addin("Pane.StatusName");
 
             // --- list + empty state (top), reading preview (bottom) ---
             _list.Dock = DockStyle.Fill;
@@ -200,18 +204,20 @@ namespace Mailgrove.OutlookAddin.Pane
             _split.Panel1.Controls.Add(_empty);
             _split.Panel2.Controls.Add(_preview);
             _split.SizeChanged += (s, e) => ApplySplit();
+            _split.MouseDown += (s, e) => { if (e.Button == MouseButtons.Left && _split.SplitterRectangle.Contains(e.Location)) _splitMouseDown = true; };
+            _split.MouseUp += (s, e) => _splitMouseDown = false;
             _split.SplitterMoved += (s, e) =>
             {
-                if (_splitting) return;
-                var side = _split.Orientation == Orientation.Vertical;
-                var extent = side ? _split.Width : _split.Height;
-                if (extent <= 0) return;
-                var ratio = Math.Max(0.2, Math.Min(0.8, (double)_split.SplitterDistance / extent));
-                if (side) _splitRatioSide = ratio; else _splitRatio = ratio;
+                if (_splitting || !_splitMouseDown || _split.Panel2Collapsed || _split.Height <= 0) return;
+                _splitRatio = Math.Max(0.2, Math.Min(0.8, (double)_split.SplitterDistance / _split.Height));
+                _splitDragged = true;
             };
             _split.Paint += PaintSplitter;
+            _split.Panel2Collapsed = true;
 
+            // Dock order: the last control added is laid out first (top), the first one added fills what is left.
             Controls.Add(_split);
+            Controls.Add(_note);
             Controls.Add(_statusRow);
             Controls.Add(_chips);
             Controls.Add(_searchFrame);
@@ -222,7 +228,6 @@ namespace Mailgrove.OutlookAddin.Pane
             _model.StateChanged += OnState;
             _model.AccountsLoaded += OnAccounts;
             _model.PreviewChanged += OnPreview;
-            if (_model.Jump != null) _model.Jump.CanReturnChanged += OnCanReturnChanged;
             OnState(_model.State);
             OnPreview(_model.Preview);
         }
@@ -240,6 +245,13 @@ namespace Mailgrove.OutlookAddin.Pane
         public IReadOnlyList<ArchiveHit> Hits { get { return _shown; } }
         public string SearchText { get { return _text.Text; } }
         /// <summary>Display name of an account id (the id itself until the account list has arrived).</summary>
+        /// <summary>The small line under a hit: folder and account name (the account is always shown, like in v1.0).</summary>
+        internal string WhereText(ArchiveHit hit)
+        {
+            var account = AccountName(hit.AccountId);
+            return hit.Folder.Length == 0 ? account : (account.Length == 0 ? hit.Folder : hit.Folder + "  ·  " + account);
+        }
+
         internal string AccountName(string id) { return _accountNames.TryGetValue(id, out var n) ? n : id; }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -299,7 +311,8 @@ namespace Mailgrove.OutlookAddin.Pane
             _attachments.ApplyTheme(theme);
             _statusRow.BackColor = theme.Back;
             _status.BackColor = theme.Back; _status.ForeColor = theme.SubText;
-            _openApp.BackColor = theme.Back; _openApp.LinkColor = theme.Accent; _openApp.ActiveLinkColor = theme.Accent; _openApp.VisitedLinkColor = theme.Accent;
+            _note.BackColor = theme.Back; _note.ForeColor = theme.SubText;
+            _openLink.BackColor = theme.Back; _openLink.LinkColor = theme.Accent; _openLink.ActiveLinkColor = theme.Accent; _openLink.VisitedLinkColor = theme.Accent;
             _empty.ApplyTheme(theme);
             _list.BackColor = theme.Back; _list.ForeColor = theme.Text;
             NativeTheme.Apply(_list, theme.Dark && !theme.HighContrast);
@@ -415,36 +428,97 @@ namespace Mailgrove.OutlookAddin.Pane
                 _status.Text = s.Message;
                 _status.ForeColor = s.Status == PaneStatus.Error ? _theme.Error : _theme.SubText;
             }
-            _openApp.Visible = !string.IsNullOrWhiteSpace(s.Query);
+            _showOpen = !string.IsNullOrWhiteSpace(s.Query);
+            UpdateLayoutMode();
             _list.Invalidate();
         }
 
-        private void OnCanReturnChanged()
+        /// <summary>The line under the status line that says what happened in Outlook (empty when the archive preview is in use).</summary>
+        internal string OutlookNoteText { get { return _note.Visible ? _note.Text : ""; } }
+
+        /// <summary>The preview area below the list is on screen (archive-only mails, not collapsed).</summary>
+        internal bool PreviewAreaVisible { get { return !_split.Panel2Collapsed; } }
+
+        /// <summary>The share of the height the list gets while the preview is shown (0.52 until the user drags the splitter).</summary>
+        internal double SplitRatio { get { return _splitRatio; } }
+
+        /// <summary>Test hook: moves the splitter like a user drag (the only way the ratio is remembered).</summary>
+        internal void DragSplitterTo(int distance)
         {
-            if (IsDisposed) return;
-            _back.Visible = _model.Jump != null && _model.Jump.CanReturn;
+            _splitMouseDown = true;
+            try { _split.SplitterDistance = distance; } finally { _splitMouseDown = false; }
         }
 
-        /// <summary>"Back to where I was": Outlook returns to the folder and mail the user had before the first jump.</summary>
-        internal bool GoBack() { return _model.Jump != null && _model.Jump.ReturnToOrigin(); }
+        internal bool OpenInAppVisible { get { return _showOpen; } }
+        internal bool OpenLinkVisible { get { return _openLink.Visible; } }
+        internal Rectangle ListBounds { get { return _split.Bounds; } }
+        internal Rectangle ChipsBounds { get { return _chips.Bounds; } }
+        internal int SearchBoxHeight { get { return SearchBox().Height; } }
+        internal int ControlHeight32 { get { return Dpi(32); } }
 
-        /// <summary>The "Back to where I was" link is shown (after a jump into Outlook's folders).</summary>
-        internal bool BackVisible { get { return _back.Visible; } }
-
-        /// <summary>The preview sits to the right of the list (wide pane) instead of below it.</summary>
-        internal bool PreviewIsBeside { get { return _split.Orientation == Orientation.Vertical; } }
+        /// <summary>
+        /// Mails that are in Outlook are shown by Outlook itself (its middle and reading pane): the list gets the whole pane and only a note
+        /// line says what happened. The preview area exists only for mails that live in the archive alone, below the list, and can be collapsed.
+        /// </summary>
+        private void UpdateLayoutMode()
+        {
+            if (IsDisposed) return;
+            var status = _model.Preview.Status;
+            // Quiet pane like v1.0: no button rows. Only Outlook failures get a line.
+            var outlookNote = status == PreviewStatus.OutlookFailed;
+            // With Outlook present every click first asks Outlook: until it has answered (Loading) or when nothing is selected, no preview area.
+            var archivePreview = status == PreviewStatus.Ready || status == PreviewStatus.Error
+                                 || (_model.Jump == null && (status == PreviewStatus.Loading || status == PreviewStatus.None));
+            _note.Visible = outlookNote;
+            if (outlookNote) _note.Text = Loc.Addin("Pane.OutlookFailed");
+            _note.ForeColor = _theme.Error;
+            // The preview sits below the list whenever an archive-only mail is selected; open, save and "show in Mailgrove" stay on
+            // double-click, Enter and the context menu.
+            var showArea = archivePreview;
+            if (_split.Panel2Collapsed == showArea)
+            {
+                // Showing the preview starts from the default share unless the user has dragged the splitter before.
+                if (showArea && !_splitDragged) _splitRatio = DefaultSplitRatio;
+                try { _splitting = true; _split.Panel2Collapsed = !showArea; }
+                finally { _splitting = false; }
+                ApplySplit();
+            }
+            _openLink.Visible = _showOpen;
+        }
 
         private void OnPreview(PreviewState s)
         {
             if (IsDisposed) return;
             _preview.ShowState(s, HitText.QueryTerms(_model.Query));
+            UpdateLayoutMode();
         }
 
         // ---- search box painting and layout ----
 
+        private void LayoutChips()
+        {
+            var inner = _chips.ClientSize.Width - _chips.Padding.Horizontal;
+            var gap = Dpi(6);
+            var attach = Math.Max(Dpi(112), _attachments.PreferredWidth());
+            var rest = inner - attach - 2 * gap;
+            if (rest >= Dpi(200))
+            {
+                // Account and period share the rest, but each gets at least what its current text needs (v1.0: 42 % / 58 %).
+                var accountNeed = _account.PreferredWidth();
+                _account.Width = Math.Min(rest - Dpi(90), Math.Max((int)(rest * 0.42), accountNeed));
+                _period.Width = rest - _account.Width;
+                _attachments.Width = attach;
+            }
+            else
+            {
+                _account.Width = Dpi(170); _period.Width = Dpi(150); _attachments.Width = Math.Max(Dpi(136), attach);   // too narrow: wrap
+            }
+        }
+
         private Rectangle SearchBox()
         {
-            return new Rectangle(Dpi(12), Dpi(8), Math.Max(10, _searchFrame.Width - Dpi(24)), Math.Max(10, _searchFrame.Height - Dpi(14)));
+            // Original design (v1.0): 38 px box in a 52 px frame, i.e. above the 32 px standard control height.
+            return new Rectangle(Dpi(12), Dpi(8), Math.Max(10, _searchFrame.Width - Dpi(24)), Math.Max(Dpi(32), _searchFrame.Height - Dpi(14)));
         }
 
         private void LayoutSearch()
@@ -493,22 +567,17 @@ namespace Mailgrove.OutlookAddin.Pane
 
         private void ApplySplit()
         {
-            // Wide pane (>= 640 px): the preview to the right of the list. Narrower: below it, as before.
-            var side = Width >= Dpi(SideBySideWidth);
-            if (side != (_split.Orientation == Orientation.Vertical))
-            {
-                try { _splitting = true; _split.Panel1MinSize = 0; _split.Panel2MinSize = 0; _split.Orientation = side ? Orientation.Vertical : Orientation.Horizontal; }
-                finally { _splitting = false; }
-            }
-            var extent = side ? _split.Width : _split.Height;
-            if (extent < (side ? Dpi(SideBySideWidth - 40) : Dpi(320))) return;
+            // The preview is never beside the list: below it, and only when it is shown at all.
+            if (_split.Panel2Collapsed) return;
+            var extent = _split.Height;
+            if (extent < Dpi(320)) return;
             try
             {
                 _splitting = true;
-                var min = side ? Dpi(240) : Dpi(120);
+                var min = Dpi(120);
                 _split.Panel1MinSize = min;
                 _split.Panel2MinSize = min;
-                var d = (int)Math.Round(extent * (side ? _splitRatioSide : _splitRatio));
+                var d = (int)Math.Round(extent * _splitRatio);
                 _split.SplitterDistance = Math.Max(min, Math.Min(extent - min - _split.SplitterWidth, d));
             }
             catch (InvalidOperationException) { /* too small right now; the next size change tries again */ }
@@ -521,8 +590,7 @@ namespace Mailgrove.OutlookAddin.Pane
             using (var back = new SolidBrush(_theme.Back)) e.Graphics.FillRectangle(back, r);
             using (var pen = new Pen(_theme.Border))
             {
-                if (_split.Orientation == Orientation.Vertical) e.Graphics.DrawLine(pen, r.X + r.Width / 2, r.Y + Dpi(12), r.X + r.Width / 2, r.Bottom - Dpi(12));
-                else e.Graphics.DrawLine(pen, r.X + Dpi(12), r.Y + r.Height / 2, r.Right - Dpi(12), r.Y + r.Height / 2);
+                e.Graphics.DrawLine(pen, r.X + Dpi(12), r.Y + r.Height / 2, r.Right - Dpi(12), r.Y + r.Height / 2);
             }
         }
 
@@ -551,7 +619,6 @@ namespace Mailgrove.OutlookAddin.Pane
                 _model.StateChanged -= OnState;
                 _model.AccountsLoaded -= OnAccounts;
                 _model.PreviewChanged -= OnPreview;
-                if (_model.Jump != null) _model.Jump.CanReturnChanged -= OnCanReturnChanged;
                 _menu.Dispose();
                 _logo?.Dispose();
             }

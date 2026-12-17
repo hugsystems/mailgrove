@@ -40,7 +40,7 @@ public sealed class WindowsCliPlatform : ICliPlatform
 
     public string AddinDllPath => Path.Combine(AddinFolder, "Mailgrove.OutlookAddin.dll");
 
-    public string? AppExePath => File.Exists(Path.Combine(BaseDir, "Mailgrove.App.exe")) ? Path.Combine(BaseDir, "Mailgrove.App.exe") : null;
+    public string? AppExePath => File.Exists(Path.Combine(BaseDir, "Mailgrove.exe")) ? Path.Combine(BaseDir, "Mailgrove.exe") : null;
 
     public async Task<string?> ApplyScheduleAsync(ScheduleSettings schedule, CancellationToken ct)
     {
@@ -60,7 +60,7 @@ public sealed class WindowsCliPlatform : ICliPlatform
 
     public string? ApplyAutostart(bool on)
     {
-        // Only for an installed app: the entry starts Mailgrove.App.exe next to this program. The app applies the setting itself at its next save.
+        // Only for an installed app: the entry starts Mailgrove.exe next to this program. The app applies the setting itself at its next save.
         if (AppExePath is not { } app) return Mailgrove.Localization.Loc.Get("Cli2.AutostartLater");
         try
         {

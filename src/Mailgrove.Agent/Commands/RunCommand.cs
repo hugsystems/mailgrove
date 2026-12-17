@@ -15,7 +15,7 @@ namespace Mailgrove.Agent
             new(settings, CreateRunner(settings, root, log, store, index),
                 new RunStatusStore(settings.LocalDataDir, log), new RunHistory(settings.LocalDataDir),
                 () => root.AnyStorageReachable(settings),
-                () => SingleInstance.TryAcquire(), TimeProvider.System, log);
+                () => SingleInstance.TryAcquire(), TimeProvider.System, log, store as Mailgrove.Store.IReplicaStore);
 
         /// <summary>Archive run. <paramref name="cli"/> set = --json (one object instead of text).</summary>
         internal static async Task<int> RunCommand(ParsedCommand cmd, AppSettings settings, CompositionRoot root, ILog log, CancellationToken ct, CliContext? cli = null)

@@ -107,6 +107,7 @@ At most one new file is created per flush. It is written as `*.jsonl.tmp`, flush
 | `packId` | string | For `added`, the pack ID. For `located`, the pack ID if the email was already in the archive at that time. |
 | `envelope` | object | For `added`/`located`: location and header data (see below). |
 | `reason` | string | For `tombstoned`: the reason (for example retention, user). |
+| `prev` | string | Only in GoBD mode (section 11): SHA-256 of the previous journal line. Absent otherwise. Readers that do not know the field ignore it. |
 
 `envelope`: `accountId`, `folderPath`, `source`, `sourceItemId`, `format`, `date`, `subject`, `from`, `to`, `cc`, `messageIdHeader`, `hasAttachments`, `size` (meaning as in 3.1).
 
@@ -297,3 +298,63 @@ The archive alone brings back every email, but not the setup: accounts, schedule
 - The index is rebuilt from the journal; the archive is searchable while the accounts are still incomplete.
 - **Deleting from the sources is paused:** the local file `delete-paused.json` blocks all deleting from the sources until the user turns it back on (after reviewing the retention and one normal run). A restored PC has no cursors and no source map and must never delete because of that.
 - **Secondary dedup:** the local file `dedup.db` maps a stable fingerprint of each archived email to its hash: account + Message-ID + date + size class, plus a normalized header hash (From, To, Date, Subject). Only the Message-ID fingerprint identifies an email. If an item's hash is unknown but its Message-ID fingerprint is known and the email is still in the index, the run records another location for the existing email instead of storing a copy (needed for Outlook `.msg` exports, which are not byte-stable). An email without a Message-ID is never merged on headers alone: a header match with different bytes keeps both copies and appends the pair to `dedup-uncertain.jsonl` (local data folder, one JSON line per pair). The restore fills the file from the journal; every run adds to it. `dedup.db` is a cache and can be deleted at any time.
+
+## 11. GoBD mode: hash chain, audit log, read-only files (since W4)
+
+An opt-in mode (`mailgrove gobd on`, see [gobd.md](gobd.md)). **The format version stays 1.** Everything below is additive: new optional fields and new files that older readers do not look at. An archive written with GoBD mode on is read by older software exactly like any other; the journal lines carry one more field, `prev`, which unknown-field-tolerant readers ignore. With GoBD mode off (or never used) nothing in sections 1 to 10 changes and none of the files below exist.
+
+```
+<location>\
+  audit.jsonl                  Audit log of this location (append only, chained)
+  gobd\anchors.jsonl           Chain anchors (append only)
+  journal\...                  Journal lines carry "prev" while GoBD mode is on
+```
+
+### 11.1 Hash rule
+
+The hash of a line is **SHA-256 over the line as written, as UTF-8 bytes, without the line end** (`\n`), as lower-case hex (64 characters). Check one line in PowerShell: `[BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($line))).Replace('-','').ToLower()`.
+
+### 11.2 Journal chain
+
+- Every journal line written while GoBD mode is on has the field `prev` = hash of the line before it. The first new line after an anchor has the anchor's `sha256` as `prev`.
+- "Before" means the order of section 4: files by the UTC stamp in the file name, lines in file order. All journal files of a location form one chain.
+- Lines written while GoBD mode was off have no `prev`. They are not protected; `verify` reports their number as a note, not as an error. If GoBD mode is turned on again, a new anchor covers them.
+
+### 11.3 Chain anchor (`gobd\anchors.jsonl`)
+
+A new line type in the journal would break older readers, so the one-time "chain anchor" is not a journal line. It is one JSON line in `gobd\anchors.jsonl`, written when GoBD mode starts on a location that already has a journal (and again after a pause without chaining):
+
+| Field | Meaning |
+|---|---|
+| `createdAt`, `machine`, `user` | When and where it was made. |
+| `upToFile` | Key (`yyyy-MM/name.jsonl`) of the last journal file it covers; absent for an empty journal. |
+| `lines` | Number of journal lines it covers. |
+| `sha256` | SHA-256 over all covered lines, each as written plus `\n`, in journal order. This is the `prev` of the first chained line. |
+| `files[]` | Per file: `file`, `lines`, `sha256` (same rule for the single file), so that a change is located to a file. |
+
+The anchor also writes an audit entry `chainAnchor`.
+
+### 11.4 Audit log (`audit.jsonl`)
+
+One JSON object per line, UTF-8, `\n`, append only, one file per storage location:
+
+| Field | Meaning |
+|---|---|
+| `seq` | 1, 2, 3, ... without gaps. |
+| `time` | UTC, `yyyy-MM-ddTHH:mm:ss.fffZ`. |
+| `machine`, `user` | PC name and Windows user of the process that wrote it. |
+| `event` | `archiveRun`, `deleteFromSource`, `export`, `verification`, `settingsChange`, `gobdOn`, `gobdOff`, `restore`, `chainAnchor`. |
+| `details` | Object, depends on the event (counts, ranges, changed settings areas; never passwords or paths of secrets). `archiveRun` holds `journalHead`: the hash of the last journal line at that time. |
+| `prev` | Hash of the previous audit line; the first line has 64 zeros. |
+
+### 11.5 What `verify` reports
+
+Every break is reported with file and line: a journal line whose `prev` does not match (changed, removed or inserted line before it), a missing or changed file inside an anchored range, an anchor that no longer matches, a journal end that the audit log recorded but that is gone (removed tail), a gap or a changed line in the audit log. This is **tamper evidence**: someone who rewrites journal, anchors and audit log together, consistently, cannot be found by hashes alone. That is why the files are copied to several locations and why storage-side protection (WORM, snapshots) matters; see [gobd.md](gobd.md).
+
+### 11.6 Read-only attribute
+
+While GoBD mode is on, every finished pack and every finished journal file gets the Windows read-only attribute right after the atomic rename. This is a hint for people and programs, not a protection: whoever has write access can remove the attribute. `audit.jsonl` and `anchors.jsonl` cannot have it, because they are appended to.
+
+### 11.7 Settings
+
+`settings.json` key `gobd`: `enabled`, `retentionYears` (6, 8 or 10), `enabledAt`, `disabledAt`. The key is not written until GoBD mode was used once. Older files stay readable.

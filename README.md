@@ -26,6 +26,8 @@ Requires Windows 10 22H2 or Windows 11. The app is not code-signed yet, so Windo
 
 The archive is plain ZIP files with the original messages, so you can open it without Mailgrove. Passwords stay in the Windows Credential Manager.
 
+Mailgrove supports GoBD-compliant archiving ([GoBD mode](docs/gobd.md)). The operator is responsible for compliance and the procedure documentation. Mailgrove is not certified.
+
 ## Command Line
 
 ```sh

@@ -73,6 +73,42 @@ public class ResourceTests
     }
 
     [Fact]
+    public void No_text_forms_a_plural_with_parentheses_and_no_German_text_uses_the_Sie_form()
+    {
+        var all = new List<(string File, Dictionary<string, string> Texts, bool German)>
+        {
+            ("Messages", ReadResx(Src("Mailgrove.Localization", "Resources", "Messages.resx")), false),
+            ("Messages.de", ReadResx(Src("Mailgrove.Localization", "Resources", "Messages.de.resx")), true),
+            ("Addin", ReadResx(Src("Mailgrove.Localization", "Resources", "Addin.resx")), false),
+            ("Addin.de", ReadResx(Src("Mailgrove.Localization", "Resources", "Addin.de.resx")), true),
+            ("resw en", ReadResw("en-US"), false),
+            ("resw de", ReadResw("de-DE"), true),
+        };
+        var bad = new List<string>();
+        foreach (var (file, texts, german) in all)
+            foreach (var (key, value) in texts)
+            {
+                if (Regex.IsMatch(value, @"\w\((s|e|n|en)\)")) bad.Add(file + ": " + key + " uses (s)/(e) for a plural");
+                if (german && Regex.IsMatch(value, @"\b(Sie|Ihnen)\b") && !Regex.IsMatch(value, @"\bSie (ist|sind|hat|haben|wird|werden|lässt|bleibt|kann|können|enthält)\b"))
+                    bad.Add(file + ": " + key + " addresses the user with Sie");
+            }
+        Assert.Empty(bad);
+    }
+
+    [Fact]
+    public void The_GoBD_texts_do_not_use_the_words_the_glossary_keeps_out_of_the_UI()
+    {
+        var bad = new List<string>();
+        foreach (var (file, texts) in new[]
+        {
+            ("resw en", ReadResw("en-US")), ("resw de", ReadResw("de-DE")),
+        })
+            foreach (var (key, value) in texts.Where(kv => kv.Key.StartsWith("Gobd.", StringComparison.Ordinal) || kv.Key.StartsWith("Runs.Audit", StringComparison.Ordinal) || kv.Key.StartsWith("Audit.", StringComparison.Ordinal)))
+                if (Regex.IsMatch(value, @"\b(hash|Hash|journal|Journal|Prüfprotokoll|audit log)\b")) bad.Add(file + ": " + key);
+        Assert.Empty(bad);
+    }
+
+    [Fact]
     public void Every_message_key_used_in_code_exists_in_Messages_resx()
     {
         var keys = ReadResx(Src("Mailgrove.Localization", "Resources", "Messages.resx")).Keys.ToHashSet();

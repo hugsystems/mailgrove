@@ -31,6 +31,11 @@ public static class Program
             .OnBeforeUninstallFastCallback(_ => RunHook(h => h.BeforeUninstallAsync()))
             .Run();
 
+        // One Mailgrove.exe for the window and the command line: a known command word ("status", "search", "run", "help", ...) runs the command
+        // line here, before anything of WinUI starts, so no window is ever created. No arguments, a mailgrove:// link or --search: the window.
+        if (Mailgrove.Agent.Cli.CliEntry.IsCliInvocation(args))
+            return Mailgrove.Agent.Cli.CliEntry.Run(args);
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
         // Fixed AppUserModelID: taskbar grouping and the jump list of the unpackaged app belong to it (before the first window).
         try { JumpListBuilder.SetProcessAppId(); } catch { /* cosmetic */ }
@@ -75,7 +80,7 @@ public static class Program
         return 0;
     }
 
-    /// <summary>Runs one install hook. The hooks have 30 seconds; a failure is logged and never fails the install or the update.</summary>
+    /// <summary>Runs one install hook. The hooks have 30 seconds on install and only 15 seconds on update (Velopack then stops the hook); a failure is logged and never fails the install or the update.</summary>
     private static void RunHook(Func<InstallHooks, Task> hook)
     {
         try

@@ -19,6 +19,7 @@ public static class CliRegistry
         new StorageAnalyzeCommand(), new StorageRefillCommand(), new StorageStatusCommand(),
         new ScheduleShowCommand(), new ScheduleSetCommand(),
         new RetentionShowCommand(), new RetentionSetCommand(),
+        new GobdOnCommand(), new GobdOffCommand(), new GobdStatusCommand(), new GobdExportCommand(), new GobdProcedureDocCommand(),
         new ConfigShowCommand(), new ConfigGetCommand(), new ConfigSetCommand(), new ConfigExportCommand(), new ConfigImportCommand(), new ConfigValidateCommand(),
         new CredentialSetCommand(), new CredentialRemoveCommand(), new CredentialTestCommand(),
         new RunCliCommand(), new CancelCommand(), new StatusCliCommand(), new RunsListCommand(), new RunsShowCommand(), new LogTailCommand(),
