@@ -1,0 +1,91 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Registry tests (HKCU\Software\MailgroveTest_*), Windows only. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- The WinUI app cannot be referenced from a plain net8.0 test project. Only UI-free source files are linked in. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\L10n.cs" Link="Linked\L10n.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\SnippetFormatter.cs" Link="Linked\SnippetFormatter.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\TextHighlighter.cs" Link="Linked\TextHighlighter.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\MailTheming.cs" Link="Linked\MailTheming.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\Formatting.cs" Link="Linked\Formatting.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\MarkedText.cs" Link="Linked\MarkedText.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\MarkColors.cs" Link="Linked\MarkColors.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\AccountTexts.cs" Link="Linked\AccountTexts.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\StorageTexts.cs" Link="Linked\StorageTexts.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\StorageAnalysisViewModel.cs" Link="Linked\StorageAnalysisViewModel.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Fakes\FakeData.cs" Link="Linked\FakeData.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\SettingsViewModel.cs" Link="Linked\SettingsViewModel.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\StorageItem.cs" Link="Linked\StorageItem.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\UiPreferences.cs" Link="Linked\UiPreferences.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\AppServices.cs" Link="Linked\AppServices.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Real\RealSettingsService.cs" Link="Linked\RealSettingsService.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Real\RealRunService.cs" Link="Linked\RealRunService.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Real\RealServices.cs" Link="Linked\RealServices.cs" />
+    <!-- Integration (O2): hotkey, add-in service, shell registration; view models of the archive and the quick search. -->
+    <Compile Include="..\..\src\Mailgrove.App\Services\Integration\Hotkey.cs" Link="Linked\Hotkey.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Integration\HotkeyManager.cs" Link="Linked\HotkeyManager.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Integration\OutlookAddinService.cs" Link="Linked\OutlookAddinService.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Integration\ShellIntegration.cs" Link="Linked\ShellIntegration.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Integration\InstanceKey.cs" Link="Linked\InstanceKey.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Integration\JumpListBuilder.cs" Link="Linked\JumpListBuilder.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Fakes\FakeAddinRunner.cs" Link="Linked\FakeAddinRunner.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Fakes\FakeBackend.cs" Link="Linked\FakeBackend.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\UiContext.cs" Link="Linked\UiContext.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\ArchiveViewModel.cs" Link="Linked\ArchiveViewModel.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\ReadingPaneViewModel.cs" Link="Linked\ReadingPaneViewModel.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\FolderItem.cs" Link="Linked\FolderItem.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\MessageItems.cs" Link="Linked\MessageItems.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\QuickSearchViewModel.cs" Link="Linked\QuickSearchViewModel.cs" />
+    <!-- B1: onboarding assistant, auto-save, retention for several accounts, IMAP form, UNC resolution. -->
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\AccountItem.cs" Link="Linked\AccountItem.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\RetentionEditor.cs" Link="Linked\RetentionEditor.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\SettingsSupport.cs" Link="Linked\SettingsSupport.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\ImapAccountForm.cs" Link="Linked\ImapAccountForm.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\OnboardingViewModel.cs" Link="Linked\OnboardingViewModel.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\RestoreViewModel.cs" Link="Linked\RestoreViewModel.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\RecoveryBannersViewModel.cs" Link="Linked\RecoveryBannersViewModel.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\UncPath.cs" Link="Linked\UncPath.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\AutoSaver.cs" Link="Linked\AutoSaver.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\CrashLog.cs" Link="Linked\CrashLog.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Helpers\SafeAsync.cs" Link="Linked\SafeAsync.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\ImapConnection.cs" Link="Linked\ImapConnection.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Fakes\FakeAccountDiscovery.cs" Link="Linked\FakeAccountDiscovery.cs" />
+  </ItemGroup>
+
+  <!-- The same resw files the app uses: L10n reads them, the resource tests compare the languages. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\src\Mailgrove.App\Strings\en-US\Resources.resw" LogicalName="Strings.en-US.Resources.resw" WithCulture="false" />
+    <EmbeddedResource Include="..\..\src\Mailgrove.App\Strings\de-DE\Resources.resw" LogicalName="Strings.de-DE.Resources.resw" WithCulture="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mailgrove.Localization\Mailgrove.Localization.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Contracts\Mailgrove.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Engine\Mailgrove.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Composition\Mailgrove.Composition.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Index\Mailgrove.Index.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Links\Mailgrove.Links.csproj" />
+    <ProjectReference Include="..\Mailgrove.Engine.TestSupport\Mailgrove.Engine.TestSupport.csproj" />
+  </ItemGroup>
+
+</Project>

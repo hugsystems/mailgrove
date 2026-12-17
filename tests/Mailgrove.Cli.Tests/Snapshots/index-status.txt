@@ -1,0 +1,6 @@
+accounts:number
+exists:boolean
+messages:number
+path:string
+sizeBytes:number
+version:number

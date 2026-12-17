@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Classic-Outlook COM add-in. .NET Framework 4.8 on purpose: Outlook hosts .NET Framework add-ins in-process;
+    Microsoft does not support .NET (Core) 5+ for Office COM/VSTO add-ins (one runtime per process).
+    No VSTO runtime, no Office PIAs: the few COM interfaces are declared in Interop\ComInterfaces.cs.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>Mailgrove.OutlookAddin</AssemblyName>
+    <RootNamespace>Mailgrove.OutlookAddin</RootNamespace>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The Register exe lives in a sub folder with its own project. -->
+    <Compile Remove="Register\**" />
+    <EmbeddedResource Remove="Register\**" />
+    <None Remove="Register\**" />
+    <EmbeddedResource Include="Ribbon\Ribbon.xml" LogicalName="Mailgrove.OutlookAddin.Ribbon.xml" />
+    <EmbeddedResource Include="Assets\mailgrove-16.png" LogicalName="Mailgrove.OutlookAddin.Assets.mailgrove-16.png" />
+    <EmbeddedResource Include="Assets\mailgrove-32.png" LogicalName="Mailgrove.OutlookAddin.Assets.mailgrove-32.png" />
+    <EmbeddedResource Include="Assets\mailgrove-256.png" LogicalName="Mailgrove.OutlookAddin.Assets.mailgrove-256.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <!-- JSON of the agent: in the .NET Framework itself (no extra package: Outlook has no app.config for binding redirects). -->
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="Microsoft.CSharp" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- C-05: Links (netstandard2.0) drags these two in through Microsoft.Win32.Registry. On net48 that package is only a
+         type-forwarding facade to mscorlib (still copied, Links.dll binds to it); its two dependencies are never loaded. -->
+    <PackageReference Include="System.Security.AccessControl" Version="5.0.0" ExcludeAssets="all" />
+    <PackageReference Include="System.Security.Principal.Windows" Version="5.0.0" ExcludeAssets="all" />
+    <ProjectReference Include="..\Mailgrove.Links\Mailgrove.Links.csproj" />
+    <InternalsVisibleTo Include="Mailgrove.OutlookAddin.Tests" />
+  </ItemGroup>
+
+</Project>

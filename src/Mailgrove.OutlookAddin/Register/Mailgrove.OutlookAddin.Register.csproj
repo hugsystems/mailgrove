@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Console tool: Mailgrove.OutlookAddin.Register.exe install|uninstall|status (called later by the installer). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>Mailgrove.OutlookAddin.Register</AssemblyName>
+    <RootNamespace>Mailgrove.OutlookAddin.Register</RootNamespace>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- C-05: Links (netstandard2.0) drags these two in through Microsoft.Win32.Registry. On net48 that package is only a
+         type-forwarding facade to mscorlib (still copied, Links.dll binds to it); its two dependencies are never loaded. -->
+    <PackageReference Include="System.Security.AccessControl" Version="5.0.0" ExcludeAssets="all" />
+    <PackageReference Include="System.Security.Principal.Windows" Version="5.0.0" ExcludeAssets="all" />
+    <ProjectReference Include="..\Mailgrove.OutlookAddin.csproj" />
+    <ProjectReference Include="..\..\Mailgrove.Links\Mailgrove.Links.csproj" />
+  </ItemGroup>
+
+</Project>

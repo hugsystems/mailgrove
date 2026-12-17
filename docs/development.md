@@ -1,0 +1,250 @@
+# Development notes
+
+Reference for the code base: components, start options, settings, storage locations and CI. For building and testing see [CONTRIBUTING.md](../CONTRIBUTING.md); for installing see the [README](../README.md).
+
+Mailgrove is a Windows app (C#/.NET 8, WinUI 3). It saves emails from IMAP accounts, classic Outlook and PST files into a permanent archive (local by default, optionally also on network shares or an IMAP server) and makes them searchable on your PC. It can delete emails from the source, but only when they are verifiably safe in the archive.
+
+The product language is English. German is a full translation. See [Language](#language).
+
+## Components
+
+| Project | Purpose |
+|---|---|
+| `src/Mailgrove.Contracts` | Interfaces and models |
+| `src/Mailgrove.Localization` | Language selection (`UiLanguage`) and texts of the libraries, agent and add-in (`.resx`, English plus `.de`) |
+| `src/Mailgrove.Store` | Archive (ZIP archive files, journal), staging, verification, replication to several storage locations |
+| `src/Mailgrove.Index` | SQLite FTS5 search index, mail parser, safe HTML |
+| `src/Mailgrove.Sources` | IMAP, Outlook COM, PST, Windows credential store, detection of classic Outlook |
+| `src/Mailgrove.Engine` | Archive run, deletion pass, status, task scheduling |
+| `src/Mailgrove.Composition` | Wiring of the real implementations |
+| `src/Mailgrove.Agent` | Command line (`Mailgrove.Agent.exe`), also used for the scheduled run |
+| `src/Mailgrove.Links` | Search links (`mailgrove://`), protocol and autostart registration, all name-dependent values (`AppIdentity.cs`) |
+| `src/Mailgrove.OutlookAddin` | COM add-in for classic Outlook (net48) and the `Register` exe (`install\|uninstall\|status`), see [docs/outlook-addin.md](outlook-addin.md) |
+| `src/Mailgrove.App` | WinUI 3 user interface (`Strings/en-US` and `Strings/de-DE` hold its texts) |
+
+The app starts runs as a separate process (`Mailgrove.Agent.exe`). Only the agent writes to the archive and the index. The app only reads (SQLite WAL).
+
+## Requirements
+
+To run Mailgrove:
+
+- Windows 10 22H2 or Windows 11, x64. (The app targets Windows 10 version 2004, build 19041, as the lowest supported build; 22H2 is the oldest version that is still serviced.)
+- Nothing else to install. The app and the agent are self-contained (.NET and the Windows App SDK are included).
+- Optional: the Microsoft Edge WebView2 runtime shows emails with full HTML formatting. It is part of Windows 11 and of current Windows 10. Without it (for example Windows Server or LTSC without Edge) the reading pane shows the email as plain text and offers *Open in default app*; nothing else changes.
+- Optional: classic Outlook, for the Outlook source and the add-in. See [Without Outlook](#without-outlook).
+
+To build from source: Windows, .NET SDK 8.0.420 (see `global.json`, newer 8.0.x feature bands are accepted) and the Windows 10 SDK that Visual Studio or the .NET workload installs. Docker is only needed for the E2E and IMAP tests.
+
+## Build
+
+```
+dotnet build src/Mailgrove.Agent
+dotnet build Mailgrove.sln -p:Platform=x64
+```
+
+Build the agent on its own first. The app build copies the agent's standalone output next to the app, and a stale agent build there can crash the app at start.
+
+Publish (self-contained, win-x64):
+
+```
+dotnet publish src/Mailgrove.App -c Release -p:Platform=x64 -r win-x64 -o publish
+```
+
+The `publish` folder holds the app, the agent (`Mailgrove.Agent.exe`, plus `mailgrove.exe` as the command line name), the Outlook add-in in `outlook-addin\`, and `LICENSE.txt` and `THIRD-PARTY-NOTICES.md`. Settings › About links both license files.
+
+Contributing, code style and the CI checks: [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Language
+
+- **Default:** the UI follows the Windows display language. Every `de-*` language shows German, everything else shows English.
+- **Setting:** Settings › Language: *System default*, *English* or *Deutsch*. The choice is stored as `ui.language` in `settings.json` (`"system"`, `"en"`, `"de"`). A change applies after a restart; the page offers *Restart now*.
+- **Agent:** `--lang <system|en|de>` overrides the setting for one call. Without it the agent uses `ui.language` and then the Windows language. Log files are always English.
+- **Outlook add-in:** follows the Office UI language, unless `ui.language` is `en` or `de`. Ribbon labels are provided through `getLabel` callbacks, so they change with the language.
+- **Formats:** dates, numbers and sizes follow the language that is in use.
+- **Technique:** the app uses MRT Core `.resw` files with `x:Uid` in XAML and the typed `L10n` helper in code. The language is set before the first window through `PrimaryLanguageOverride`, which also works unpackaged. Libraries, agent and add-in use `.resx` files through `Loc`.
+- **Terms:** see [docs/glossary.md](glossary.md). The copy review is in [docs/ui-copy-review.md](ui-copy-review.md).
+
+## Run
+
+App: `src\Mailgrove.App\bin\x64\Debug\net8.0-windows10.0.19041.0\win-x64\Mailgrove.App.exe`
+
+App options:
+
+| Option | Meaning |
+|---|---|
+| `--demo` | Sample data instead of the real archive |
+| `--lang system\|en\|de` | Language for this start (`en-US`, `de-DE` also work) |
+| `--outlook classic\|new\|none` | With `--demo`: pretend which Outlook is installed |
+| `--page archive\|runs\|settings` | Open this page |
+| `--onboarding` | Show the setup wizard (`--onboarding-step 0..4`, `--onboarding-network`, `--onboarding-manual`, `--onboarding-expand`, `--scroll 0..1` for screenshots) |
+| `--demo-fresh`, `--demo-group` | Demo without accounts (first start) or with an account group |
+| `--search <text>`, `--select <n>` | Start a search, select a result |
+| `--theme dark\|light` | Theme |
+| `--storage-test <id>`, `--storage-dialog`, `--analysis new\|space\|existing\|foreign`, `--sync-demo <id>`, `--sync-hold` | Demo views of storage location features (demo only) |
+| `--capture <png>` | Render the own window to a PNG and exit |
+| `--tray` | Start in the notification area without a window |
+| `--quicksearch <text>` | Open only quick search with this text |
+| `--hotkey <keys>` | With `--demo`: shortcut for tests |
+| `--wait-for-pid <id>` | Used by *Restart now*: wait until the old process has ended |
+
+A link `mailgrove://search?q=...` also works. With the environment variable `MAILGROVE_DATA_DIR`, settings, index and staging live in another folder (tests, screenshots); no Windows task is created then.
+
+Agent (`Mailgrove.Agent.exe`):
+
+```
+run [--account <id>] [--scheduled] [--dry-run-delete]   Archive run (--dry-run-delete only shows what would be deleted)
+import-pst <path> --account <id>                        One-time PST import
+verify [--deep]                                         Check the archive, one line per storage location plus the number of distinct emails
+sync [--storage <id>] [--dry-run]                       Refill: copy missing archive files to storage locations (resumable, --dry-run only shows what is missing)
+rebuild-index                                           Rebuild the search index from the journal
+search "<query>"                                        Search the index (examples: from:name, has:attachment)
+search --json [--limit <n>] [--account <id>] [--folder <path>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] "<query>"
+                                                        Machine readable: one JSON object (schema 1) on stdout, used by the Outlook add-in
+accounts --json                                         Accounts of the archive (id, name, count) as JSON
+extract <sha256> --out <file>                           Write an archived email unchanged to a file (JSON with path and format)
+status                                                  Status, copy state per storage location and last runs
+test-storage [--id <id>] [--path <folder>] [--size-mb <n>]
+                                                        Test a storage location (default 256 MB), output as a ✓/!/✗ list
+```
+
+Global options: `--settings <path>` for another `settings.json`, `--lang <system|en|de>`.
+
+## Without Outlook
+
+Mailgrove does not need Outlook. It checks the registry and file system for classic Outlook (never starts it, never throws, result cached). Without classic Outlook:
+
+- The setup wizard skips account discovery, the Outlook store choice, OST and the empty "nothing found" area. Step 2 offers *Add IMAP account* and *Import PST file…* and one hint line. PST files are always rebuilt by Mailgrove's own reader.
+- Settings hide the Outlook store picker and the "PST through Outlook" choice. The add-in switch says *Requires Outlook (classic)*.
+- The new Outlook is detected too and is reported as not supported.
+
+## Search links, single instance, quick search
+
+- **Single instance:** only one window runs. A second start (a `mailgrove://search?q=…&from=…&subject=…&account=…&messageId=…` link, `--search "text"`, jump list) passes its arguments to the running app (`AppInstance.RedirectActivationToAsync`) and exits. The running window comes forward, search box and account filter are filled and the search starts. Demo mode and runs with `MAILGROVE_DATA_DIR` use their own instance keys and touch neither a real instance nor the registry.
+- **Protocol:** at start, `mailgrove://` is registered for the user or corrected to the current exe (can be turned off in settings; not in demo mode and not with `MAILGROVE_DATA_DIR`).
+- **Quick search:** a global shortcut (default `Win+Shift+F`, changeable or switchable off in settings) opens a small search window at the top of the screen with live results (first 8). Enter opens the result in the app, Ctrl+Enter directly in Outlook, Esc closes. If the shortcut is taken, the app says so and suggests a free one. The shortcut works while the app runs, also in the notification area; "Start with Windows (in the notification area)" (default: off) adds `HKCU\…\Run` with `--tray`. The tray menu has an entry *Quick search*.
+- **Outlook:** the *Outlook* section in settings shows the add-in status and installs or removes it through `outlook-addin\Mailgrove.OutlookAddin.Register.exe` (next to the app after a build). See [docs/outlook-addin.md](outlook-addin.md).
+- **Search in Outlook:** the *Search in archive* button and the entries *In archive: same sender / subject / conversation* open the docked *Mailgrove* pane in Outlook (search box with live search, filters account and period, result list, count and duration). Double-click or Enter opens the archived email as a normal Outlook window. The context menu has *Open*, *Show in Mailgrove* and *Save as file…*. The add-in only needs `Mailgrove.Agent.exe`, not the app window.
+- **Jump list:** task *Search in archive* (`ICustomDestinationList`, fixed AppUserModelID `Mailgrove.App`).
+
+## Setup wizard and settings
+
+- **Wizard:** appears at the first start and as long as there is no account (until skipped). It can be started again in settings under *Accounts*. Steps: storage location (local `Documents\Mailgrove` is preselected; network share through the folder dialog, where a drive letter is converted to the UNC path with `WNetGetUniversalName` because the agent runs without drive mappings; an IMAP server as an extra copy) → accounts (found in Outlook: IMAP accounts directly through IMAP with prefilled server data, only the password is missing; *Add IMAP account*, *Archive PST file (ongoing)…*, *Import old PST file once…*; the OST is only a fallback under *More options*) with one common retention for all selected accounts (default off, 365 days, move to *Deleted Items*; *Customize* for exceptions) → schedule → start (autostart in the notification area, default on) → done (*Start the first run*).
+- **Auto-save:** all settings pages save by themselves (short delay, validated, atomic); there is no *Save* button. A short *Saved* appears; an error stays next to the field until it is fixed. An account counts as saved only when required fields and password are complete; before that it is listed as *incomplete*. The first save of a file from before B1 keeps a copy as `settings.json.v1.bak`.
+- **Defaults (new installation):** hourly schedule that catches up at sign-in (Task Scheduler with an hourly trigger; the run lock prevents overlaps; scheduled runs closer than 30 minutes are skipped); deleting after the retention period at most once a day; archive file check weekly as a sample (last 7 days plus 2 % random) and monthly in full per storage location (*Schedule › Advanced*); autostart in the notification area on; PST read mode automatic (Outlook if installed). The scheduled task is `\Mailgrove\ArchiveRun` (earlier builds used `\Mailgrove\Archivlauf`; the app removes it at the first start and installs the new one).
+- **Retention for several accounts:** Settings › Retention: select several accounts, one shared setting, exceptions by selecting a single account. Deleting also applies to PST files that are archived continuously. One-time PST imports and OST/Exchange stores never delete.
+- **Account groups:** in the archive tree, right-click an account › *Merge with another account…*, on a group also *Dissolve group*. The group appears as one account, equal folders are merged, search covers all members. No emails are changed or archived again.
+
+## Storage locations
+
+Everything is local by default: a fresh system gets a local location `Documents\Mailgrove` (existing installations keep their folder). More can be added in settings under *Storage locations*:
+
+- **Local folder**, **network share (SMB)** with a UNC path (`\\nas\archive\mailgrove`), or an **IMAP server**. Without credentials the Windows sign-in is used. With *Use credentials* Mailgrove connects the share itself, without a drive letter (`WNetAddConnection2`), also in the scheduled run, and disconnects afterwards, but only if it made the connection. The password is stored in the Windows credential store (target `Mailgrove/storage/<id>`), never in `settings.json` or logs. Windows allows only one sign-in per server: if a connection with other credentials exists (error 1219), the message explains how to disconnect it.
+- Every active location holds a **complete, independently readable copy** (own `archiveId`, shared `archiveSetId`, see [docs/FORMAT.md](FORMAT.md)). Archive files are sealed once locally, copied to each location and read back.
+- **Required** or **Optional:** an email counts as safe for deleting from the source only when it is verified on **all active required locations**. Without a required location deleting is blocked (a hint in settings). If a location is unreachable, the archive file stays in local staging and is copied at the next run; nothing is deleted until then.
+- Removing a location ("Remove from Mailgrove, files stay at the location") removes only the setting (and the stored credentials), never data.
+- The status bar shows "2/2 storage locations reachable"; disabled locations are not counted and are named.
+
+**Test a storage location** (Settings › Storage locations › *Advanced*, or `Mailgrove.Agent.exe test-storage`): reachable/sign-in, create folder, write, read back with checksum, atomic rename, delete, free space, latency (20 files of 4 KB) and throughput (default 256 MB, with progress and cancel) with an estimate for a 200 GB first import. Everything lives in a subfolder `.mailgrove-storagetest-<random>` that is removed afterwards; foreign files are never touched.
+
+**Add a storage location with analysis:** *Test connection* in the dialog writes a 32 MB test file, reads it back, deletes it, and then analyses without creating anything: archive size, free space at the target (also UNC), estimated duration, and what is already there: empty → new copy; same `archiveId` → "will be completed, X archive files missing"; foreign `archiveId` → stop, nothing is overwritten or mixed; foreign files → warning with a subfolder suggestion. If space is short (archive + 10 % reserve), adding needs an explicit confirmation and copying is not offered.
+
+**Refill (`sync`) and copy state:** `Mailgrove.Agent.exe sync [--storage <id>] [--dry-run]` copies archive files that a location is missing from a location that has them (local first): copy as `.tmp`, read-back check, rename, then a journal entry per archive file. A cancel (`cancel.request`) or an error is resumable at any time: the next start copies only what is missing. Copying is streamed with a 1 MB buffer; on network errors it retries with waits (2, 10, 30 s) and then leaves the file marked as missing (exit 1). The command uses the run lock (exclusive with an archive run and an index rebuild, exit 3), writes `status.json`, `sync-progress.json` and an entry `kind: "sync"` in `runs.jsonl` (page *Runs*). Exit codes: 0 ok, 1 error, 3 another run active, 4 location unreachable, 130 cancelled. In settings each row shows the copy state, a **Refill now** button (active when something is missing) and a progress bar while it runs.
+
+`verify` and `status` print one line per location, for example `local: 1 archive file, 124 emails, ok · nas: 1 archive file, 124 emails, ok · distinct: 124 emails`. The sum over the copies is not shown because it looks like duplicates.
+
+Old settings with only `sharePath` become one location when loaded (UNC = SMB, otherwise local).
+
+## Archive format (short)
+
+Archive files are normal ZIP files with `.eml`/`.msg` files (file name = SHA-256 of the content) and a `manifest.jsonl`. A journal (JSON lines) records what is where. Existing files are never changed. The archive is readable without Mailgrove (for example with `Expand-Archive`). The search index is only a cache and can be rebuilt from the journal at any time. Details: [docs/FORMAT.md](FORMAT.md).
+
+## If your PC is lost
+
+Only the archive on your storage location (for example `\\nas\archive`) has to survive. After every save and every run Mailgrove also keeps a copy of your settings there (`config\settings.json`, no passwords, the last 10 versions; see [docs/FORMAT.md](FORMAT.md), section 10).
+
+1. Install Mailgrove on the new PC.
+2. In the setup wizard choose **Restore an existing archive** (also under Settings › Advanced), pick the folder or share. Mailgrove shows what it found: archive ID, number of emails, date range, accounts and the time of the last settings backup. A foreign or damaged folder is refused and nothing is written.
+3. Press **Restore**. Mailgrove takes over accounts, schedule, retention, storage locations and account groups from the backup (without a backup it creates the accounts from the archive and you add the server details), rebuilds the search index from the journal with a progress bar and asks for each password again. The archive is searchable right away, also while accounts are still incomplete.
+4. **Deleting from your mail accounts stays off** until you have reviewed the retention and one normal run has finished; then you turn it back on (banner *Deleting after the retention period is paused because the archive was restored*).
+5. The first run reads every source completely (the cursors are gone). Nothing is stored twice: identical emails are recognised by their checksum, re-exported Outlook emails by Message-ID, date and size. An email without a Message-ID is never merged on its headers alone: if it looks like an archived one but its bytes differ, Mailgrove keeps both copies and lists the pair in `dedup-uncertain.jsonl` in your data folder. The status shows *Already in the archive: N*.
+
+Without the app: `mailgrove restore "<folder>" [--dry-run]` does the same on the command line; `--dry-run` only prints what would be restored. The archive stays readable without Mailgrove at any time (see `README.txt` in the archive folder).
+
+If `settings.json` itself gets damaged, Mailgrove keeps the last working copy as `settings.json.bak` and offers **Restore last working settings** in the app; a scheduled run with a damaged file shows *Failed* in the status instead of failing silently.
+
+## Automation
+
+Everything the window does can also be done from the command line, for scripts. There is no network interface: no HTTP listener, no open port.
+
+```
+mailgrove setup --storage \\nas\archive --imap-host imap.example.com --user anna@example.com --password-env MAILGROVE_IMAP_PASSWORD --schedule daily --at 02:00
+mailgrove run --json
+mailgrove search "invoice from:anna" --json
+mailgrove retention set --archive-older-than 30
+mailgrove retention set --delete --yes          # deleting always needs --yes without a terminal
+```
+
+- **Grammar:** `mailgrove <noun> <verb> [options]`, `--help` on every level, `--json` on every command (one object, errors as `{ "error": { "code", "message" } }`), exit codes 0 ok, 1 error, 2 usage, 3 partly done or busy, 4 archive not reachable, 130 cancelled.
+- **Passwords** never go on the command line: `--password-stdin` or `--password-env NAME`. They are kept in the Windows Credential Manager and never appear in `settings.json`, output or logs.
+- **Dangerous actions** (turning on deleting, config import, removing accounts or storage locations, restore over existing settings) need `--yes` without a terminal and refuse with exit code 2 otherwise. The safety rules are those of the window.
+- **Reference:** [docs/cli.md](cli.md) (all commands, JSON output, "GUI action → CLI command" table), [docs/deployment.md](deployment.md) (unattended setup and silent install).
+
+## Tests
+
+```
+dotnet test tests/Mailgrove.Cli.Tests -p:Platform=x64
+dotnet test tests/Mailgrove.Localization.Tests -p:Platform=x64
+dotnet test tests/Mailgrove.Store.Tests -p:Platform=x64
+dotnet test tests/Mailgrove.Sources.Tests -p:Platform=x64
+dotnet test tests/Mailgrove.Engine.Tests -p:Platform=x64
+dotnet test tests/Mailgrove.Index.Tests -p:Platform=x64
+dotnet test tests/Mailgrove.App.Tests -p:Platform=x64
+dotnet test tests/Mailgrove.E2E.Tests -p:Platform=x64
+dotnet test tests/Mailgrove.Links.Tests -p:Platform=x64
+dotnet test tests/Mailgrove.OutlookAddin.Tests -p:Platform=x64
+```
+
+All suites that need neither Docker nor Outlook, in one go (builds the agent and the solution first):
+
+```
+pwsh tools/test-all.ps1                 # Debug, without E2E
+pwsh tools/test-all.ps1 -IncludeE2E     # plus the E2E suite (needs Docker)
+```
+
+Always run without `--no-build` for `-p:Platform=x64`, otherwise an older build output is tested.
+
+Continuous integration (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request on `windows-latest`: a check for packages with known advisories (`dotnet list package --vulnerable --include-transitive` must stay empty), the build with warnings as errors, and all suites from `tools/test-all.ps1`. The GreenMail E2E tests need a Linux container and run on a developer PC only (see [CONTRIBUTING.md](../CONTRIBUTING.md)). `Mailgrove.Outlook.LiveTests` need classic Outlook and also run on a developer PC only.
+
+The localization tests check that every resource key exists in both languages, that every key used in code exists, that placeholders match, and that no German text is hard-coded in `src/` (synthetic German test data carries an `L10N-DATA` comment).
+
+The sources tests and the E2E test need Docker (GreenMail container, loopback only). Without Docker they are skipped or the IMAP tests fail. The E2E test runs without fakes.
+
+## Installer, updates and releases
+
+The installer and the updates are [Velopack](https://velopack.io). `Mailgrove.Updates` holds everything on top of it; the app (dialog, settings, tray) and the command line (`mailgrove update check|apply`) both use it.
+
+- **Install folder:** `%LOCALAPPDATA%\Mailgrove.App` (the pack id). It is not `%LOCALAPPDATA%\Mailgrove`: that folder holds your settings and the search index, and an uninstall removes the whole install folder. Inside: `Update.exe`, the launcher `Mailgrove.exe`, `current\` (the app, replaced by every update), and `addin\<version>\` (see below).
+- **Hooks** (`Program.Main` runs `VelopackApp` first): after install and after every update the new version registers the `mailgrove://` link type to the app in `current\`, refreshes the autostart entry when the user has one, registers the Outlook add-in, points the scheduled task to the agent in `current\`, and adds `current\` to the user PATH (so `mailgrove` works in a new terminal). Before the uninstall the agent is stopped and all of this is removed again. A hook that fails is logged and never fails the install or update.
+- **Outlook add-in and updates:** Outlook locks the add-in DLL while it runs, and an update replaces `current\`. So the hook copies `outlook-addin\` to `addin\<version>\` and registers the add-in from there. The old copy is deleted when Outlook no longer holds it; otherwise it stays until the next update. A running Outlook keeps using the old copy until it is restarted, then picks up the new one. The agent and the scheduled task live in `current\` and are not locked between runs.
+- **Update dialog:** shows the release notes of all versions in between (rendered from the Markdown of the GitHub releases), with *Install update*, *Remind me later* (24 hours) and *Skip this version*. A release whose notes contain the marker `<!-- mailgrove:critical -->` (set by the label `release:critical`) cannot be skipped. *Install and relaunch* waits while an archive run holds the run lock.
+- **Settings:** `updates.json` next to `settings.json`: automatic check (default on, at start and every 6 hours), automatic download and install (default off; the update installs at the next start, unless a run is active), the skipped version and the reminder time.
+- **Tests:** `Mailgrove.Updates.Tests` runs the hooks against a fake registry root, a fake process runner and a fake process stopper. A process with `MAILGROVE_DATA_DIR` never touches the real registry or Task Scheduler in a hook; with `MAILGROVE_TEST_REGISTRY_ROOT=Software\MailgroveTest_<name>` it writes to that test key instead.
+
+Releases: see "Releases" in [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Rename: Mailtresor became Mailgrove
+
+Until December 2026 the product was called "Mailtresor". Names, folders and identifiers now say Mailgrove (`Mailgrove.App.exe`, `Mailgrove.Agent.exe`, `Mailgrove.OutlookAddin.dll`, data folder `%LOCALAPPDATA%\Mailgrove`, environment variables `MAILGROVE_*`, link type `mailgrove://`, new add-in CLSID). Existing installations are taken over at the first start:
+
+- **Data folder:** if `%LOCALAPPDATA%\Mailtresor\settings.json` exists and there is no `%LOCALAPPDATA%\Mailgrove` yet, the old folder is moved at the first start of the app or agent (copied on errors). The old folder then holds `MOVED-TO-MAILGROVE.txt`. Archives at the storage locations are not touched; their paths stay as they are.
+- **Registrations:** `Mailgrove.OutlookAddin.Register.exe install` and the app start remove the link type `mailtresor://`, the add-in `Mailtresor.OutlookAddin` with the old CLSID, the run entry and the old scheduled task, but only if the entry points to a Mailtresor file. Autostart and an enabled schedule carry over to Mailgrove.
+- **Archive format:** unchanged. `format.json` keeps the identifier `mailtresor` (see [docs/FORMAT.md](FORMAT.md)); `mailgrove` is accepted when reading. The credential entry of an account or location keeps its old name; new entries start with `Mailgrove/`.
+
+## Known limits
+
+- Outlook COM (archive from Outlook, delete in Outlook, open an email in Outlook) needs classic Outlook. The new Outlook is not supported.
+- PST import: with classic Outlook it runs through Outlook COM as `.msg` by default (lossless; the choice is under *Advanced*). Without Outlook, Mailgrove rebuilds the emails from the PST as `.eml`, which is lossy (a hint in settings says so).
+- The scheduled task is created with `schtasks.exe`. The task XML is checked against the Task Scheduler schema in the tests but not installed.
+- The Outlook paths are untested on a PC without classic Outlook beyond the presence logic and the IMAP-only setup test.
+- `Win+Shift+F` can already be taken on a PC; the app says so and suggests `Ctrl+Alt+F` or similar.
+- The fixed AppUserModelID regroups the window in the taskbar; a pinned shortcut of the exe has to be pinned again once.

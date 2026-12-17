@@ -1,0 +1,14 @@
+storages[].baseFolder:null
+storages[].credentialStored:null
+storages[].credentialTarget:null
+storages[].displayName:string
+storages[].enabled:boolean
+storages[].host:null
+storages[].id:string
+storages[].kind:string
+storages[].path:string
+storages[].port:null
+storages[].required:boolean
+storages[].ssl:null
+storages[].user:null
+version:number

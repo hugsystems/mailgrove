@@ -1,0 +1,14 @@
+run.added:number
+run.bytes:number
+run.deleted:number
+run.duplicates:number
+run.errors[]:string
+run.finishedAt:string
+run.kind:string
+run.packs:number
+run.scheduled:boolean
+run.startedAt:string
+run.state:string
+run.target:null
+run.wouldDelete:number
+version:number

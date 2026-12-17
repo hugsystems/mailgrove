@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Mailgrove.Sources</RootNamespace>
+    <!-- Registry / Credential Manager / COM are Windows-only by design. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MailKit" Version="5.1.1" />
+    <PackageReference Include="XstReader.Api" Version="1.0.6" />
+    <!-- Security pin (GHSA-555c-2p6r-68mm): XstReader.Api pulls Pkcs 6.0.1. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mailgrove.Contracts\Mailgrove.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mailgrove.Sources.Tests" />
+  </ItemGroup>
+
+</Project>

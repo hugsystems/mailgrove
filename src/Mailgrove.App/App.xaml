@@ -1,0 +1,117 @@
+﻿<Application x:Class="Mailgrove.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!--
+        Mailgrove green (from the logo) instead of the Windows accent color. In light mode WinUI uses Dark1 as the fill
+        (accent button, switch, selection bar) and Dark2/Dark3 as accent text (links); in dark mode Light2 as the fill and
+        Light3/Light2 as accent text. The contrast values (WCAG) are in the D1 report.
+      -->
+      <!--
+        Check box with a fixed tick: the default template draws the tick as an AnimatedIcon (Lottie). Without a frame clock (disconnected
+        session, capture option, remote desktop in the background) it stops halfway through the animation and looks like a dash.
+        This template shows the tick (Segoe Fluent Icons) without animation; colors and states as in the default.
+      -->
+      <Style TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="CheckBox">
+              <Grid x:Name="RootGrid" Background="{TemplateBinding Background}" MinHeight="32">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,0,0">
+                  <Border x:Name="BoxBorder" CornerRadius="4" BorderThickness="1"
+                          Background="{ThemeResource CheckBoxCheckBackgroundFillUnchecked}"
+                          BorderBrush="{ThemeResource CheckBoxCheckBackgroundStrokeUnchecked}" />
+                  <FontIcon x:Name="CheckMark" Glyph="&#xE73E;" FontSize="12" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Foreground="{ThemeResource CheckBoxCheckGlyphForegroundChecked}" />
+                  <FontIcon x:Name="DashMark" Glyph="&#xE738;" FontSize="12" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Foreground="{ThemeResource CheckBoxCheckGlyphForegroundIndeterminate}" />
+                </Grid>
+                <ContentPresenter x:Name="ContentPresenter" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"
+                                  Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
+                                  Foreground="{TemplateBinding Foreground}" TextWrapping="Wrap" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" />
+                <VisualStateManager.VisualStateGroups>
+                  <VisualStateGroup x:Name="CommonStates">
+                    <VisualState x:Name="Normal" />
+                    <VisualState x:Name="PointerOver" />
+                    <VisualState x:Name="Pressed" />
+                    <VisualState x:Name="Disabled">
+                      <VisualState.Setters>
+                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource CheckBoxForegroundUncheckedDisabled}" />
+                        <Setter Target="BoxBorder.BorderBrush" Value="{ThemeResource CheckBoxCheckBackgroundStrokeUncheckedDisabled}" />
+                        <Setter Target="BoxBorder.Background" Value="{ThemeResource CheckBoxCheckBackgroundFillUncheckedDisabled}" />
+                      </VisualState.Setters>
+                    </VisualState>
+                  </VisualStateGroup>
+                  <VisualStateGroup x:Name="CheckStates">
+                    <VisualState x:Name="Unchecked" />
+                    <VisualState x:Name="Checked">
+                      <VisualState.Setters>
+                        <Setter Target="BoxBorder.Background" Value="{ThemeResource CheckBoxCheckBackgroundFillChecked}" />
+                        <Setter Target="BoxBorder.BorderBrush" Value="{ThemeResource CheckBoxCheckBackgroundStrokeChecked}" />
+                        <Setter Target="CheckMark.Opacity" Value="1" />
+                      </VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Indeterminate">
+                      <VisualState.Setters>
+                        <Setter Target="BoxBorder.Background" Value="{ThemeResource CheckBoxCheckBackgroundFillIndeterminate}" />
+                        <Setter Target="BoxBorder.BorderBrush" Value="{ThemeResource CheckBoxCheckBackgroundStrokeIndeterminate}" />
+                        <Setter Target="DashMark.Opacity" Value="1" />
+                      </VisualState.Setters>
+                    </VisualState>
+                  </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+              </Grid>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <Color x:Key="SystemAccentColor">#078468</Color>
+          <Color x:Key="SystemAccentColorLight1">#06BE94</Color>
+          <Color x:Key="SystemAccentColorLight2">#37DFAC</Color>
+          <Color x:Key="SystemAccentColorLight3">#7BEFCB</Color>
+          <Color x:Key="SystemAccentColorDark1">#066B54</Color>
+          <Color x:Key="SystemAccentColorDark2">#055A47</Color>
+          <Color x:Key="SystemAccentColorDark3">#044A3B</Color>
+
+          <!-- Pressed accent button: full opacity so that white text stays readable (WinUI blends 80 % otherwise). -->
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#044A3B" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF" />
+
+          <!-- Success (status, storage locations, runs): Mailgrove green instead of Windows green. -->
+          <SolidColorBrush x:Key="MailgroveSuccessBrush" Color="#066B54" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+          <Color x:Key="SystemAccentColor">#37DFAC</Color>
+          <Color x:Key="SystemAccentColorLight1">#06BE94</Color>
+          <Color x:Key="SystemAccentColorLight2">#37DFAC</Color>
+          <Color x:Key="SystemAccentColorLight3">#7BEFCB</Color>
+          <Color x:Key="SystemAccentColorDark1">#066B54</Color>
+          <Color x:Key="SystemAccentColorDark2">#055A47</Color>
+          <Color x:Key="SystemAccentColorDark3">#044A3B</Color>
+
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#1FA583" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#000000" />
+
+          <SolidColorBrush x:Key="MailgroveSuccessBrush" Color="#37DFAC" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="HighContrast">
+          <SolidColorBrush x:Key="MailgroveSuccessBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

@@ -1,0 +1,282 @@
+name: Release
+
+# Every merged pull request on main is a release. Only the merged commit is used, never the PR head or scripts from a PR.
+# The first release (1.0.0) is started by hand: Actions > Release > Run workflow, version 1.0.0.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, e.g. 1.2.0 (empty = patch bump, or the PR label release:minor / release:major)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  VPK_VERSION: 1.2.161   # keep equal to the Velopack package in src/Mailgrove.Updates
+
+jobs:
+  gate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+      labels: ${{ steps.check.outputs.labels }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+            echo 'labels=' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # An associated PR alone is not enough: the commit must be the merge commit of a merged PR into main.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            python3 -c '
+          import json, os, sys
+          match = [
+              pr for page in json.load(sys.stdin) for pr in page
+              if pr["merged_at"] and pr["merge_commit_sha"] == os.environ["GITHUB_SHA"]
+              and pr["base"]["ref"] == "main"
+              and pr["base"]["repo"]["full_name"] == os.environ["GITHUB_REPOSITORY"]
+          ]
+          print("publish=" + str(bool(match)).lower())
+          print("labels=" + ",".join(label["name"] for pr in match for label in pr["labels"]))
+          ' >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: gate
+    if: needs.gate.outputs.publish == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      RELEASE_SHA: ${{ github.sha }}
+      LABELS: ${{ needs.gate.outputs.labels }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check merged revision and version
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$RELEASE_SHA" origin/main
+          git checkout --detach "$RELEASE_SHA"
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          # No release yet: the answer is empty and the first version is 1.0.0.
+          # (on a 404 gh prints the error body to stdout, so the output counts only when the call succeeded)
+          if out="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' 2>/dev/null)"; then latest="$out"; else latest=""; fi
+          VERSION="$(python Scripts/release_version.py "$latest" "$REQUESTED" "$LABELS")"
+          # A rerun or an out-of-order event must not publish older code as newer.
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$latest" ]; then
+            test "$(git rev-parse "$latest^{commit}")" != "$RELEASE_SHA"
+            git merge-base --is-ancestor "$latest" "$RELEASE_SHA"
+          fi
+          # Only an explicit absence permits creation. Never resume someone else's draft.
+          matches="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')"
+          if grep -Fxq "v$VERSION" <<< "$matches"; then
+            echo "::error::Release or draft already exists"; exit 1
+          fi
+          tags="$(git ls-remote --tags origin "refs/tags/v$VERSION")"
+          test -z "$tags" || { echo "::error::Tag already exists"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          LATEST: ${{ steps.version.outputs.latest }}
+        run: |
+          set -euo pipefail
+          # The notes are written before packing: Velopack embeds them, and the update dialog in the app shows them.
+          if [ -z "$LATEST" ]; then
+            printf '## Mailgrove %s\n\nFirst public release.\n' "$VERSION" > notes.md
+          else
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="v$VERSION" -f target_commitish="$RELEASE_SHA" \
+              -f previous_tag_name="$LATEST" --jq '.body' > notes.md
+          fi
+          # A critical release cannot be skipped in the update dialog. The marker is an HTML comment, so GitHub does not show it.
+          if [[ ",$LABELS," == *",release:critical,"* ]]; then
+            { echo '<!-- mailgrove:critical -->'; cat notes.md; } > notes.tmp && mv notes.tmp notes.md
+          fi
+          cat notes.md
+
+      - name: Test
+        shell: pwsh
+        run: |
+          python -B Scripts/test_release_version.py
+          ./tools/test-all.ps1 -Configuration Release -WarningsAsErrors
+
+      - name: Publish (self-contained, win-x64)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The agent first: the app build copies its output next to the app (see README). The version goes into all assemblies.
+          dotnet build src/Mailgrove.Agent -c Release -p:Platform=x64 -p:Version="$VERSION"
+          dotnet publish src/Mailgrove.App -c Release -p:Platform=x64 -r win-x64 -p:Version="$VERSION" -o publish
+          test -f publish/Mailgrove.App.exe -a -f publish/Mailgrove.Agent.exe -a -f publish/mailgrove.exe \
+               -a -f publish/outlook-addin/Mailgrove.OutlookAddin.dll
+
+      - name: Check signing secrets
+        id: signing
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          if [ -n "$SIGNPATH_API_TOKEN" ] && [ -n "$SIGNPATH_ORGANIZATION_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SIGNPATH_API_TOKEN or SIGNPATH_ORGANIZATION_ID is not set. This release is not code-signed; Windows SmartScreen will warn."
+          fi
+
+      - name: Upload unsigned files
+        id: unsigned
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-publish
+          path: publish
+          retention-days: 1
+
+      - name: Sign with SignPath
+        if: steps.signing.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'mailgrove' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Use the signed files
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          test -f signed/Mailgrove.App.exe
+          rm -rf publish
+          mv signed publish
+
+      - name: Package (Velopack)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VPK_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dotnet tool install --global vpk --version "$VPK_VERSION"
+          mkdir Releases
+          # The earlier packages are needed for the delta packages. The first release has none.
+          vpk download github --repoUrl "https://github.com/$GITHUB_REPOSITORY" -o Releases || echo "No earlier release to download."
+          # The pack id is the install folder name (%LOCALAPPDATA%\Mailgrove.App). It must not be "Mailgrove": that folder holds the
+          # user's settings and archive index, and the uninstaller deletes the whole install folder.
+          vpk pack --packId Mailgrove.App --packVersion "$VERSION" --packDir publish --mainExe Mailgrove.App.exe \
+            --packTitle Mailgrove --packAuthors "Hug Systems" --icon src/Mailgrove.App/Assets/mailgrove.ico \
+            --releaseNotes notes.md --msi --instLocation Either -o Releases
+          # Names for people: the files that are not part of the update feed get the product name.
+          mv Releases/Mailgrove.App-win-Setup.exe Releases/Mailgrove-win-Setup.exe
+          mv Releases/Mailgrove.App-win-Portable.zip Releases/Mailgrove-win-Portable.zip
+          mv Releases/Mailgrove.App-win.msi Releases/Mailgrove-win-Setup.msi
+          ls -l Releases
+
+      - name: Upload, check and publish
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/releases"
+          # Leave interrupted drafts intact for manual inspection. Never mutate by tag.
+          id="$(gh api "$api" -f tag_name="v$VERSION" -f target_commitish="$RELEASE_SHA" -f name="Mailgrove $VERSION" \
+            -F draft=true -F body=@notes.md --jq '.id')"
+          [[ "$id" =~ ^[0-9]+$ ]]
+          # Only what is new in this version (like "vpk upload github"): the packages of this version, the feed, and the installers.
+          # Packages of earlier versions stay with their own releases; the app reads the feeds of all releases.
+          for f in Releases/*; do
+            name="$(basename "$f")"
+            case "$name" in
+              Mailgrove.App-"$VERSION"-*.nupkg|releases.win.json|assets.win.json|RELEASES|Mailgrove-win-*) ;;
+              *) continue ;;
+            esac
+            gh api -X POST "https://uploads.github.com/$api/$id/assets?name=$name" -H 'Content-Type: application/octet-stream' --input "$f" --silent
+          done
+          have="$(gh api "$api/$id" --jq '.assets[].name')"
+          echo "$have"
+          for name in Mailgrove-win-Setup.exe Mailgrove-win-Portable.zip Mailgrove-win-Setup.msi releases.win.json "Mailgrove.App-$VERSION-full.nupkg"; do
+            grep -Fxq "$name" <<< "$have" || { echo "::error::Missing release asset $name"; exit 1; }
+          done
+          gh api -X PATCH "$api/$id" -F draft=false -f make_latest=true --silent
+
+  winget:
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Manifest
+        run: |
+          set -euo pipefail
+          mkdir dl
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern Mailgrove-win-Setup.exe --dir dl
+          python Scripts/winget/make_manifest.py "$VERSION" dl/Mailgrove-win-Setup.exe winget "$(date -u +%F)"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-manifest
+          path: winget
+
+      - name: Pull request to microsoft/winget-pkgs
+        env:
+          WINGET_PAT: ${{ secrets.WINGET_PAT }}
+        shell: pwsh
+        run: |
+          if (-not $env:WINGET_PAT) {
+            Write-Host "::notice::WINGET_PAT is not set. The manifest is attached to this run as the artifact winget-manifest."
+            exit 0
+          }
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          ./wingetcreate.exe submit --token $env:WINGET_PAT winget

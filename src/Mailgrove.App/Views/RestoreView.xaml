@@ -1,0 +1,127 @@
+<UserControl
+    x:Class="Mailgrove.App.Views.RestoreView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Mailgrove.App.ViewModels"
+    xmlns:helpers="using:Mailgrove.App.Helpers">
+
+  <UserControl.Resources>
+    <Style x:Key="RestoreCard" TargetType="Border">
+      <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+      <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="20" />
+    </Style>
+  </UserControl.Resources>
+
+  <!-- "Restore an existing archive": folder → what was found → passwords → Restore. Logic: RestoreViewModel. -->
+  <StackPanel Spacing="12">
+
+    <!-- 1. The folder or share with the archive -->
+    <Border Style="{StaticResource RestoreCard}">
+      <StackPanel Spacing="10">
+        <TextBlock x:Uid="Restore_PickTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+        <TextBlock x:Uid="Restore_PickHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Grid ColumnSpacing="8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <TextBox x:Uid="Restore_Path" x:Name="PathBox" Text="{x:Bind ViewModel.Path, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                   KeyDown="PathBox_KeyDown" LostFocus="PathBox_LostFocus" AutomationProperties.AutomationId="RestorePath" />
+          <Button x:Uid="Restore_Browse" Grid.Column="1" Click="Browse_Click" VerticalAlignment="Bottom" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                  AutomationProperties.AutomationId="RestoreBrowse" />
+        </Grid>
+        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                   Text="{x:Bind ViewModel.PathNote, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.PathNote), Mode=OneWay}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsInspecting), Mode=OneWay}">
+          <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsInspecting, Mode=OneWay}" />
+          <TextBlock x:Uid="Restore_Inspecting" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+        <!-- A foreign or damaged folder: a clear refusal, nothing is written -->
+        <InfoBar Severity="Error" IsClosable="False" IsOpen="{x:Bind ViewModel.HasProblem, Mode=OneWay}" Message="{x:Bind ViewModel.Message, Mode=OneWay}"
+                 Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasProblem), Mode=OneWay}" AutomationProperties.AutomationId="RestoreProblem" />
+      </StackPanel>
+    </Border>
+
+    <!-- 2. What was found -->
+    <Border Style="{StaticResource RestoreCard}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasInspection), Mode=OneWay}">
+      <StackPanel Spacing="8">
+        <TextBlock x:Uid="Restore_FoundTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+        <ItemsControl x:Uid="Restore_Summary" ItemsSource="{x:Bind ViewModel.SummaryLines, Mode=OneWay}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SummaryLine">
+              <Grid ColumnSpacing="16" Padding="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="160" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind Label}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Value}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock x:Uid="Restore_StoragesTitle" FontWeight="SemiBold" Margin="0,8,0,0" />
+        <ItemsControl x:Uid="Restore_Storages" ItemsSource="{x:Bind ViewModel.Storages, Mode=OneWay}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RestoreStorageRow">
+              <Grid ColumnSpacing="16" Padding="0,2">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="160" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="{x:Bind Path}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                  <TextBlock Text="{x:Bind StateText}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <!-- 3. Passwords: asked for again, never part of the backup -->
+    <Border Style="{StaticResource RestoreCard}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasPasswords), Mode=OneWay}">
+      <StackPanel Spacing="10">
+        <TextBlock x:Uid="Restore_PasswordsTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+        <TextBlock x:Uid="Restore_PasswordsHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <ItemsControl x:Uid="Restore_Passwords" ItemsSource="{x:Bind ViewModel.Passwords, Mode=OneWay}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RestorePasswordRow">
+              <Grid ColumnSpacing="8" Padding="0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{x:Bind KindText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <TextBox x:Uid="Restore_User" Grid.Column="1" Text="{x:Bind User, Mode=TwoWay}" />
+                <PasswordBox x:Uid="Restore_Password" Grid.Column="2" Tag="{x:Bind}" PasswordChanged="Password_Changed" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <!-- 4. Replace an existing setup (only when this PC already has accounts) and the delete note -->
+    <Border Style="{StaticResource RestoreCard}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasInspection), Mode=OneWay}">
+      <StackPanel Spacing="10">
+        <CheckBox x:Uid="Restore_ReplaceConfirm" IsChecked="{x:Bind ViewModel.ReplaceConfirmed, Mode=TwoWay}"
+                  Visibility="{x:Bind helpers:Vis.Show(ViewModel.NeedsReplaceConfirmation), Mode=OneWay}" AutomationProperties.AutomationId="RestoreReplaceConfirm" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <FontIcon Glyph="&#xE72E;" FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0" />
+          <TextBlock x:Uid="Restore_DeleteNote" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- 5. Restore, progress, result -->
+    <StackPanel Spacing="10" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasInspection), Mode=OneWay}">
+      <Button x:Uid="Restore_Go" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="Restore_Click"
+              IsEnabled="{x:Bind ViewModel.CanRestore, Mode=OneWay}" AutomationProperties.AutomationId="RestoreGo" />
+      <StackPanel Spacing="6" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowProgress), Mode=OneWay}">
+        <ProgressBar Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" Maximum="100" />
+        <TextBlock Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </StackPanel>
+      <InfoBar Severity="Success" IsClosable="False" IsOpen="{x:Bind ViewModel.Done, Mode=OneWay}" Message="{x:Bind ViewModel.Message, Mode=OneWay}"
+               Visibility="{x:Bind helpers:Vis.Show(ViewModel.Done), Mode=OneWay}" AutomationProperties.AutomationId="RestoreDone" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,115 @@
+namespace Mailgrove.Contracts;
+
+/// <summary>
+/// Archive on the SMB share (packs + journal). Implemented in Mailgrove.Store.
+/// Put() stages locally; FlushAsync() seals packs and copies them atomically to the share.
+/// </summary>
+public interface IArchiveStore : IAsyncDisposable
+{
+    /// <summary>Stages the message (hash = identity). A known hash is not stored twice (WasDuplicate = true, a location is journaled).</summary>
+    Task<StorePutResult> PutAsync(MessageEnvelope envelope, Stream rawContent, CancellationToken ct);
+    /// <summary>Seal open packs, copy to share (tmp + rename), read back and verify hashes, append journal.</summary>
+    Task FlushAsync(CancellationToken ct);
+    /// <summary>True only if the message is sealed AND verified on the share (safe to delete at source).</summary>
+    Task<bool> IsDurableAsync(string sha256, CancellationToken ct);
+    /// <summary>
+    /// Must be called before every delete batch. Re-checks against the share itself (not the local cache): share reachable,
+    /// format.json archive id equals the cached one, the pack file exists with the length recorded at upload, the journal file
+    /// that announced the pack exists. Returns only the hashes confirmed right now; everything else must not be deleted.
+    /// Hashes whose pack or journal is gone while the share is reachable are dropped from the store's cache
+    /// (<see cref="IsDurableAsync"/> becomes false, the next Put stores them again).
+    /// </summary>
+    Task<IReadOnlySet<string>> VerifyDurableOnShareAsync(IReadOnlyList<string> sha256, CancellationToken ct);
+    /// <summary>Id of the archive on the share (format.json), or null if the share is unreachable or holds no archive yet.</summary>
+    Task<string?> GetArchiveIdAsync(CancellationToken ct);
+    Task<Stream> OpenAsync(string sha256, CancellationToken ct);
+    Task TombstoneAsync(string sha256, string reason, CancellationToken ct);
+    IAsyncEnumerable<JournalEvent> ReadJournalAsync(CancellationToken ct);
+    Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct);
+}
+
+/// <summary>Parses raw .eml (MimeKit) / .msg (MsgReader). Implemented in Mailgrove.Index.</summary>
+public interface IMessageParser
+{
+    ParsedMessage Parse(Stream raw, MessageFormat format, MessageEnvelope? knownEnvelope = null);
+    /// <summary>HTML safe for WebView2: scripts stripped, remote content blocked, cid: images inlined as data URIs.</summary>
+    /// <remarks><see cref="RenderedHtml.BlockedRemoteCount"/> counts remote resources that were removed (0 when allowRemoteContent is true).</remarks>
+    RenderedHtml RenderSafeHtml(Stream raw, MessageFormat format, bool allowRemoteContent = false);
+    /// <summary>
+    /// Writes the decoded content of one attachment to <paramref name="destination"/>.
+    /// <paramref name="attachmentIndex"/> is the index into <see cref="ParsedMessage.Attachments"/> of the same message.
+    /// </summary>
+    Task ExtractAttachmentAsync(Stream raw, MessageFormat format, int attachmentIndex, Stream destination, CancellationToken ct);
+}
+
+/// <summary>Local SQLite FTS5 index (%LOCALAPPDATA%\Mailgrove\index.db). Implemented in Mailgrove.Index.</summary>
+public interface ISearchIndex : IDisposable
+{
+    /// <summary>
+    /// Upsert: a document whose hash is already indexed replaces the stored document (header data, body, attachment
+    /// names); the locations already recorded for that hash are kept. Passing the same documents again (after an
+    /// aborted run) is therefore safe.
+    /// </summary>
+    Task AddAsync(IReadOnlyList<IndexDocument> docs, CancellationToken ct);
+    /// <summary>
+    /// Adds a further location (account/folder) of an already indexed message. Idempotent for the same
+    /// (hash, account, folder); a no-op (no exception) when the hash is not in the index.
+    /// </summary>
+    Task AddLocationAsync(string sha256, MessageEnvelope envelope, CancellationToken ct);
+    Task RemoveAsync(string sha256, CancellationToken ct);
+    Task<bool> ContainsAsync(string sha256, CancellationToken ct);
+    Task<SearchResult> SearchAsync(SearchQuery query, CancellationToken ct);
+    Task<IReadOnlyList<FolderNode>> GetFolderTreeAsync(CancellationToken ct);
+    Task<ArchivedMessage?> GetAsync(string sha256, CancellationToken ct);
+    Task ClearAsync(CancellationToken ct);
+}
+
+/// <summary>
+/// A source of messages. Cursor semantics: <see cref="CurrentCursor"/> covers everything the consumer has
+/// acknowledged by calling MoveNextAsync again; the item most recently yielded only counts after the following
+/// MoveNextAsync or at the end of the enumeration. For IMAP the content of a message (<see cref="SourceMessage.OpenContent"/>)
+/// must be opened before the next MoveNextAsync (the folder is no longer open afterwards). Sources must not
+/// enumerate the trash folder (Deleted Items), otherwise messages moved there by a delete pass would be archived again.
+/// </summary>
+public interface IMailSource
+{
+    SourceKind Kind { get; }
+    /// <summary>Enumerate messages after the cursor. Implementations must stream (never load a 50 GB PST into memory).</summary>
+    IAsyncEnumerable<SourceMessage> EnumerateAsync(SourceCursor? cursor, SourceFilter filter, CancellationToken ct);
+    /// <summary>Cursor reflecting everything yielded so far; engine persists it after a successful flush.</summary>
+    SourceCursor CurrentCursor { get; }
+}
+
+/// <summary>
+/// Optional for sources: things the source skipped on purpose during the last enumeration (e.g. Outlook items without a
+/// valid date). The engine appends them to the run result as notices (not as failures).
+/// </summary>
+public interface ISourceNotes
+{
+    IReadOnlyList<string> Notes { get; }
+}
+
+/// <summary>Sources that can remove messages after they are durably archived (Outlook store, optionally IMAP).</summary>
+public interface IDeletableSource
+{
+    /// <summary>
+    /// Deletes exactly these messages (the envelopes as enumerated: folder + item id identify a message, e.g. an IMAP UID
+    /// is only unique per folder). permanent = false moves to the trash folder, true removes them for good.
+    /// </summary>
+    Task DeleteAsync(IReadOnlyList<MessageEnvelope> items, bool permanent, CancellationToken ct);
+}
+
+/// <summary>Opens an archived message in the installed mail client (classic Outlook) for reply/forward.</summary>
+public interface IOutlookLauncher
+{
+    Task OpenAsync(string sha256, CancellationToken ct);
+    bool IsClassicOutlookAvailable { get; }
+}
+
+/// <summary>Reads secrets from Windows Credential Manager. Target names only in config, never passwords.</summary>
+public interface ICredentialStore
+{
+    (string User, string Secret)? Read(string target);
+    void Write(string target, string user, string secret);
+    void Delete(string target);
+}

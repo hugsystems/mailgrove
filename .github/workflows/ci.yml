@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Release scripts
+        run: python -B Scripts/test_release_version.py
+      - name: Restore
+        run: dotnet restore Mailgrove.sln -p:Platform=x64
+      - name: Vulnerable packages
+        shell: pwsh
+        run: |
+          # Fail when a direct or transitive package has a known advisory.
+          $out = Get-ChildItem src -Recurse -Filter *.csproj | ForEach-Object { dotnet list $_.FullName package --vulnerable --include-transitive 2>&1 }
+          $out | Write-Host
+          if ($out -match '^\s+>') { throw 'Vulnerable packages found' }
+      - name: Build (warnings are errors) and test
+        shell: pwsh
+        run: ./tools/test-all.ps1 -Configuration Release -WarningsAsErrors
+      - name: End-to-end tests that need no Docker
+        # The GreenMail tests need a Linux container. Windows runners cannot run one, and Linux runners lack the Windows
+        # Credential Manager and the Windows agent. They run locally (see CONTRIBUTING.md); here they skip themselves.
+        shell: pwsh
+        env:
+          MAILGROVE_E2E_NO_DOCKER: '1'
+        run: ./tools/test-all.ps1 -Configuration Release -OnlyE2E -NoBuild

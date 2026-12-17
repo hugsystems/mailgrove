@@ -1,0 +1,5 @@
+appVersion:string
+name:string
+os:string
+runtime:string
+version:number

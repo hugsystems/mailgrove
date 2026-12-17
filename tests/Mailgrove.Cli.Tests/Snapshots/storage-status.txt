@@ -1,0 +1,14 @@
+storages[].complete:boolean
+storages[].error:null
+storages[].foreignArchive:boolean
+storages[].id:string
+storages[].imap:boolean
+storages[].messages:number
+storages[].missingBytes:number
+storages[].missingPacks:number
+storages[].name:string
+storages[].packs:number
+storages[].reachable:boolean
+storages[].totalMessages:number
+storages[].totalPacks:number
+version:number

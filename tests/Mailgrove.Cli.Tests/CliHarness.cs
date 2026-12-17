@@ -1,0 +1,92 @@
+using System.Text.Json;
+using Mailgrove.Agent;
+using Mailgrove.Agent.Cli;
+using Mailgrove.Composition;
+using Mailgrove.Contracts;
+using Mailgrove.Engine;
+
+namespace Mailgrove.Cli.Tests;
+
+/// <summary>In-memory Credential Manager.</summary>
+internal sealed class FakeCredentials : ICredentialStore
+{
+    public Dictionary<string, (string User, string Secret)> Entries { get; } = new(StringComparer.Ordinal);
+    public (string User, string Secret)? Read(string target) => Entries.TryGetValue(target, out var e) ? e : null;
+    public void Write(string target, string user, string secret) => Entries[target] = (user, secret);
+    public void Delete(string target) => Entries.Remove(target);
+}
+
+internal sealed class FakePlatform : ICliPlatform
+{
+    public List<ScheduleSettings> AppliedSchedules { get; } = [];
+    public Task<string?> ApplyScheduleAsync(ScheduleSettings schedule, CancellationToken ct) { AppliedSchedules.Add(schedule); return Task.FromResult<string?>(null); }
+    public string? ApplyAutostart(bool on) => null;
+    public bool? AutostartEnabled() => null;
+    public bool AddinToolAvailable => false;
+    public Task<(int ExitCode, string Output)> RunAddinToolAsync(IReadOnlyList<string> arguments, CancellationToken ct) => Task.FromResult((-1, ""));
+    public string AddinDllPath => "";
+    public string? AppExePath => null;
+}
+
+internal sealed record CliResult(int Exit, string Out, string Err)
+{
+    public JsonElement Json() => JsonDocument.Parse(Out.Trim().Split('\n').Last()).RootElement;
+    public string All => Out + Err;
+}
+
+/// <summary>
+/// Runs the CLI in process against a temp data folder, a fake Credential Manager and a fake platform (no scheduler, no registry).
+/// The data folder variable is process wide, so the classes that use this harness share one non-parallel collection.
+/// </summary>
+internal sealed class CliHarness : IDisposable
+{
+    public string Dir { get; } = Path.Combine(Path.GetTempPath(), "mailgrove-cli-" + Guid.NewGuid().ToString("N")[..8]);
+    public string SettingsPath => Path.Combine(Dir, "settings.json");
+    public FakeCredentials Credentials { get; } = new();
+    public FakePlatform Platform { get; } = new();
+    private readonly string? _previousData = Environment.GetEnvironmentVariable(AppSettings.DataDirEnvironmentVariable);
+    private readonly ICliPlatform _previousPlatform = CliHost.Platform;
+    private readonly CompositionRoot _previousRoot = CompositionRoot.Current;
+
+    public CliHarness()
+    {
+        Directory.CreateDirectory(Dir);
+        Environment.SetEnvironmentVariable(AppSettings.DataDirEnvironmentVariable, Dir);
+        CliHost.Platform = Platform;
+        // The whole real stack (IMAP source, pack store, SQLite index, parser) with the fake Credential Manager: no test writes to the real one.
+        CompositionRoot.Current = CompositionRoot.CreateReal() with
+        {
+            CreateCredentials = () => Credentials,
+            CreateSources = s => RealBackend.CreateSources(s, Credentials),
+            CreateStore = s => RealBackend.CreateStore(s, Credentials),
+        };
+    }
+
+    public string StorageDir => Path.Combine(Dir, "archive");
+
+    public AppSettings Settings => new SettingsService(SettingsPath).Load();
+
+    public async Task<CliResult> RunAsync(string[] args, string? stdin = null, bool interactive = false)
+    {
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var all = args.Concat(["--settings", SettingsPath, "--lang", "en"]).ToArray();
+        var exit = await CliHost.RunAsync(all, new StringReader(stdin ?? ""), o, e, interactive);
+        return new CliResult(exit, o.ToString(), e.ToString());
+    }
+
+    public Task<CliResult> RunAsync(params string[] args) => RunAsync(args, null);
+
+    public void Seed(AppSettings settings) => new SettingsService(SettingsPath).Save(settings);
+
+    public void Dispose()
+    {
+        Environment.SetEnvironmentVariable(AppSettings.DataDirEnvironmentVariable, _previousData);
+        CliHost.Platform = _previousPlatform;
+        CompositionRoot.Current = _previousRoot;
+        try { Directory.Delete(Dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+}
+
+[CollectionDefinition("cli", DisableParallelization = true)]
+public sealed class CliCollection;

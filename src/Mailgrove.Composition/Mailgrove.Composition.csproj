@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Wires the real implementations (Store, Index, Sources) together. Used by the Agent and the App. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Mailgrove.Composition</RootNamespace>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mailgrove.Contracts\Mailgrove.Contracts.csproj" />
+    <ProjectReference Include="..\Mailgrove.Engine\Mailgrove.Engine.csproj" />
+    <ProjectReference Include="..\Mailgrove.Store\Mailgrove.Store.csproj" />
+    <ProjectReference Include="..\Mailgrove.Index\Mailgrove.Index.csproj" />
+    <ProjectReference Include="..\Mailgrove.Sources\Mailgrove.Sources.csproj" />
+  </ItemGroup>
+
+</Project>

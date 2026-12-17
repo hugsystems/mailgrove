@@ -1,0 +1,4 @@
+currentVersion:string
+supported:boolean
+updateAvailable:boolean
+version:number

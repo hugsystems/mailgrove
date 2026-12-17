@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Live tests against the real classic Outlook of the PC (skipped unless MAILGROVE_OUTLOOK_LIVE=1).
+    Deliberately NOT part of Mailgrove.sln. Build and run directly:
+      dotnet test tests\Mailgrove.Outlook.LiveTests          (with MAILGROVE_OUTLOOK_LIVE=1)
+    They only ever touch a dedicated test PST, see docs/outlook-live-test.md.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="MsgKit" Version="3.1.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageReference Include="MsgReader" Version="6.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mailgrove.Contracts\Mailgrove.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Localization\Mailgrove.Localization.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Engine\Mailgrove.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Index\Mailgrove.Index.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Sources\Mailgrove.Sources.csproj" />
+    <!-- Part B starts the agent exe as a separate process. It is NOT referenced here (a running agent would lock the shared bin
+         folder during the build); the test builds its own copy into a private folder, see AgentRunner. -->
+  </ItemGroup>
+
+</Project>

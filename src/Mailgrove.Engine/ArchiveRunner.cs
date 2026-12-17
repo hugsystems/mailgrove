@@ -1,0 +1,733 @@
+using Mailgrove.Localization;
+using System.Buffers;
+using Mailgrove.Contracts;
+
+namespace Mailgrove.Engine;
+
+/// <summary>Creates the concrete <see cref="IMailSource"/> for an account (IMAP, Outlook store, PST). Wired by the integrator.</summary>
+public interface IMailSourceFactory
+{
+    IMailSource Create(AccountSettings account);
+}
+
+public sealed class DelegateMailSourceFactory(Func<AccountSettings, IMailSource> create) : IMailSourceFactory
+{
+    public IMailSource Create(AccountSettings account) => create(account);
+}
+
+public sealed record RunnerOptions
+{
+    /// <summary>Flush (seal packs, copy to share) after this many raw bytes. Flushing seals packs, so keep it near the pack size.</summary>
+    public long FlushEveryBytes { get; init; } = 512L * 1024 * 1024;
+    public TimeSpan FlushEveryInterval { get; init; } = TimeSpan.FromMinutes(30);
+    public int IndexBatchSize { get; init; } = 500;
+    /// <summary>
+    /// Index documents are handed to the index (an upsert, so repeating is safe) as soon as this many are pending, even before the
+    /// next store flush. Keeps the full text of a whole 512 MB pack out of memory.
+    /// </summary>
+    public int MaxPendingIndexDocuments { get; init; } = 2000;
+    /// <summary>Same, by text size: characters of body text and attachment names (about 2 bytes each; 32 M = 64 MB).</summary>
+    public long MaxPendingIndexTextChars { get; init; } = 32_000_000;
+    public int DeleteBatchSize { get; init; } = 100;
+}
+
+public sealed record AccountRunOptions
+{
+    /// <summary>Cursor file key; defaults to the account id. A PST import uses its own key so it never touches the live cursor.</summary>
+    public string? CursorKey { get; init; }
+    /// <summary>Ignore Retention.ArchiveOlderThanDays (one-off imports archive everything).</summary>
+    public bool IgnoreRetention { get; init; }
+    public bool AllowDelete { get; init; } = true;
+    /// <summary>Only count what would be deleted.</summary>
+    public bool DryRunDelete { get; init; }
+    /// <summary>
+    /// Number of enabled required storage locations (copies that must confirm before anything is deleted). Permanent delete needs at
+    /// least 2: with fewer, the run moves to the trash instead. Null = not known (no limit applied, e.g. tests).
+    /// </summary>
+    public int? RequiredLocations { get; init; }
+}
+
+/// <param name="DeletePassRan">The delete pass of this account started (deleting on, source can delete, not held back).</param>
+/// <param name="DeletePassFailed">The pass did not complete cleanly (error, failed batch, unconfirmed or unverifiable mails).</param>
+public sealed record AccountRunResult(string AccountId, long Added, long Duplicates, long Deleted, long WouldDelete,
+    IReadOnlyList<string> Errors, bool Cancelled, bool DeletePassRan = false, bool DeletePassFailed = false);
+
+public sealed record RunReport(RunSummary Summary, long WouldDelete, bool Cancelled, IReadOnlyList<AccountRunResult> Accounts)
+{
+    /// <summary>At least one account ran its delete pass and none of them had delete errors (the "once a day" clock may start).</summary>
+    public bool DeletePassCompleted => Accounts.Any(a => a.DeletePassRan) && !Accounts.Any(a => a.DeletePassFailed);
+}
+
+/// <summary>
+/// Archives all active accounts: source -> store -> index, flushes regularly, persists the cursor only after a
+/// successful flush, and (optionally) deletes archived mail from the source when it is old enough and durable.
+/// </summary>
+public sealed class ArchiveRunner
+{
+    private readonly IArchiveStore _store;
+    private readonly ISearchIndex _index;
+    private readonly IMessageParser _parser;
+    private readonly IMailSourceFactory _sources;
+    private readonly string _localDataDir;
+    private readonly RunnerOptions _options;
+    private readonly TimeProvider _clock;
+    private readonly ILog _log;
+    private readonly CursorStore _cursors;
+    private readonly QuarantineStore _quarantine;
+
+    public ArchiveRunner(IArchiveStore store, ISearchIndex index, IMessageParser parser, IMailSourceFactory sources,
+        string localDataDir, RunnerOptions? options = null, TimeProvider? clock = null, ILog? log = null)
+    {
+        _store = store;
+        _index = index;
+        _parser = parser;
+        _sources = sources;
+        _localDataDir = localDataDir;
+        _options = options ?? new RunnerOptions();
+        _clock = clock ?? TimeProvider.System;
+        _log = log ?? NullLog.Instance;
+        _cursors = new CursorStore(localDataDir, _log);
+        _quarantine = new QuarantineStore(localDataDir);
+    }
+
+    /// <param name="allowDelete">false: archive only, no deleting from the sources in this run (the coordinator limits deleting to once a day).</param>
+    /// <param name="requiredLocations">Number of enabled required storage locations, see <see cref="AccountRunOptions.RequiredLocations"/>.</param>
+    public async Task<RunReport> RunAsync(IReadOnlyList<AccountSettings> accounts, bool dryRunDelete = false,
+        IProgress<RunProgress>? progress = null, CancellationToken ct = default, bool allowDelete = true, int? requiredLocations = null)
+    {
+        var started = _clock.GetUtcNow();
+        var results = new List<AccountRunResult>();
+        var cancelled = false;
+        CleanupStaleTempFiles(_localDataDir, _clock.GetUtcNow(), _log);
+        var runErrors = new List<string>();
+        await RecoverIndexAsync(runErrors, progress, ct);
+        foreach (var account in accounts.Where(a => a.Enabled))
+        {
+            if (ct.IsCancellationRequested) { cancelled = true; break; }
+            var result = await RunAccountAsync(account,
+                new AccountRunOptions { DryRunDelete = dryRunDelete, AllowDelete = allowDelete, RequiredLocations = requiredLocations }, progress, ct);
+            results.Add(result);
+            if (result.Cancelled) { cancelled = true; break; }
+        }
+        // RC1: refresh the configuration backup and the cursor hints on the storage locations (best effort, never throws).
+        if (!cancelled) await ConfigBackup.AfterRunAsync(_localDataDir, accounts.Where(a => a.Enabled), _log, _clock, CancellationToken.None);
+
+        var errors = runErrors.Concat(results.SelectMany(r => r.Errors.Select(e => $"{r.AccountId}: {e}"))).ToList();
+        var summary = new RunSummary(started, _clock.GetUtcNow(),
+            results.Sum(r => r.Added), results.Sum(r => r.Duplicates), results.Sum(r => r.Deleted), errors,
+            results.Sum(r => r.WouldDelete));
+        return new RunReport(summary, summary.WouldDelete, cancelled, results);
+    }
+
+    /// <summary>
+    /// A damaged index file was moved aside when the index was opened (see <see cref="IIndexRecovery"/>): rebuild it from the
+    /// journal before archiving, and report the run as failed with a plain message. A failed rebuild leaves the flag set, so the next
+    /// run tries again.
+    /// </summary>
+    private async Task RecoverIndexAsync(List<string> runErrors, IProgress<RunProgress>? progress, CancellationToken ct)
+    {
+        if (_index is not IIndexRecovery { RecoveredFromCorruption: true } recovery) return;
+        _log.Warn($"The search index was damaged and was replaced (damaged file kept as '{recovery.CorruptCopyPath}'). Rebuilding it from the journal.");
+        runErrors.Add(Loc.Get("Run.IndexDamaged"));
+        try
+        {
+            var rebuilt = await new IndexRebuilder(_store, _index, _parser, _options.IndexBatchSize, _log).RebuildAsync(progress, ct);
+            foreach (var e in rebuilt.Errors.Take(5)) _log.Warn("Index rebuild: " + e);
+            recovery.AcknowledgeRecovery();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.Error("The search index could not be rebuilt", ex);
+        }
+    }
+
+    /// <summary>
+    /// Removes what a crashed run left in <c>tmp</c>: delete candidate lists and spool files older than one day (they are only ever
+    /// needed during one run). Never throws.
+    /// </summary>
+    public static void CleanupStaleTempFiles(string localDataDir, DateTimeOffset now, ILog? log = null)
+    {
+        try
+        {
+            var dir = Path.Combine(localDataDir, "tmp");
+            if (!Directory.Exists(dir)) return;
+            foreach (var pattern in new[] { "delete-*.jsonl", "*.tmp" })
+                foreach (var file in Directory.EnumerateFiles(dir, pattern))
+                {
+                    try
+                    {
+                        if (now - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(1)) File.Delete(file);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* in use or locked: next time */ }
+                }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.Warn($"Temp folder not cleaned ({ex.GetType().Name})");
+        }
+    }
+
+    /// <summary>Runs one account; errors are isolated and returned in the result instead of being thrown; cancellation is reported via the result.</summary>
+    public Task<AccountRunResult> RunAccountAsync(AccountSettings account, AccountRunOptions options,
+        IProgress<RunProgress>? progress, CancellationToken ct) =>
+        new AccountRun(this, account, options, progress).ExecuteAsync(ct);
+
+    private sealed class AccountRun(ArchiveRunner r, AccountSettings account, AccountRunOptions options, IProgress<RunProgress>? progress)
+    {
+        /// <summary>This many consecutive unreadable items look like a lost connection, not like broken mails.</summary>
+        private const int MaxConsecutiveFailures = 20;
+        private const int MaxReportedDeleteErrors = 5;
+        private const int MinDeleteOlderThanDays = 1;
+        private const int MinCopiesForPermanentDelete = 2;
+
+        private bool _permanent;
+        private long _unverifiable;
+        private readonly List<string> _errors = [];
+        private readonly List<IndexDocument> _docs = [];
+        private readonly List<(string Sha, MessageEnvelope Envelope)> _locations = [];
+        private readonly List<SourceMapRecord> _mapNew = [];
+        private readonly HashSet<string> _batchShas = [];
+        private readonly string _cursorKey = options.CursorKey ?? account.Id;
+        private long _added, _duplicates, _deleted, _wouldDelete, _processed, _bytes, _deleteBatchFailures, _docChars, _unconfirmed;
+        private int _consecutiveFailures, _streakStart;
+        private bool _cursorBlocked, _dirty, _canDelete, _deleteSuspended, _deletePassRan, _deletePassFailed;
+        private DateTimeOffset _lastFlush;
+        private IMailSource? _source;
+        private SourceMap _map = null!;
+        private QuarantineTracker _quarantine = null!;
+        private RunDedup? _dedup;   // RC1: secondary dedup (Engine/Dedup)
+
+        public async Task<AccountRunResult> ExecuteAsync(CancellationToken ct)
+        {
+            var cancelled = false;
+            try
+            {
+                // One source instance for enumerating, archiving and deleting: ImapMailSource remembers
+                // id -> folder per instance and refuses to delete ids it did not enumerate itself.
+                if (account.Kind == SourceKind.Imap && !account.ImapSsl)
+                    r._log.Warn($"Account '{account.Id}': IMAP without SSL/TLS, the login and all mail travel unencrypted over the network.");
+                _source = r._sources.Create(account);
+                _map = new SourceMap(r._localDataDir, _cursorKey);
+                _quarantine = await r._quarantine.OpenAsync(_cursorKey, ct);
+                _dedup = RunDedup.TryOpen(r._localDataDir, r._index, r._log);
+                await EnsureArchiveBindingAsync(atStart: true, ct);
+                await ArchiveAsync(ct);
+                await DeleteStepAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                cancelled = true;
+            }
+            catch (Exception ex)
+            {
+                _errors.Add(ex.Message);
+                r._log.Error($"Account '{account.Id}' failed", ex);
+            }
+            finally
+            {
+                CollectSourceNotes();
+                await FinishAsync();
+            }
+            return new AccountRunResult(account.Id, _added, _duplicates, _deleted, _wouldDelete, _errors, cancelled, _deletePassRan, _deletePassFailed);
+        }
+
+        /// <summary>What the source skipped on purpose (e.g. Outlook items without a date) becomes notices of the run.</summary>
+        private void CollectSourceNotes()
+        {
+            if (_source is not ISourceNotes withNotes) return;
+            try
+            {
+                foreach (var note in withNotes.Notes) _errors.Add(RunNotice.Make(note));
+            }
+            catch (Exception ex)
+            {
+                r._log.Warn($"Account '{account.Id}': source notes not readable ({ex.GetType().Name})");
+            }
+        }
+
+        /// <summary>
+        /// The source map is only valid for the archive it was recorded for. Another archive id (share replaced or re-created) means
+        /// none of its mails is in the current archive: forget the map and the cursor so everything is archived again. At the start of a
+        /// run the delete step is also skipped (first re-archive, delete in a later run); a map without id (older version) is adopted.
+        /// </summary>
+        private async Task EnsureArchiveBindingAsync(bool atStart, CancellationToken ct)
+        {
+            string? id;
+            try
+            {
+                id = await r._store.GetArchiveIdAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                r._log.Warn($"Account '{account.Id}': archive ID not readable ({ex.GetType().Name})");
+                return;
+            }
+            if (id is null) return;                                // share unreachable or still without an archive
+            if (_map.ArchiveId is null) { await _map.SetArchiveIdAsync(id, ct); return; }
+            if (string.Equals(_map.ArchiveId, id, StringComparison.Ordinal)) return;
+
+            r._log.Warn($"Account '{account.Id}': the archive in the storage location differs from the last run (location replaced or recreated). " +
+                        "The source map and cursor are discarded, the account is archived again.");
+            await _map.ClearAsync(ct);
+            await _map.SetArchiveIdAsync(id, ct);
+            AtomicFile.TryDelete(r._cursors.PathFor(_cursorKey));
+            if (atStart) _deleteSuspended = true;
+            else _cursorBlocked = true;                            // this run's cursor is not valid for the new archive either
+        }
+
+        /// <summary>Persists failure counters / quarantine and releases the map and the source (never throws).</summary>
+        private async Task FinishAsync()
+        {
+            try
+            {
+                if (_quarantine is not null)
+                    foreach (var q in await _quarantine.CommitAsync(r._clock.GetUtcNow(), CancellationToken.None))
+                    {
+                        _errors.Add(Loc.Format("Run.Quarantine", q.Folder, q.SourceItemId, q.FailedRuns, q.LastError));
+                        r._log.Warn($"Account '{account.Id}': item {q.SourceItemId} quarantined");
+                    }
+            }
+            catch (Exception ex)
+            {
+                r._log.Warn($"Account '{account.Id}': quarantine not saved ({ex.GetType().Name})");
+            }
+
+            try { _map?.Dispose(); }
+            catch (Exception ex) { r._log.Warn($"Account '{account.Id}': source map not closed ({ex.GetType().Name})"); }
+            _dedup?.Dispose();
+
+            try
+            {
+                if (_source is IAsyncDisposable asyncDisposable) await asyncDisposable.DisposeAsync();
+                else if (_source is IDisposable disposable) disposable.Dispose();
+            }
+            catch (Exception ex)
+            {
+                r._log.Warn($"Account '{account.Id}': source not closed cleanly ({ex.GetType().Name})");
+            }
+        }
+
+        private async Task ArchiveAsync(CancellationToken ct)
+        {
+            var source = _source!;
+            var retention = account.Retention;
+            var cursor = await r._cursors.LoadAsync(_cursorKey, ct);
+            var filter = new SourceFilter
+            {
+                OlderThan = !options.IgnoreRetention && retention.ArchiveOlderThanDays > 0
+                    ? r._clock.GetUtcNow().AddDays(-retention.ArchiveOlderThanDays)
+                    : null,
+                ExcludedFolders = account.ExcludedFolders,
+            };
+            // A PST that is archived continuously is deleted from after the retention like any other account, but only when its
+            // source can do it (read through Outlook; the rebuild without Outlook cannot). "Alte PST einmalig importieren"
+            // (OneTimeImport) and the import-pst command (AllowDelete = false) never delete from the file.
+            var allowDelete = options.AllowDelete && !account.OneTimeImport;
+            // RC1: after a restore nothing is deleted until the user turned deleting back on (marker file, see DeletePause).
+            var restorePaused = allowDelete && retention.DeleteFromSourceAfterArchive && DeletePause.IsActive(r._localDataDir);
+            if (restorePaused) r._log.Warn($"Account '{account.Id}': deleting is paused because the archive was restored. Nothing is deleted from the source.");
+            _canDelete = allowDelete && retention.DeleteFromSourceAfterArchive && source is IDeletableSource && !_deleteSuspended && !restorePaused;
+            if (allowDelete && retention.DeleteFromSourceAfterArchive && source is not IDeletableSource)
+                r._log.Warn($"Account '{account.Id}': deleting is on but the source does not support it. Nothing is deleted.");
+            if (_deleteSuspended && options.AllowDelete && retention.DeleteFromSourceAfterArchive)
+                r._log.Warn($"Account '{account.Id}': the archive was replaced, nothing is deleted from the source in this run (archive again first).");
+
+            _lastFlush = r._clock.GetUtcNow();
+            Report("Enumerate", null);
+            await foreach (var message in source.EnumerateAsync(cursor, filter, ct).WithCancellation(ct))
+            {
+                ct.ThrowIfCancellationRequested();
+                var envelope = message.Envelope;
+                if (_quarantine.IsQuarantined(envelope.FolderPath, envelope.SourceItemId))
+                {
+                    r._log.Info($"Account '{account.Id}': item {envelope.SourceItemId} is quarantined, skipped");
+                    continue;
+                }
+
+                // Source cursors (package C): an item counts as done only after the next MoveNextAsync, and an IMAP
+                // item's content must be opened before it. ProcessAsync opens the content inside this loop body.
+                await ProcessAsync(message, ct);
+                _processed++;
+                Report("Enumerate", envelope.FolderPath);
+
+                var due = _bytes >= r._options.FlushEveryBytes
+                          || r._clock.GetUtcNow() - _lastFlush >= r._options.FlushEveryInterval;
+                if (_dirty && due) await CheckpointAsync(saveCursor: true, ct);
+            }
+            ct.ThrowIfCancellationRequested();
+            await CheckpointAsync(saveCursor: true, ct);
+        }
+
+        /// <summary>Archives one message (content is opened exactly once). Returns its hash, or null if it could not be read.</summary>
+        private async Task<string?> ProcessAsync(SourceMessage message, CancellationToken ct)
+        {
+            var envelope = message.Envelope;
+            Stream content;
+            try
+            {
+                content = await Spool.CopyAsync(message.OpenContent, Path.Combine(r._localDataDir, "tmp"), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Do not advance the cursor past an item we could not read; keep archiving the rest.
+                if (_consecutiveFailures == 0) _streakStart = _quarantine.PendingFailureCount;
+                // A failure that reaches the limit in this run does not block the cursor: the item is skipped from now on.
+                if (!_quarantine.RecordFailure(envelope.FolderPath, envelope.SourceItemId, ex.Message))
+                    _cursorBlocked = true;
+                _errors.Add($"{envelope.FolderPath} [{envelope.SourceItemId}]: {ex.Message}");
+                r._log.Warn($"Account '{account.Id}': item {envelope.SourceItemId} not readable ({ex.GetType().Name})");
+                if (++_consecutiveFailures >= MaxConsecutiveFailures)
+                {
+                    _cursorBlocked = true;
+                    _quarantine.DiscardFailuresFrom(_streakStart);
+                    throw new IOException(Loc.Format("Run.TooManyUnreadable", MaxConsecutiveFailures));
+                }
+                return null;
+            }
+
+            _consecutiveFailures = 0;
+            _quarantine.RecordSuccess(envelope.FolderPath, envelope.SourceItemId);
+            await using (content)
+            {
+                // RC1 secondary dedup: new bytes, but the archive already holds this message (e.g. an Outlook .msg exported again).
+                if (_dedup is not null && await _dedup.TryResolveAsync(content, envelope, _batchShas, ct) is { } existing)
+                {
+                    _duplicates++;
+                    _dirty = true;
+                    _locations.Add((existing, envelope));
+                    _mapNew.Add(new SourceMapRecord(envelope.FolderPath, envelope.SourceItemId, existing, envelope.Date));
+                    return existing;
+                }
+
+                var put = await r._store.PutAsync(envelope, content, ct);
+                content.Position = 0;
+                _dirty = true;
+                _bytes += put.Size;
+
+                var sha = put.Sha256;
+                _dedup?.Record(envelope, put.Size, sha);
+                var needsDocument = true;
+                if (put.WasDuplicate)
+                {
+                    _duplicates++;
+                    if (_batchShas.Contains(sha) || await r._index.ContainsAsync(sha, ct))
+                    {
+                        _locations.Add((sha, envelope));
+                        needsDocument = false;
+                    }
+                }
+                else
+                {
+                    _added++;
+                }
+
+                if (needsDocument)
+                {
+                    var doc = await BuildDocumentAsync(content, new ArchivedMessage(sha, put.Size, envelope, put.PackId), envelope, ct);
+                    _docs.Add(doc);
+                    _docChars += doc.BodyText.Length + doc.AttachmentNamesAndText.Length;
+                    _batchShas.Add(sha);
+                    if (_docs.Count >= r._options.MaxPendingIndexDocuments || _docChars >= r._options.MaxPendingIndexTextChars)
+                        await WriteDocumentsAsync(ct);
+                }
+                // Recorded for every archived message (also duplicates, also when deletion is off): the user may enable it later.
+                _mapNew.Add(new SourceMapRecord(envelope.FolderPath, envelope.SourceItemId, sha, envelope.Date));
+                return sha;
+            }
+        }
+
+        private async Task<IndexDocument> BuildDocumentAsync(Stream content, ArchivedMessage archived, MessageEnvelope envelope, CancellationToken ct)
+        {
+            try
+            {
+                var parsed = r._parser.Parse(content, envelope.Format, envelope);
+                var names = string.Join(' ', parsed.Attachments.Select(a => a.FileName));
+                var text = await AttachmentIndexText.ExtractAsync(r._parser, content, envelope.Format, r._log, $"Account '{account.Id}': item {envelope.SourceItemId}", ct);
+                return new IndexDocument(archived, parsed.TextBody, AttachmentIndexText.Combine(names, text));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Still searchable by header data; the raw message is archived regardless.
+                r._log.Warn($"Account '{account.Id}': item {envelope.SourceItemId} not parsable ({ex.GetType().Name})");
+                return new IndexDocument(archived, "", "");
+            }
+        }
+
+        /// <summary>
+        /// Flush the store, apply the index batch, record the source map, and only then persist the cursor
+        /// (not in the delete pass: it enumerates from the start and must not touch the live cursor).
+        /// </summary>
+        private async Task CheckpointAsync(bool saveCursor, CancellationToken ct)
+        {
+            Report("Flush", null);
+            var cursor = saveCursor ? _source!.CurrentCursor : null;
+            await r._store.FlushAsync(ct);
+
+            await WriteDocumentsAsync(ct);
+            foreach (var (sha, envelope) in _locations)
+                await r._index.AddLocationAsync(sha, envelope, ct);
+
+            await EnsureArchiveBindingAsync(atStart: false, ct);
+            await _map.SetBatchAsync(_mapNew, ct);
+            if (cursor is not null && !_cursorBlocked)
+                await r._cursors.SaveAsync(_cursorKey, cursor, ct);
+
+            _docs.Clear();
+            _locations.Clear();
+            _mapNew.Clear();
+            _batchShas.Clear();
+            _bytes = 0;
+            _dirty = false;
+            _lastFlush = r._clock.GetUtcNow();
+        }
+
+        /// <summary>Hands the pending documents to the index in batches and drops them from memory.</summary>
+        private async Task WriteDocumentsAsync(CancellationToken ct)
+        {
+            var size = Math.Max(1, r._options.IndexBatchSize);
+            for (var i = 0; i < _docs.Count; i += size)
+                await r._index.AddAsync(_docs.GetRange(i, Math.Min(size, _docs.Count - i)), ct);
+            _docs.Clear();
+            _docChars = 0;
+        }
+
+        /// <summary>
+        /// A message to delete, as written to the temp file: where it is (folder, item id, source folder name) and its archive hash.
+        /// No subject, sender or recipients: the temp file must not hold readable mail data if a run crashes. The envelope the source
+        /// checks against is rebuilt from the index just before deleting (see <see cref="HydrateAsync"/>).
+        /// </summary>
+        private sealed record Candidate(string Folder, string? FolderId, string ItemId, SourceKind Source, string Sha);
+
+        /// <summary>
+        /// Delete pass. Enumerates the source with OlderThan = now - DeleteOlderThanDays from the start (envelopes only;
+        /// known messages are never opened), archives what has no mapping yet, and deletes in batches only what the
+        /// store reports as durable after a flush. Candidates are spooled to a temp file so nothing is deleted while the
+        /// source enumerates (COM/IMAP enumerations are not safe against concurrent removal) and memory stays flat.
+        /// </summary>
+        private async Task DeleteStepAsync(CancellationToken ct)
+        {
+            if (!_canDelete) return;
+            var deletable = (IDeletableSource)_source!;
+            // Never below one day: 0 (or less) would delete everything archived, including yesterday's mail.
+            var days = Math.Max(MinDeleteOlderThanDays, account.Retention.DeleteOlderThanDays);
+            var threshold = r._clock.GetUtcNow().AddDays(-days);
+            var spill = Path.Combine(r._localDataDir, "tmp", $"delete-{Guid.NewGuid():N}.jsonl");
+            // Permanent delete leaves no second chance in the source, so it needs at least two required copies of the archive.
+            _permanent = account.Retention.PermanentDelete;
+            if (_permanent && options.RequiredLocations is < MinCopiesForPermanentDelete)
+            {
+                _permanent = false;
+                _errors.Add(RunNotice.Make(Loc.Format("Run.PermanentNeedsTwoCopies", options.RequiredLocations)));
+                r._log.Warn($"Account '{account.Id}': permanent delete needs at least {MinCopiesForPermanentDelete} required storage locations, moving to the trash instead.");
+            }
+            _deletePassRan = true;
+            Report("Delete", null);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(spill)!);
+                await CollectCandidatesAsync(spill, threshold, ct);
+                if (_dirty) await CheckpointAsync(saveCursor: false, ct);
+                await DeleteCandidatesAsync(spill, deletable, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _deletePassFailed = true;
+                _errors.Add(Loc.Format("Run.DeleteAborted", ex.Message));
+                r._log.Error($"Account '{account.Id}': deleting failed", ex);
+            }
+            finally
+            {
+                AtomicFile.TryDelete(spill);
+            }
+            if (_deleteBatchFailures > 0 || _unconfirmed > 0 || _unverifiable > 0) _deletePassFailed = true;
+            if (_unconfirmed > 0)
+                _errors.Add(Loc.Format("Run.Unconfirmed", _unconfirmed));
+            if (_deleteBatchFailures > MaxReportedDeleteErrors)
+                _errors.Add(Loc.Format("Run.DeleteBatchesMore", _deleteBatchFailures - MaxReportedDeleteErrors));
+        }
+
+        private async Task CollectCandidatesAsync(string spill, DateTimeOffset threshold, CancellationToken ct)
+        {
+            var filter = new SourceFilter { OlderThan = threshold, ExcludedFolders = account.ExcludedFolders };
+            await using var writer = new StreamWriter(spill, false, new System.Text.UTF8Encoding(false));
+            await foreach (var message in _source!.EnumerateAsync(null, filter, ct).WithCancellation(ct))
+            {
+                ct.ThrowIfCancellationRequested();
+                var envelope = message.Envelope;
+                // The source filter is advisory; never delete something without a date or younger than the limit.
+                if (envelope.Date is not { } date || date >= threshold) continue;
+                if (_quarantine.IsQuarantined(envelope.FolderPath, envelope.SourceItemId)) continue;
+
+                var known = await _map.TryGetAsync(envelope.FolderPath, envelope.SourceItemId, ct);
+                var sha = known?.Sha256 ?? await ProcessAsync(message, ct);
+                if (sha is null) continue;
+
+                await writer.WriteLineAsync(System.Text.Json.JsonSerializer.Serialize(
+                    new Candidate(envelope.FolderPath, envelope.SourceFolderId, envelope.SourceItemId, envelope.Source, sha),
+                    SettingsService.CompactJsonOptions));
+                Report("Delete", envelope.FolderPath);
+
+                var due = _bytes >= r._options.FlushEveryBytes
+                          || r._clock.GetUtcNow() - _lastFlush >= r._options.FlushEveryInterval;
+                if (_dirty && due) await CheckpointAsync(saveCursor: false, ct);
+            }
+        }
+
+        private async Task DeleteCandidatesAsync(string spill, IDeletableSource deletable, CancellationToken ct)
+        {
+            using var reader = new StreamReader(spill);
+            var batch = new List<Candidate>();
+            string? line;
+            while ((line = await reader.ReadLineAsync(ct)) is not null)
+            {
+                var candidate = System.Text.Json.JsonSerializer.Deserialize<Candidate>(line, SettingsService.JsonOptions);
+                if (candidate is null) continue;
+                batch.Add(candidate);
+                if (batch.Count < r._options.DeleteBatchSize) continue;
+                if (!await DeleteBatchAsync(batch, deletable, ct)) return;
+                batch.Clear();
+            }
+            if (batch.Count > 0) await DeleteBatchAsync(batch, deletable, ct);
+        }
+
+        /// <summary>Returns false when the share could not confirm the batch (outage): the pass must stop.</summary>
+        private async Task<bool> DeleteBatchAsync(List<Candidate> batch, IDeletableSource deletable, CancellationToken ct)
+        {
+            // A failing flush (share gone) aborts the whole step: durability cannot be established.
+            await r._store.FlushAsync(ct);
+
+            // The local cache is only a claim. Every batch is re-checked against the share itself (share reachable, same
+            // archive, pack and journal present); only confirmed hashes are deleted.
+            var claimed = new List<Candidate>();
+            var stale = new List<Candidate>();     // the store does not know them as durable: the mapping is stale
+            foreach (var c in batch)
+            {
+                if (await r._store.IsDurableAsync(c.Sha, ct)) claimed.Add(c);
+                else { stale.Add(c); _unconfirmed++; }
+            }
+            var confirmed = claimed.Count == 0
+                ? new HashSet<string>()
+                : await r._store.VerifyDurableOnShareAsync(claimed.Select(c => c.Sha).ToList(), ct);
+
+            var outage = false;
+            var ids = new List<MessageEnvelope>();
+            foreach (var c in claimed)
+            {
+                if (confirmed.Contains(c.Sha))
+                {
+                    // The source compares this envelope with the message it is about to delete (content check), so it is
+                    // rebuilt from the index. Without it nothing can be compared: the mail stays and is retried in a later run.
+                    if (await HydrateAsync(c, ct) is { } envelope) ids.Add(envelope);
+                    else
+                    {
+                        _unverifiable++;
+                        r._log.Warn($"Account '{account.Id}': item {c.ItemId} is not in the search index, not deleted this time");
+                    }
+                    continue;
+                }
+                _unconfirmed++;
+                // Dropped by the store during the check (pack/journal gone, share reset): stale mapping. Still claimed: an outage.
+                if (await r._store.IsDurableAsync(c.Sha, ct)) outage = true;
+                else stale.Add(c);
+            }
+            // Forget stale mappings so the next delete pass archives these mails from the source again.
+            foreach (var c in stale)
+                await _map.RemoveAsync(c.Folder, c.ItemId, ct);
+            if (outage) _deletePassFailed = true;
+
+            if (ids.Count == 0) return !outage;
+
+            if (options.DryRunDelete)
+            {
+                _wouldDelete += ids.Count;
+                Report("Delete", null);
+                return !outage;
+            }
+
+            try
+            {
+                await deletable.DeleteAsync(ids, _permanent, ct);
+                _deleted += ids.Count;
+                Report("Delete", null);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Isolated per batch: the items stay in the source and are found again by the next run.
+                if (++_deleteBatchFailures <= MaxReportedDeleteErrors)
+                    _errors.Add(Loc.Format("Run.DeleteBatchFailed", ids.Count, ex.Message));
+                r._log.Error($"Account '{account.Id}': delete batch failed", ex);
+            }
+            return !outage;
+        }
+
+        /// <summary>The envelope for the source's content check: location from the candidate, subject/date/Message-ID/size from the index.</summary>
+        private async Task<MessageEnvelope?> HydrateAsync(Candidate c, CancellationToken ct)
+        {
+            var archived = await r._index.GetAsync(c.Sha, ct);
+            if (archived is null) return null;
+            return archived.Envelope with
+            {
+                AccountId = account.Id,
+                FolderPath = c.Folder,
+                SourceFolderId = c.FolderId,
+                SourceItemId = c.ItemId,
+                Source = c.Source,
+            };
+        }
+
+        private void Report(string phase, string? item) =>
+            progress?.Report(new RunProgress(account.Id, phase, phase == "Delete" ? _deleted + _wouldDelete : _processed, null, item));
+    }
+}
+
+/// <summary>Copies a source stream to a seekable buffer: memory up to 8 MB, otherwise a self-deleting temp file.</summary>
+internal static class Spool
+{
+    private const int MemoryLimit = 8 * 1024 * 1024;
+
+    public static async Task<Stream> CopyAsync(Func<CancellationToken, Task<Stream>> open, string tempDir, CancellationToken ct)
+    {
+        await using var source = await open(ct);
+        var memory = new MemoryStream();
+        Stream target = memory;
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            int read;
+            while ((read = await source.ReadAsync(buffer, ct)) > 0)
+            {
+                if (ReferenceEquals(target, memory) && memory.Length + read > MemoryLimit)
+                {
+                    Directory.CreateDirectory(tempDir);
+                    var file = new FileStream(Path.Combine(tempDir, Guid.NewGuid().ToString("N") + ".tmp"),
+                        FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920,
+                        FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+                    memory.Position = 0;
+                    await memory.CopyToAsync(file, ct);
+                    await memory.DisposeAsync();
+                    target = file;
+                }
+                await target.WriteAsync(buffer.AsMemory(0, read), ct);
+            }
+            target.Position = 0;
+            return target;
+        }
+        catch
+        {
+            await target.DisposeAsync();
+            throw;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+}

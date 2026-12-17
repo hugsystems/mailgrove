@@ -1,0 +1,113 @@
+<winex:WindowEx
+    x:Class="Mailgrove.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:winex="using:WinUIEx"
+    xmlns:helpers="using:Mailgrove.App.Helpers"
+    xmlns:views="using:Mailgrove.App.Views"
+    Title="Mailgrove" Width="1440" Height="820" MinWidth="1000" MinHeight="620">
+
+  <Grid x:Name="RootGrid" KeyboardAcceleratorPlacementMode="Hidden">
+    <Grid.KeyboardAccelerators>
+      <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="FocusSearch_Invoked" />
+      <KeyboardAccelerator Key="E" Modifiers="Control" Invoked="FocusSearch_Invoked" />
+    </Grid.KeyboardAccelerators>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Custom title bar with search box (Windows 11 style) -->
+    <Grid x:Name="TitleBarGrid" Grid.Row="0" Height="48">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition x:Name="RightInsetColumn" Width="140" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" Margin="16,0,0,0" VerticalAlignment="Center">
+        <Image Source="ms-appx:///Assets/mailgrove-32.png" Width="18" Height="18" VerticalAlignment="Center" />
+        <TextBlock Text="Mailgrove" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+      </StackPanel>
+      <AutoSuggestBox x:Uid="Main_SearchBox" x:Name="SearchBox" Grid.Column="1" MinWidth="260" MaxWidth="600" Margin="24,0"
+                      VerticalAlignment="Center" HorizontalAlignment="Stretch"
+                      PlaceholderText="{x:Bind ViewModel.Archive.SearchPlaceholder, Mode=OneWay}" QueryIcon="Find"
+
+                      TextChanged="SearchBox_TextChanged" QuerySubmitted="SearchBox_QuerySubmitted" />
+    </Grid>
+
+    <!-- Recovery banners (RC1, D-03): the code is in MainWindow.Banners.cs; both are closed when there is nothing to say -->
+    <StackPanel x:Name="RecoveryBanners" Grid.Row="1" Spacing="1">
+      <InfoBar x:Name="SettingsDamagedBar" x:Uid="Main_SettingsDamagedBar" Severity="Error" IsClosable="False"
+               IsOpen="{x:Bind Banners.ShowSettingsDamaged, Mode=OneWay}" Message="{x:Bind Banners.SettingsMessage, Mode=OneWay}"
+               AutomationProperties.AutomationId="SettingsDamagedBanner">
+        <InfoBar.ActionButton>
+          <Button x:Uid="Main_RestoreSettingsButton" Click="RestoreSettings_Click" Visibility="{x:Bind helpers:Vis.Show(Banners.CanRestoreSettings), Mode=OneWay}"
+                  AutomationProperties.AutomationId="RestoreLastWorkingSettings" />
+        </InfoBar.ActionButton>
+      </InfoBar>
+      <InfoBar x:Name="DeletePausedBar" x:Uid="Main_DeletePausedBar" Severity="Warning" IsClosable="False"
+               IsOpen="{x:Bind Banners.ShowDeletePaused, Mode=OneWay}" Message="{x:Bind Banners.DeletePausedHint, Mode=OneWay}"
+               AutomationProperties.AutomationId="DeletePausedBanner">
+        <InfoBar.ActionButton>
+          <Button x:Uid="Main_TurnDeletingOnButton" Click="TurnDeletingOn_Click" IsEnabled="{x:Bind Banners.CanLiftDeletePause, Mode=OneWay}"
+                  AutomationProperties.AutomationId="TurnDeletingOn" />
+        </InfoBar.ActionButton>
+      </InfoBar>
+    </StackPanel>
+
+    <NavigationView x:Name="Nav" Grid.Row="2" PaneDisplayMode="LeftCompact" IsPaneOpen="False"
+                    IsBackButtonVisible="Collapsed" IsSettingsVisible="True" OpenPaneLength="220"
+                    SelectionChanged="Nav_SelectionChanged" Loaded="Nav_Loaded">
+      <NavigationView.MenuItems>
+        <NavigationViewItem x:Uid="Main_Archive"  Tag="archive" >
+          <NavigationViewItem.Icon><FontIcon Glyph="&#xE715;" /></NavigationViewItem.Icon>
+        </NavigationViewItem>
+        <NavigationViewItem x:Uid="Main_RunsLog"  Tag="runs" >
+          <NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;" /></NavigationViewItem.Icon>
+        </NavigationViewItem>
+      </NavigationView.MenuItems>
+      <Frame x:Name="ContentFrame" />
+    </NavigationView>
+
+    <!-- Setup: first start or no accounts; it sits above the archive, can be skipped and started again in the settings -->
+    <views:OnboardingView x:Name="OnboardingHost" Grid.Row="2" Visibility="Collapsed" />
+
+    <!-- Status bar -->
+    <Border x:Name="StatusBar" Grid.Row="3" Padding="16,6" BorderThickness="0,1,0,0"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}">
+      <Grid ColumnSpacing="16">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <FontIcon Glyph="&#xE73E;" FontSize="14" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShareReachable), Mode=OneWay}"
+                    Foreground="{ThemeResource MailgroveSuccessBrush}" />
+          <FontIcon Glyph="&#xE7BA;" FontSize="14" Visibility="{x:Bind helpers:Vis.Hide(ViewModel.ShareReachable), Mode=OneWay}"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+          <TextBlock x:Name="StatusTextBlock" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+                    Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsRunning), Mode=OneWay}">
+          <ProgressRing Width="18" Height="18" VerticalAlignment="Center" IsActive="{x:Bind ViewModel.IsRunning, Mode=OneWay}" IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
+                        Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" />
+          <ProgressBar Width="160" VerticalAlignment="Center" Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}" />
+          <TextBlock Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Uid="Main_Cancel"  VerticalAlignment="Center" Command="{x:Bind ViewModel.CancelRunCommand}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsRunning), Mode=OneWay}" />
+          <Button x:Uid="Main_ArchiveNow" x:Name="RunNowButton"  Command="{x:Bind ViewModel.StartRunCommand}" Style="{StaticResource AccentButtonStyle}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon Glyph="&#xE768;" FontSize="12" />
+              <TextBlock x:Uid="Main_ArchiveNow2"  />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</winex:WindowEx>

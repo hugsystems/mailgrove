@@ -1,0 +1,98 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Err.AgentError" xml:space="preserve"><value>Die Suche ist fehlgeschlagen (Code {0}). Details stehen im Protokoll.</value></data>
+  <data name="Err.AgentMissing" xml:space="preserve"><value>Der Suchteil von Mailgrove fehlt. Installiere Mailgrove neu oder aktualisiere es.</value></data>
+  <data name="Err.AgentStart" xml:space="preserve"><value>Die Suchkomponente ließ sich nicht starten: {0}</value></data>
+  <data name="Err.BadAnswer" xml:space="preserve"><value>Die Suchkomponente hat keine gültige Antwort geliefert (Exit {0})</value></data>
+  <data name="Err.IndexMissing" xml:space="preserve"><value>Der Suchindex fehlt noch. Öffne Mailgrove und starte einen Archivlauf.</value></data>
+  <data name="Err.NotFound" xml:space="preserve"><value>Diese Mail wurde im Archiv nicht gefunden.</value></data>
+  <data name="Err.StorageUnreachable" xml:space="preserve"><value>Das Archiv ist nicht erreichbar (prüfe die Netzwerkfreigabe). Die Suche funktioniert weiter, Mails lassen sich aber erst wieder öffnen, wenn die Freigabe erreichbar ist.</value></data>
+  <data name="Err.Timeout" xml:space="preserve"><value>Die Archivabfrage hat zu lange gedauert ({0} s) und wurde abgebrochen.</value></data>
+  <data name="Err.Unknown" xml:space="preserve"><value>Unbekannter Fehler der Suchkomponente.</value></data>
+  <data name="Hit.NoSender" xml:space="preserve"><value>(kein Absender)</value></data>
+  <data name="Hit.NoSubject" xml:space="preserve"><value>(ohne Betreff)</value></data>
+  <data name="Identity.AddinDescription" xml:space="preserve"><value>Sucht aus Outlook heraus im Mailgrove-Archiv.</value></data>
+  <data name="Identity.GenericError" xml:space="preserve"><value>Die Archivsuche ließ sich nicht starten. Details stehen in der Protokolldatei.</value></data>
+  <data name="Identity.JumpDescription" xml:space="preserve"><value>Öffnet {0} mit dem Cursor im Suchfeld.</value></data>
+  <data name="Identity.JumpSearch" xml:space="preserve"><value>Im Archiv suchen</value></data>
+  <data name="Identity.MenuConversation" xml:space="preserve"><value>Im Archiv: diese Unterhaltung</value></data>
+  <data name="Identity.MenuSender" xml:space="preserve"><value>Im Archiv: gleicher Absender</value></data>
+  <data name="Identity.MenuSubject" xml:space="preserve"><value>Im Archiv: gleicher Betreff</value></data>
+  <data name="Identity.NoMail" xml:space="preserve"><value>Wähle zuerst eine E-Mail aus.</value></data>
+  <data name="Identity.NoSearchText" xml:space="preserve"><value>Gib zuerst einen Suchbegriff ein.</value></data>
+  <data name="Identity.NoSender" xml:space="preserve"><value>Für diese E-Mail ließ sich kein Absender ermitteln.</value></data>
+  <data name="Identity.NoSubject" xml:space="preserve"><value>Diese E-Mail hat keinen Betreff.</value></data>
+  <data name="Identity.NotInstalled" xml:space="preserve"><value>{1} ist auf diesem PC nicht eingerichtet (der Link-Typ „{0}://“ ist nicht registriert). Starte {1} einmal oder installiere es neu.</value></data>
+  <data name="Identity.QuickSearch" xml:space="preserve"><value>Schnellsuche</value></data>
+  <data name="Identity.QuickSearchPlaceholder" xml:space="preserve"><value>Im {0}-Archiv suchen …</value></data>
+  <data name="Identity.RibbonGroup" xml:space="preserve"><value>Archiv</value></data>
+  <data name="Identity.RibbonOpenButton" xml:space="preserve"><value>Archiv öffnen</value></data>
+  <data name="Identity.RibbonSearchBox" xml:space="preserve"><value>Archiv durchsuchen</value></data>
+  <data name="Identity.RibbonSearchButton" xml:space="preserve"><value>Im Archiv suchen</value></data>
+  <data name="Menu.Open" xml:space="preserve"><value>Öffnen</value></data>
+  <data name="Menu.SaveAs" xml:space="preserve"><value>Als Datei speichern…</value></data>
+  <data name="Menu.ShowInApp" xml:space="preserve"><value>In Mailgrove anzeigen</value></data>
+  <data name="Open.AppFailed" xml:space="preserve"><value>Mailgrove ließ sich nicht öffnen.</value></data>
+  <data name="Open.Cannot" xml:space="preserve"><value>Die Mail lässt sich nicht öffnen: {0}</value></data>
+  <data name="Open.Extract" xml:space="preserve"><value>Die Mail ließ sich nicht aus dem Archiv holen: {0}</value></data>
+  <data name="Open.Failed" xml:space="preserve"><value>Die Mail ließ sich nicht öffnen.</value></data>
+  <data name="Open.Opened" xml:space="preserve"><value>Geöffnet: {0}</value></data>
+  <data name="Open.Opening" xml:space="preserve"><value>Öffne „{0}“ …</value></data>
+  <data name="Open.OutlookFailed" xml:space="preserve"><value>Outlook konnte die Mail nicht öffnen: {0}</value></data>
+  <data name="Open.SaveFailed" xml:space="preserve"><value>Speichern fehlgeschlagen: {0}</value></data>
+  <data name="Open.Saving" xml:space="preserve"><value>Speichere …</value></data>
+  <data name="Pane.Account" xml:space="preserve"><value>Konto</value></data>
+  <data name="Pane.AllAccounts" xml:space="preserve"><value>Alle Konten</value></data>
+  <data name="Pane.AnyPeriod" xml:space="preserve"><value>Alle Zeiträume</value></data>
+  <data name="Pane.Attachments" xml:space="preserve"><value>Anhänge</value></data>
+  <data name="Pane.BodyName" xml:space="preserve"><value>Text der Mail</value></data>
+  <data name="Pane.Cc" xml:space="preserve"><value>Cc</value></data>
+  <data name="Pane.Date" xml:space="preserve"><value>Datum</value></data>
+  <data name="Pane.From" xml:space="preserve"><value>Von</value></data>
+  <data name="Pane.HeaderAccessible" xml:space="preserve"><value>{0}, von {1}</value></data>
+  <data name="Pane.Hits" xml:space="preserve"><value>{0} Treffer</value></data>
+  <data name="Pane.IdleHint" xml:space="preserve"><value>Zum Eingrenzen: from:Name, subject:Wort oder has:attachment (die Suchbegriffe bleiben englisch).</value></data>
+  <data name="Pane.IdleTitle" xml:space="preserve"><value>Tippe, um im Mailgrove-Archiv zu suchen</value></data>
+  <data name="Pane.Last12Months" xml:space="preserve"><value>Letzte 12 Monate</value></data>
+  <data name="Pane.Last30Days" xml:space="preserve"><value>Letzte 30 Tage</value></data>
+  <data name="Pane.Last7Days" xml:space="preserve"><value>Letzte 7 Tage</value></data>
+  <data name="Pane.ListName" xml:space="preserve"><value>Trefferliste</value></data>
+  <data name="Pane.Newest" xml:space="preserve"><value>neueste {0} angezeigt</value></data>
+  <data name="Pane.NoHits" xml:space="preserve"><value>Keine Treffer für „{0}“.</value></data>
+  <data name="Pane.NoText" xml:space="preserve"><value>(Diese Mail enthält keinen Text.)</value></data>
+  <data name="Pane.OneHit" xml:space="preserve"><value>1 Treffer</value></data>
+  <data name="Pane.OpenInApp" xml:space="preserve"><value>In Mailgrove öffnen</value></data>
+  <data name="Pane.PeriodName" xml:space="preserve"><value>Zeitraum</value></data>
+  <data name="Pane.PreviewCut" xml:space="preserve"><value>[… Vorschau gekürzt. Ein Doppelklick auf den Treffer öffnet die ganze Mail.]</value></data>
+  <data name="Pane.PreviewFailed" xml:space="preserve"><value>Die Vorschau ist fehlgeschlagen: {0}</value></data>
+  <data name="Pane.PreviewLoading" xml:space="preserve"><value>Vorschau wird geladen …</value></data>
+  <data name="Pane.SearchFailed" xml:space="preserve"><value>Die Suche ist fehlgeschlagen: {0}</value></data>
+  <data name="Pane.SearchPlaceholder" xml:space="preserve"><value>In Mailgrove suchen …</value></data>
+  <data name="Pane.SearchTermName" xml:space="preserve"><value>Suchbegriff</value></data>
+  <data name="Pane.Searching" xml:space="preserve"><value>Suche …</value></data>
+  <data name="Pane.SelectToPreview" xml:space="preserve"><value>Wähle eine Mail aus, um die Vorschau zu sehen.</value></data>
+  <data name="Pane.StatusName" xml:space="preserve"><value>Status</value></data>
+  <data name="Pane.ThisYear" xml:space="preserve"><value>Dieses Jahr</value></data>
+  <data name="Pane.To" xml:space="preserve"><value>An</value></data>
+  <data name="Pane.WithAttachment" xml:space="preserve"><value>Mit Anhang</value></data>
+  <data name="Pane.Yesterday" xml:space="preserve"><value>Gestern</value></data>
+  <data name="Ribbon.Conversation" xml:space="preserve"><value>Unterhaltung</value></data>
+  <data name="Ribbon.MailGroup" xml:space="preserve"><value>Markierte Mail</value></data>
+  <data name="Ribbon.MenuConversation" xml:space="preserve"><value>In Mailgrove suchen: Unterhaltung</value></data>
+  <data name="Ribbon.MenuSender" xml:space="preserve"><value>In Mailgrove suchen: Absender</value></data>
+  <data name="Ribbon.MenuSubject" xml:space="preserve"><value>In Mailgrove suchen: Betreff</value></data>
+  <data name="Ribbon.Open" xml:space="preserve"><value>Mailgrove öffnen</value></data>
+  <data name="Ribbon.OpenScreentip" xml:space="preserve"><value>Öffnet die Mailgrove-App mit dem ganzen Archiv.</value></data>
+  <data name="Ribbon.Sender" xml:space="preserve"><value>Absender</value></data>
+  <data name="Ribbon.Subject" xml:space="preserve"><value>Betreff</value></data>
+  <data name="Ribbon.Toggle" xml:space="preserve"><value>Mailgrove-Suche</value></data>
+  <data name="Ribbon.ToggleScreentip" xml:space="preserve"><value>Mailgrove-Suche ein- oder ausblenden</value></data>
+  <data name="Ribbon.ToggleSupertip" xml:space="preserve"><value>Blendet rechts den Mailgrove-Bereich ein oder aus. Sobald du tippst, erscheinen die Treffer mit Vorschau.</value></data>
+  <data name="Save.FilterEml" xml:space="preserve"><value>E-Mail (*.eml)|*.eml|Alle Dateien (*.*)|*.*</value></data>
+  <data name="Save.FilterMsg" xml:space="preserve"><value>Outlook-Nachricht (*.msg)|*.msg|Alle Dateien (*.*)|*.*</value></data>
+  <data name="Save.Title" xml:space="preserve"><value>Mail als Datei speichern</value></data>
+</root>

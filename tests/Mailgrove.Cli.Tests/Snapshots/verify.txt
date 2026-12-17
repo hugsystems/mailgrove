@@ -1,0 +1,10 @@
+deep:boolean
+ok:boolean
+targets[].id:string
+targets[].messages:number
+targets[].name:string
+targets[].packs:number
+targets[].problems[]:empty
+targets[].reachable:boolean
+uniqueMessages:number
+version:number

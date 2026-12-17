@@ -1,0 +1,769 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Account.ArchivesOlder" xml:space="preserve"><value>archives only emails older than {0} days</value></data>
+  <data name="Account.BadPort" xml:space="preserve"><value>invalid port</value></data>
+  <data name="Account.DeletesAfter" xml:space="preserve"><value>deletes from the source after {0} days</value></data>
+  <data name="Account.DeletesNothing" xml:space="preserve"><value>deletes nothing from the source</value></data>
+  <data name="Account.Incomplete" xml:space="preserve"><value>incomplete</value></data>
+  <data name="Account.KindOutlookStore" xml:space="preserve"><value>Outlook data file</value></data>
+  <data name="Account.KindPstOnce" xml:space="preserve"><value>PST imported once</value></data>
+  <data name="Account.KindPstOngoing" xml:space="preserve"><value>PST file (ongoing)</value></data>
+  <data name="Account.MissingPassword" xml:space="preserve"><value>password missing</value></data>
+  <data name="Account.MissingPst" xml:space="preserve"><value>PST file missing</value></data>
+  <data name="Account.MissingServer" xml:space="preserve"><value>server missing</value></data>
+  <data name="Account.MissingStore" xml:space="preserve"><value>Outlook data file missing</value></data>
+  <data name="Account.OnceNoDelete" xml:space="preserve"><value>One-time import: the PST file stays unchanged.</value></data>
+  <data name="Account.Permanent" xml:space="preserve"><value>(permanently)</value></data>
+  <data name="Account.PlainWarning" xml:space="preserve"><value>Without SSL/TLS, the user name, the password and all emails travel unencrypted over the network. Use this only on a network you trust.</value></data>
+  <data name="Account.RemoveBody" xml:space="preserve"><value>Mailgrove stops archiving "{0}". Emails that are already archived stay in the archive.</value></data>
+  <data name="Account.RemoveButton" xml:space="preserve"><value>Remove</value></data>
+  <data name="Account.RemoveTitle" xml:space="preserve"><value>Remove account?</value></data>
+  <data name="Account.RunNoteLead" xml:space="preserve"><value>Note: {0}</value></data>
+  <data name="Account.SourceUnchangedOnce" xml:space="preserve"><value>source stays unchanged (one-time import)</value></data>
+  <data name="Account.ToDeletedItems" xml:space="preserve"><value>(to "Deleted Items")</value></data>
+  <data name="Account.Unencrypted" xml:space="preserve"><value>UNENCRYPTED</value></data>
+  <data name="Addin.ActionBadCall" xml:space="preserve"><value>{0} failed: the registration tool was called wrongly. {1}</value></data>
+  <data name="Addin.ActionExit" xml:space="preserve"><value>{0} failed (exit code {1}). {2}</value></data>
+  <data name="Addin.ActionFailed" xml:space="preserve"><value>{0} failed: {1}</value></data>
+  <data name="Addin.ActionInstall" xml:space="preserve"><value>Installing</value></data>
+  <data name="Addin.ActionNotStarted" xml:space="preserve"><value>{0} failed: the registration tool could not be started. {1}</value></data>
+  <data name="Addin.ActionRemove" xml:space="preserve"><value>Removing</value></data>
+  <data name="Addin.Incomplete" xml:space="preserve"><value>Installation incomplete (a file or an entry is missing). Install again to repair it.</value></data>
+  <data name="Addin.InstallIncomplete" xml:space="preserve"><value>The installation reported success, but the registration is incomplete: {0}</value></data>
+  <data name="Addin.Installed" xml:space="preserve"><value>Installed</value></data>
+  <data name="Addin.Installed2" xml:space="preserve"><value>The Outlook add-in is installed.</value></data>
+  <data name="Addin.InstalledNoClassic" xml:space="preserve"><value>Installed, but Outlook classic was not found</value></data>
+  <data name="Addin.NoClassic" xml:space="preserve"><value>Outlook classic not found</value></data>
+  <data name="Addin.NotInstalled" xml:space="preserve"><value>Not installed</value></data>
+  <data name="Addin.Reading" xml:space="preserve"><value>Reading status …</value></data>
+  <data name="Addin.RemoveIncomplete" xml:space="preserve"><value>Removing reported success, but some entries are still there: {0}</value></data>
+  <data name="Addin.Removed" xml:space="preserve"><value>The Outlook add-in was removed.</value></data>
+  <data name="Addin.RestartHint" xml:space="preserve"><value>Restart Outlook so that the change takes effect.</value></data>
+  <data name="Addin.StatusFailed" xml:space="preserve"><value>The status could not be read (exit code {0}).</value></data>
+  <data name="Addin.ToolMissing" xml:space="preserve"><value>The registration tool (outlook-addin\Mailgrove.OutlookAddin.Register.exe) was not found next to the app.</value></data>
+  <data name="Addin.ToolStart" xml:space="preserve"><value>The registration tool could not be started.</value></data>
+  <data name="Addin.Unreadable" xml:space="preserve"><value>The output of the registration tool is not readable:</value></data>
+  <data name="Analysis.AboutHours" xml:space="preserve"><value>about {0} h</value></data>
+  <data name="Analysis.AboutMinutes" xml:space="preserve"><value>about {0} min</value></data>
+  <data name="Analysis.Add" xml:space="preserve"><value>Add</value></data>
+  <data name="Analysis.AddOnly" xml:space="preserve"><value>Add only (copy at the next run)</value></data>
+  <data name="Analysis.ConfirmSpace" xml:space="preserve"><value>I know there is not enough space and want to add the location anyway.</value></data>
+  <data name="Analysis.CopyNow" xml:space="preserve"><value>Add and copy now</value></data>
+  <data name="Analysis.FreeOnly" xml:space="preserve"><value>{0} free</value></data>
+  <data name="Analysis.Missing" xml:space="preserve"><value>{0} · {1} · {2} still missing</value></data>
+  <data name="Analysis.MissingImap" xml:space="preserve"><value>{0} · {1} still missing</value></data>
+  <data name="Analysis.NoMeasurement" xml:space="preserve"><value>unknown (no measurement)</value></data>
+  <data name="Analysis.NothingToCopy" xml:space="preserve"><value>nothing to copy</value></data>
+  <data name="Analysis.Read" xml:space="preserve"><value>read {0} MB/s</value></data>
+  <data name="Analysis.StillEmpty" xml:space="preserve"><value>still empty</value></data>
+  <data name="Analysis.UnderMinute" xml:space="preserve"><value>under 1 min</value></data>
+  <data name="Analysis.Unknown" xml:space="preserve"><value>not available</value></data>
+  <data name="Analysis.Write" xml:space="preserve"><value>write {0} MB/s</value></data>
+  <data name="Archive.Account" xml:space="preserve"><value>Account</value></data>
+  <data name="Archive.AllAccounts" xml:space="preserve"><value>All accounts</value></data>
+  <data name="Archive.Dissolve" xml:space="preserve"><value>Dissolve group</value></data>
+  <data name="Archive.DissolveInfo" xml:space="preserve"><value>Each account then appears on its own in the tree again. No emails are deleted and nothing is archived again.</value></data>
+  <data name="Archive.DissolveTitle" xml:space="preserve"><value>Dissolve the group "{0}"?</value></data>
+  <data name="Archive.GroupName" xml:space="preserve"><value>Group name (optional)</value></data>
+  <data name="Archive.GroupNamePlaceholder" xml:space="preserve"><value>e.g. the shared email address</value></data>
+  <data name="Archive.GroupingUnavailable" xml:space="preserve"><value>Merging becomes available as soon as the search index supports account groups.</value></data>
+  <data name="Archive.Members" xml:space="preserve"><value>{0} accounts:</value></data>
+  <data name="Archive.Merge" xml:space="preserve"><value>Merge with another account…</value></data>
+  <data name="Archive.MergeInfo" xml:space="preserve"><value>The emails stay unchanged in the archive. The accounts appear in the tree as one account, folders with the same name are combined, and the search covers all of them together. Identical emails count once.</value></data>
+  <data name="Archive.MergeTitle" xml:space="preserve"><value>Merge</value></data>
+  <data name="Archive.MergeWith" xml:space="preserve"><value>Merge "{0}" with …</value></data>
+  <data name="Archive.NothingToMerge" xml:space="preserve"><value>There is no other account to merge this one with.</value></data>
+  <data name="Archive.OnlyIn" xml:space="preserve"><value>only in {0}</value></data>
+  <data name="Archive.OnlyWithAttachment" xml:space="preserve"><value>only with attachment</value></data>
+  <data name="Archive.PickOther" xml:space="preserve"><value>Choose another account or group:</value></data>
+  <data name="Archive.Results.One" xml:space="preserve"><value>{0:N0} result</value></data>
+  <data name="Archive.Results.Other" xml:space="preserve"><value>{0:N0} results</value></data>
+  <data name="Archive.ScopeAccount" xml:space="preserve"><value>account "{0}"</value></data>
+  <data name="Archive.ScopeFolder" xml:space="preserve"><value>folder "{0}"</value></data>
+  <data name="Archive.ScopeGroup" xml:space="preserve"><value>account group "{0}"</value></data>
+  <data name="Archive.SearchAll" xml:space="preserve"><value>Search all accounts …  (Ctrl+F)</value></data>
+  <data name="Archive.SearchFailed" xml:space="preserve"><value>Search failed: {0}</value></data>
+  <data name="Archive.SearchIn" xml:space="preserve"><value>Search in {0} …  (Ctrl+F)</value></data>
+  <data name="Archive.TreeFailed" xml:space="preserve"><value>The folder tree could not be loaded: {0}</value></data>
+  <data name="Archive.UnknownAccount" xml:space="preserve"><value>Account "{0}" is not in the archive</value></data>
+  <data name="Archive_AccountsAndFolders.AutomationProperties.Name" xml:space="preserve"><value>Accounts and folders</value></data>
+  <data name="Archive_DateFrom.Header" xml:space="preserve"><value>Date from</value></data>
+  <data name="Archive_DateFrom.PlaceholderText" xml:space="preserve"><value>Pick a date</value></data>
+  <data name="Archive_From.Header" xml:space="preserve"><value>From</value></data>
+  <data name="Archive_From.PlaceholderText" xml:space="preserve"><value>Sender</value></data>
+  <data name="Archive_HasAttachments.ToolTipService.ToolTip" xml:space="preserve"><value>Has attachments</value></data>
+  <data name="Archive_Reset.Content" xml:space="preserve"><value>Reset</value></data>
+  <data name="Archive_ResultsList.AutomationProperties.Name" xml:space="preserve"><value>Results list</value></data>
+  <data name="Archive_To.Header" xml:space="preserve"><value>to</value></data>
+  <data name="Archive_To.PlaceholderText" xml:space="preserve"><value>Pick a date</value></data>
+  <data name="Archive_WithAttachment.Content" xml:space="preserve"><value>With attachment</value></data>
+  <data name="Common.AccountsCount" xml:space="preserve"><value>{0} accounts</value></data>
+  <data name="Common.Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Common.NoSubject" xml:space="preserve"><value>(no subject)</value></data>
+  <data name="Common.Ok" xml:space="preserve"><value>OK</value></data>
+  <data name="Error.Unexpected.Message" xml:space="preserve"><value>That did not work: {0}
+
+Details are in the log.</value></data>
+  <data name="Error.Unexpected.Title" xml:space="preserve"><value>Something went wrong</value></data>
+  <data name="Common.Quoted" xml:space="preserve"><value>"{0}"</value></data>
+  <data name="Demo.OutlookFile" xml:space="preserve"><value>Outlook data file</value></data>
+  <data name="Demo.OutlookFilePrivate" xml:space="preserve"><value>Outlook data file (private)</value></data>
+  <data name="Demo.OutlookFilePst" xml:space="preserve"><value>Outlook data file (PST)</value></data>
+  <data name="Demo.OutlookPst" xml:space="preserve"><value>Outlook (PST ongoing)</value></data>
+  <data name="Demo.PhaseRead" xml:space="preserve"><value>Reading</value></data>
+  <data name="Demo.PhaseWrite" xml:space="preserve"><value>Writing</value></data>
+  <data name="Demo.Pst2019" xml:space="preserve"><value>PST import 2019</value></data>
+  <data name="Demo.Reindexed" xml:space="preserve"><value>{0} of {1} emails indexed again …</value></data>
+  <data name="Demo.RunNoStorage" xml:space="preserve"><value>No storage location is reachable: {0}. The emails stay in the local staging area, and nothing was deleted.</value></data>
+  <data name="Demo.RunSkipped" xml:space="preserve"><value>{0}: the item "{1}" could not be exported (skipped).</value></data>
+  <data name="Demo.StorageLocal" xml:space="preserve"><value>Local</value></data>
+  <data name="Demo.StorageNas" xml:space="preserve"><value>Office NAS</value></data>
+  <data name="Demo.StorageUsb" xml:space="preserve"><value>USB drive</value></data>
+  <data name="Demo.SuggestImap" xml:space="preserve"><value>directly via IMAP (recommended)</value></data>
+  <data name="Demo.SuggestPst" xml:space="preserve"><value>Outlook data file (PST) · through Outlook</value></data>
+  <data name="Dialog.Active" xml:space="preserve"><value>Active</value></data>
+  <data name="Dialog.AddImap" xml:space="preserve"><value>Add IMAP account</value></data>
+  <data name="Dialog.AddStorage" xml:space="preserve"><value>Add storage location</value></data>
+  <data name="Dialog.Analysis" xml:space="preserve"><value>Analysis before adding</value></data>
+  <data name="Dialog.Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Dialog.Browse" xml:space="preserve"><value>Browse…</value></data>
+  <data name="Dialog.ChooseStore" xml:space="preserve"><value>Choose Outlook data file</value></data>
+  <data name="Dialog.CredNote" xml:space="preserve"><value>Needed when the share is not connected in Windows (for example for the automatic nightly run). The password is kept in Windows Credential Manager, never in the settings. Without sign-in details, your Windows sign-in is used.</value></data>
+  <data name="Dialog.DemoName" xml:space="preserve"><value>Office server</value></data>
+  <data name="Dialog.DisplayName" xml:space="preserve"><value>Display name</value></data>
+  <data name="Dialog.EditImap" xml:space="preserve"><value>Edit IMAP account</value></data>
+  <data name="Dialog.EditStorage" xml:space="preserve"><value>Edit storage location</value></data>
+  <data name="Dialog.HintLocal" xml:space="preserve"><value>A folder on this PC.</value></data>
+  <data name="Dialog.HintShare" xml:space="preserve"><value>Network path \\server\share\folder, or "Browse…" for the network and mapped drives. A drive letter is converted to the network path automatically, because the archive run does not know the drive mapping.</value></data>
+  <data name="Dialog.ImapHint" xml:space="preserve"><value>Emails are copied unchanged to {0}/&lt;account name&gt;/&lt;folder&gt;. Mailgrove never reads anything back from it, so a local folder or a network share stays required.</value></data>
+  <data name="Dialog.Kind" xml:space="preserve"><value>Type</value></data>
+  <data name="Dialog.KindImap" xml:space="preserve"><value>IMAP server (extra copy of the emails)</value></data>
+  <data name="Dialog.NamePlaceholder" xml:space="preserve"><value>e.g. Office NAS</value></data>
+  <data name="Dialog.NoAnalysis" xml:space="preserve"><value>No analysis is available here.</value></data>
+  <data name="Dialog.Password" xml:space="preserve"><value>Password</value></data>
+  <data name="Dialog.PasswordSaved" xml:space="preserve"><value>saved (leave empty to keep it)</value></data>
+  <data name="Dialog.Path" xml:space="preserve"><value>Path</value></data>
+  <data name="Dialog.PwdKeep" xml:space="preserve"><value>The password stays as it is when the field is empty. It is kept in Windows Credential Manager.</value></data>
+  <data name="Dialog.PwdStored" xml:space="preserve"><value>The password is kept in Windows Credential Manager, not in the settings.</value></data>
+  <data name="Dialog.Required" xml:space="preserve"><value>Required storage location</value></data>
+  <data name="Dialog.RequiredNote" xml:space="preserve"><value>Required: emails are deleted from the sources only once they have been checked in all required storage locations. Optional: it gets a copy too, but never decides about deleting.</value></data>
+  <data name="Dialog.RowArchive" xml:space="preserve"><value>Archive</value></data>
+  <data name="Dialog.RowDuration" xml:space="preserve"><value>Estimated time</value></data>
+  <data name="Dialog.RowFree" xml:space="preserve"><value>Free space at the location</value></data>
+  <data name="Dialog.RowMissing" xml:space="preserve"><value>Still missing</value></data>
+  <data name="Dialog.RowTarget" xml:space="preserve"><value>The location</value></data>
+  <data name="Dialog.StoresIntro" xml:space="preserve"><value>All data files of the Outlook profile (classic Outlook), including IMAP and Exchange mailboxes. Deleting after the set time works only for PST files and direct IMAP accounts.</value></data>
+  <data name="Dialog.TestConnection" xml:space="preserve"><value>Test connection</value></data>
+  <data name="Dialog.TestFailed" xml:space="preserve"><value>The test failed: {0}</value></data>
+  <data name="Dialog.Testing" xml:space="preserve"><value>Testing the connection …</value></data>
+  <data name="Dialog.TestingPhase" xml:space="preserve"><value>Testing the connection: {0} {1} %</value></data>
+  <data name="Dialog.UseCredentials" xml:space="preserve"><value>Use sign-in details (user name and password)</value></data>
+  <data name="Dialog.UseSubfolder" xml:space="preserve"><value>Use a subfolder of its own: {0}</value></data>
+  <data name="Dialog.User" xml:space="preserve"><value>User name</value></data>
+  <data name="Dialog.UserPlaceholder" xml:space="preserve"><value>e.g. DOMAIN\name or name</value></data>
+  <data name="Format.Disabled" xml:space="preserve"><value>({0} disabled)</value></data>
+  <data name="Format.NoStorage" xml:space="preserve"><value>No storage location active</value></data>
+  <data name="Format.StorageMany" xml:space="preserve"><value>{0}/{1} storage locations reachable</value></data>
+  <data name="Format.StorageOne" xml:space="preserve"><value>{0}/1 storage location reachable</value></data>
+  <data name="Format.Today" xml:space="preserve"><value>today {0}</value></data>
+  <data name="Format.Unknown" xml:space="preserve"><value>(unknown)</value></data>
+  <data name="Format.Yesterday" xml:space="preserve"><value>yesterday {0}</value></data>
+  <data name="Hotkey.Active" xml:space="preserve"><value>Active: {0}</value></data>
+  <data name="Hotkey.ChooseOther" xml:space="preserve"><value>Choose another shortcut.</value></data>
+  <data name="Hotkey.Enter" xml:space="preserve"><value>Enter a shortcut.</value></data>
+  <data name="Hotkey.Error" xml:space="preserve"><value>The shortcut {0} could not be set (Windows error {1}).</value></data>
+  <data name="Hotkey.Incomplete" xml:space="preserve"><value>The shortcut is incomplete.</value></data>
+  <data name="Hotkey.Invalid" xml:space="preserve"><value>The shortcut is not valid.</value></data>
+  <data name="Hotkey.KeyNotAllowed" xml:space="preserve"><value>The key "{0}" is not allowed in a shortcut (allowed: letters, digits, F1–F24, Space).</value></data>
+  <data name="Hotkey.NeedKey" xml:space="preserve"><value>Add a key as well, for example F.</value></data>
+  <data name="Hotkey.NeedModifier" xml:space="preserve"><value>Use at least Ctrl, Alt or Win as a modifier. Otherwise the shortcut would catch normal typing.</value></data>
+  <data name="Hotkey.Off" xml:space="preserve"><value>The shortcut is switched off.</value></data>
+  <data name="Hotkey.OneKey" xml:space="preserve"><value>The shortcut can contain only one key (plus Ctrl, Alt, Shift or Win).</value></data>
+  <data name="Hotkey.Suggestion" xml:space="preserve"><value>Suggestion: {0} is free.</value></data>
+  <data name="Hotkey.Taken" xml:space="preserve"><value>The shortcut {0} is already in use, by Windows or by another program.</value></data>
+  <data name="Imap.Certificate" xml:space="preserve"><value>The certificate of {0} is not accepted, or the encrypted connection failed. Check that the server name matches the certificate and that this PC's date and time are correct.</value></data>
+  <data name="Imap.Checking" xml:space="preserve"><value>Checking the connection …</value></data>
+  <data name="Imap.Closed" xml:space="preserve"><value>The server closed the connection to {0}.</value></data>
+  <data name="Imap.EnterHost" xml:space="preserve"><value>Enter the server (host), for example imap.example.com.</value></data>
+  <data name="Imap.EnterPassword" xml:space="preserve"><value>Enter the password.</value></data>
+  <data name="Imap.EnterUser" xml:space="preserve"><value>Enter the user name (often your email address).</value></data>
+  <data name="Imap.Failed" xml:space="preserve"><value>The connection to {0} failed: {1}</value></data>
+  <data name="Imap.HintPlain" xml:space="preserve"><value>Unencrypted: usually port 143</value></data>
+  <data name="Imap.HostFormat" xml:space="preserve"><value>The server name must be just the name, without "imap://", port, path or spaces.</value></data>
+  <data name="Imap.HostNotFound" xml:space="preserve"><value>The server "{0}" was not found. Check the spelling and your internet connection.</value></data>
+  <data name="Imap.LoginRefused" xml:space="preserve"><value>The sign-in was refused: the user name or password is wrong. Providers with two-factor sign-in need an app password.</value></data>
+  <data name="Imap.NotImap" xml:space="preserve"><value>{0} did not answer like an IMAP server. Usually the port and the encryption do not match ({1}).</value></data>
+  <data name="Imap.Ok" xml:space="preserve"><value>Connection to {0} works and the sign-in succeeded.</value></data>
+  <data name="Imap.Port993" xml:space="preserve"><value>On port 993 the server answers encrypted right away (SSL/TLS). Choose "SSL/TLS" or enter the STARTTLS port (usually 143).</value></data>
+  <data name="Imap.PortHint" xml:space="preserve"><value>993 = SSL/TLS, 143 = STARTTLS</value></data>
+  <data name="Imap.PortInHost" xml:space="preserve"><value>Put the port in the "Port" field, not in the server name.</value></data>
+  <data name="Imap.PortRange" xml:space="preserve"><value>The port must be between 1 and 65535.</value></data>
+  <data name="Imap.Refused" xml:space="preserve"><value>{0} does not accept connections on port {1}. Check the port ({2}) and whether IMAP is switched on at your provider.</value></data>
+  <data name="Imap.SslPort" xml:space="preserve"><value>SSL/TLS applies here only on port 993 (on other ports Mailgrove connects with STARTTLS). Choose port 993 or "STARTTLS" ({0}).</value></data>
+  <data name="Imap.Timeout" xml:space="preserve"><value>{0} does not answer (timeout). Check the server name, the port and your network connection.</value></data>
+  <data name="Imap.TlsFailed" xml:space="preserve"><value>The encrypted connection to {0} could not be set up. Check the port and the encryption ({1}).</value></data>
+  <data name="Imap.Unreachable" xml:space="preserve"><value>{0} is not reachable from here. Check your network connection (VPN, firewall).</value></data>
+  <data name="ImapForm_BaseFolderOnTheServer.AutomationProperties.Name" xml:space="preserve"><value>Base folder on the server</value></data>
+  <data name="ImapForm_BaseFolderOnTheServer.Header" xml:space="preserve"><value>Base folder on the server</value></data>
+  <data name="ImapForm_CheckConnection.AutomationProperties.Name" xml:space="preserve"><value>Check connection</value></data>
+  <data name="ImapForm_CheckConnection.Content" xml:space="preserve"><value>Check connection</value></data>
+  <data name="ImapForm_DisplayName.AutomationProperties.Name" xml:space="preserve"><value>Display name</value></data>
+  <data name="ImapForm_DisplayName.Header" xml:space="preserve"><value>Display name</value></data>
+  <data name="ImapForm_DisplayName.PlaceholderText" xml:space="preserve"><value>e.g. Office mailbox</value></data>
+  <data name="ImapForm_Encryption.AutomationProperties.Name" xml:space="preserve"><value>Encryption</value></data>
+  <data name="ImapForm_Encryption.Header" xml:space="preserve"><value>Encryption</value></data>
+  <data name="ImapForm_NoneUnencrypted.Content" xml:space="preserve"><value>None (unencrypted)</value></data>
+  <data name="ImapForm_Password.AutomationProperties.Name" xml:space="preserve"><value>Password</value></data>
+  <data name="ImapForm_Password.Header" xml:space="preserve"><value>Password</value></data>
+  <data name="ImapForm_Port.AutomationProperties.Name" xml:space="preserve"><value>Port</value></data>
+  <data name="ImapForm_Port.Header" xml:space="preserve"><value>Port</value></data>
+  <data name="ImapForm_SSLTLSPort993.Content" xml:space="preserve"><value>SSL/TLS (port 993)</value></data>
+  <data name="ImapForm_STARTTLSUsuallyPort143.Content" xml:space="preserve"><value>STARTTLS (usually port 143)</value></data>
+  <data name="ImapForm_ServerHost.AutomationProperties.Name" xml:space="preserve"><value>Server (host)</value></data>
+  <data name="ImapForm_ServerHost.Header" xml:space="preserve"><value>Server (host)</value></data>
+  <data name="ImapForm_ServerHost.PlaceholderText" xml:space="preserve"><value>imap.example.com</value></data>
+  <data name="ImapForm_UserName.AutomationProperties.Name" xml:space="preserve"><value>User name</value></data>
+  <data name="ImapForm_UserName.Header" xml:space="preserve"><value>User name</value></data>
+  <data name="ImapForm_UserName.PlaceholderText" xml:space="preserve"><value>often your email address</value></data>
+  <data name="Main.LastRun" xml:space="preserve"><value>Last run {0}</value></data>
+  <data name="Main.NewCount" xml:space="preserve"><value>{0} new</value></data>
+  <data name="Main.NoRun" xml:space="preserve"><value>No run yet</value></data>
+  <data name="Main.NotReachable" xml:space="preserve"><value>Storage location not reachable</value></data>
+  <data name="Main.OfTotal" xml:space="preserve"><value>of {0}</value></data>
+  <data name="Main.Reachable" xml:space="preserve"><value>Storage locations reachable</value></data>
+  <data name="Main.Starting" xml:space="preserve"><value>Starting the run …</value></data>
+  <data name="Main.StorageUnknown" xml:space="preserve"><value>Storage locations: status not available</value></data>
+  <data name="Main.SyncTo" xml:space="preserve"><value>Refill → {0}</value></data>
+  <data name="Main_Archive.Content" xml:space="preserve"><value>Archive</value></data>
+  <data name="Main_Archive.ToolTipService.ToolTip" xml:space="preserve"><value>Archive</value></data>
+  <data name="Main_ArchiveNow.AutomationProperties.Name" xml:space="preserve"><value>Archive now</value></data>
+  <data name="Main_ArchiveNow2.Text" xml:space="preserve"><value>Archive now</value></data>
+  <data name="Main_Cancel.Content" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Main_RunsLog.Content" xml:space="preserve"><value>Runs &amp; log</value></data>
+  <data name="Main_RunsLog.ToolTipService.ToolTip" xml:space="preserve"><value>Runs &amp; log</value></data>
+  <data name="Main_SearchBox.AutomationProperties.Name" xml:space="preserve"><value>Search box</value></data>
+  <data name="Maint.ProblemsFound.One" xml:space="preserve"><value>{0:N0} problem found:</value></data>
+  <data name="Maint.ProblemsFound.Other" xml:space="preserve"><value>{0:N0} problems found:</value></data>
+  <data name="Maint.RebuildFailed" xml:space="preserve"><value>Rebuilding failed: {0}</value></data>
+  <data name="Maint.Rebuilding" xml:space="preserve"><value>Rebuilding the index …</value></data>
+  <data name="Maint.Rebuilt" xml:space="preserve"><value>The index was rebuilt.</value></data>
+  <data name="Maint.VerifyFailed" xml:space="preserve"><value>The check failed: {0}</value></data>
+  <data name="Maint.VerifyOk" xml:space="preserve"><value>The archive is fine: {0} checked.</value></data>
+  <data name="Maint.VerifyProblems" xml:space="preserve"><value>Problems found: {0}.</value></data>
+  <data name="Maint.Verifying" xml:space="preserve"><value>Checking the archive …</value></data>
+  <data name="Maint.VerifyingDeep" xml:space="preserve"><value>Checking the archive thoroughly …</value></data>
+  <data name="Onb.AccountsSubNoOutlook" xml:space="preserve"><value>Add the accounts you want to archive.</value></data>
+  <data name="Onb.AccountsSubOutlook" xml:space="preserve"><value>Mailgrove has read your Outlook profile. It never reads passwords. Where one is needed, you enter it here.</value></data>
+  <data name="Onb.AccountsTitle" xml:space="preserve"><value>Which accounts should be archived?</value></data>
+  <data name="Onb.ConnectionFailed" xml:space="preserve"><value>Connection failed</value></data>
+  <data name="Onb.ConnectionOk" xml:space="preserve"><value>Connection works.</value></data>
+  <data name="Onb.DoneSub" xml:space="preserve"><value>This is what happens when you click "Start the first run":</value></data>
+  <data name="Onb.DoneTitle" xml:space="preserve"><value>Ready to go</value></data>
+  <data name="Onb.DriveMapped" xml:space="preserve"><value>Drive {0} was entered as {1} because the archive run does not know the drive mapping.</value></data>
+  <data name="Onb.EnterPassword" xml:space="preserve"><value>enter password</value></data>
+  <data name="Onb.FullPath" xml:space="preserve"><value>Enter a full folder path, for example C:\Users\…\Documents\Mailgrove.</value></data>
+  <data name="Onb.HintNewOutlook" xml:space="preserve"><value>The new Outlook isn't supported. Add your mail accounts through IMAP.</value></data>
+  <data name="Onb.HintNoOutlook" xml:space="preserve"><value>Outlook (classic) isn't installed. Add your mail accounts through IMAP.</value></data>
+  <data name="Onb.ImapAlone" xml:space="preserve"><value>An IMAP server alone is not enough. Also choose a local folder or a network share.</value></data>
+  <data name="Onb.ImapServerPrefix" xml:space="preserve"><value>IMAP server: {0}</value></data>
+  <data name="Onb.LabelAccounts" xml:space="preserve"><value>Accounts</value></data>
+  <data name="Onb.LabelRetention" xml:space="preserve"><value>Retention</value></data>
+  <data name="Onb.LabelSchedule" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Onb.LabelStart" xml:space="preserve"><value>Start</value></data>
+  <data name="Onb.LabelStorage" xml:space="preserve"><value>Storage locations</value></data>
+  <data name="Onb.ManualSub" xml:space="preserve"><value>IMAP · all details by hand</value></data>
+  <data name="Onb.ManualTitle" xml:space="preserve"><value>IMAP account (manual)</value></data>
+  <data name="Onb.NeedLocalFolder" xml:space="preserve"><value>Choose a folder for the local storage location.</value></data>
+  <data name="Onb.NeedOne" xml:space="preserve"><value>Choose at least one storage location: local or network share.</value></data>
+  <data name="Onb.NeedShare" xml:space="preserve"><value>Choose the network share or enter its path, for example \\nas\archive\mailgrove.</value></data>
+  <data name="Onb.NetworkPathHere" xml:space="preserve"><value>Enter network paths under "Network share".</value></data>
+  <data name="Onb.Next" xml:space="preserve"><value>Next</value></data>
+  <data name="Onb.NotReady" xml:space="preserve"><value>{0}: {1} (or deselect the account)</value></data>
+  <data name="Onb.OutlookReadFailed" xml:space="preserve"><value>Outlook could not be read: {0}</value></data>
+  <data name="Onb.PstImportName" xml:space="preserve"><value>PST import </value></data>
+  <data name="Onb.PstLiveSub" xml:space="preserve"><value>Archive PST file (ongoing) · </value></data>
+  <data name="Onb.PstLiveSubOutlook" xml:space="preserve"><value>Archive PST file (ongoing) · through Outlook · </value></data>
+  <data name="Onb.PstOnceSub" xml:space="preserve"><value>Import old PST once · never changed · </value></data>
+  <data name="Onb.RetentionHint" xml:space="preserve"><value>Deleted emails move to "Deleted Items". Mailgrove deletes an email only once it has been checked in all required storage locations. This is off by default.</value></data>
+  <data name="Onb.SaveFailed" xml:space="preserve"><value>The settings could not be saved: {0}</value></data>
+  <data name="Onb.SaveFailedShort" xml:space="preserve"><value>Could not save: {0}</value></data>
+  <data name="Onb.ScheduleSub" xml:space="preserve"><value>You can change the schedule in the settings at any time.</value></data>
+  <data name="Onb.ScheduleTitle" xml:space="preserve"><value>When should Mailgrove archive?</value></data>
+  <data name="Onb.ShareFormat" xml:space="preserve"><value>Enter a network path with server and share, for example \\nas\archive\mailgrove, or choose a mapped network drive.</value></data>
+  <data name="Onb.StartFirstRun" xml:space="preserve"><value>Start the first run</value></data>
+  <data name="Onb.StartSub" xml:space="preserve"><value>Then the schedule runs even when the window is closed.</value></data>
+  <data name="Onb.StartTitle" xml:space="preserve"><value>Should Mailgrove start with Windows?</value></data>
+  <data name="Onb.StepOf" xml:space="preserve"><value>Step {0} of {1}</value></data>
+  <data name="Onb.StorageSub" xml:space="preserve"><value>Mailgrove stores a complete copy of your email there. You can add more storage locations later.</value></data>
+  <data name="Onb.StorageTitle" xml:space="preserve"><value>Where should the archive be stored?</value></data>
+  <data name="Onb.SumAccounts.One" xml:space="preserve"><value>{0:N0} account:</value></data>
+  <data name="Onb.SumAccounts.Other" xml:space="preserve"><value>{0:N0} accounts:</value></data>
+  <data name="Onb.SumAutostart" xml:space="preserve"><value>Start with Windows, in the notification area</value></data>
+  <data name="Onb.SumDailyAt" xml:space="preserve"><value>at {0}</value></data>
+  <data name="Onb.SumDelete" xml:space="preserve"><value>Delete from the source after {0} days (moved to "Deleted Items")</value></data>
+  <data name="Onb.SumLocal" xml:space="preserve"><value>Local: {0}</value></data>
+  <data name="Onb.SumNetwork" xml:space="preserve"><value>Network: {0}</value></data>
+  <data name="Onb.SumNoAccounts" xml:space="preserve"><value>none (add them later in the settings)</value></data>
+  <data name="Onb.SumNoAutostart" xml:space="preserve"><value>Do not start with Windows</value></data>
+  <data name="Onb.SumNoDelete" xml:space="preserve"><value>Delete nothing from the sources</value></data>
+  <data name="Onboarding_1StorageLocations.Text" xml:space="preserve"><value>1  Storage locations</value></data>
+  <data name="Onboarding_2Accounts.Text" xml:space="preserve"><value>2  Accounts</value></data>
+  <data name="Onboarding_3Schedule.Text" xml:space="preserve"><value>3  Schedule</value></data>
+  <data name="Onboarding_4Start.Text" xml:space="preserve"><value>4  Start</value></data>
+  <data name="Onboarding_5Done.Text" xml:space="preserve"><value>5  Done</value></data>
+  <data name="Onboarding_ASecondCompleteCopyOn.Text" xml:space="preserve"><value>A second, complete copy on a NAS or server. Mapped drives are converted to the network path automatically.</value></data>
+  <data name="Onboarding_Accounts.AutomationProperties.Name" xml:space="preserve"><value>Accounts</value></data>
+  <data name="Onboarding_AddIMAPAccount.AutomationProperties.Name" xml:space="preserve"><value>Add IMAP account</value></data>
+  <data name="Onboarding_AddIMAPAccount2.Text" xml:space="preserve"><value>Add IMAP account</value></data>
+  <data name="Onboarding_ArchivePSTFileOngoing.AutomationProperties.Name" xml:space="preserve"><value>Archive PST file (ongoing)</value></data>
+  <data name="Onboarding_ArchivePSTFileOngoing2.Text" xml:space="preserve"><value>Archive PST file (ongoing)…</value></data>
+  <data name="Onboarding_ArchiveTheOutlookDataFile.Content" xml:space="preserve"><value>Archive the Outlook data file (OST) instead</value></data>
+  <data name="Onboarding_Back.Content" xml:space="preserve"><value>Back</value></data>
+  <data name="Onboarding_Browse.AutomationProperties.Name" xml:space="preserve"><value>Browse for a network share</value></data>
+  <data name="Onboarding_Browse.Content" xml:space="preserve"><value>Browse…</value></data>
+  <data name="Onboarding_BrowseLocal.AutomationProperties.Name" xml:space="preserve"><value>Browse for a local folder</value></data>
+  <data name="Onboarding_BrowseLocal.Content" xml:space="preserve"><value>Browse…</value></data>
+  <data name="Onboarding_Change.AutomationProperties.Name" xml:space="preserve"><value>Change local folder</value></data>
+  <data name="Onboarding_Change.Content" xml:space="preserve"><value>Change…</value></data>
+  <data name="Onboarding_CustomizeExceptionsPerAccount.Header" xml:space="preserve"><value>Customize (exceptions per account)</value></data>
+  <data name="Onboarding_DailyAt.Header" xml:space="preserve"><value>Daily at</value></data>
+  <data name="Onboarding_DailyAtAFixedTime.Content" xml:space="preserve"><value>Daily at a fixed time</value></data>
+  <data name="Onboarding_Days.Text" xml:space="preserve"><value>days</value></data>
+  <data name="Onboarding_DaysUntilDeletion.AutomationProperties.Name" xml:space="preserve"><value>Days until deletion</value></data>
+  <data name="Onboarding_DeleteAfter.Content" xml:space="preserve"><value>delete after</value></data>
+  <data name="Onboarding_DeleteFromSourceAfter.Content" xml:space="preserve"><value>Delete from source after</value></data>
+  <data name="Onboarding_FinishWithoutAFirstRun.Content" xml:space="preserve"><value>Finish without a first run</value></data>
+  <data name="Onboarding_HourlyWhileThePCIs.Content" xml:space="preserve"><value>Hourly, while the PC is on</value></data>
+  <data name="Onboarding_IMAPServer.Content" xml:space="preserve"><value>IMAP server</value></data>
+  <data name="Onboarding_ImportOldPSTOnce.AutomationProperties.Name" xml:space="preserve"><value>Import old PST once</value></data>
+  <data name="Onboarding_ImportOldPSTOnce2.Text" xml:space="preserve"><value>Import old PST once…</value></data>
+  <data name="Onboarding_ImportPstFile.AutomationProperties.Name" xml:space="preserve"><value>Import PST file</value></data>
+  <data name="Onboarding_ImportPstFile2.Text" xml:space="preserve"><value>Import PST file…</value></data>
+  <data name="Onboarding_LocalPath.AutomationProperties.Name" xml:space="preserve"><value>Local folder path</value></data>
+  <data name="Onboarding_LocalPath.Header" xml:space="preserve"><value>Path</value></data>
+  <data name="Onboarding_LocalRecommended.Content" xml:space="preserve"><value>Local (recommended)</value></data>
+  <data name="Onboarding_MailgroveStartsAtSignIn.Text" xml:space="preserve"><value>Mailgrove starts at sign-in without a window, in the notification area. That keeps the schedule running, and the quick search shortcut (Win+Shift+F) works right away. This is on by default.</value></data>
+  <data name="Onboarding_ManualOnly.Content" xml:space="preserve"><value>Manual only</value></data>
+  <data name="Onboarding_MessagesAreCopiedUnchangedTo.Text" xml:space="preserve"><value>Emails are copied unchanged to Mailgrove/&lt;account name&gt;/&lt;folder&gt; on an IMAP server (for example Synology MailPlus). Mailgrove never reads anything back from it, so a local folder or a network share stays required.</value></data>
+  <data name="Onboarding_MoreOptions.Header" xml:space="preserve"><value>More options</value></data>
+  <data name="Onboarding_NetworkShare.Content" xml:space="preserve"><value>Network share</value></data>
+  <data name="Onboarding_NothingFoundInOutlookAdd.Text" xml:space="preserve"><value>Mailgrove found no accounts in Outlook. Add your account below.</value></data>
+  <data name="Onboarding_OnlyAFallbackForExample.Text" xml:space="preserve"><value>Use this only if you don't have the IMAP password. An OST file often holds only the last few months. Mailgrove never deletes from an OST file.</value></data>
+  <data name="Onboarding_Path.AutomationProperties.Name" xml:space="preserve"><value>Network share path</value></data>
+  <data name="Onboarding_Path.Header" xml:space="preserve"><value>Path</value></data>
+  <data name="Onboarding_Path.PlaceholderText" xml:space="preserve"><value>\\nas\archive\mailgrove</value></data>
+  <data name="Onboarding_ReadingOutlook.Text" xml:space="preserve"><value>Reading Outlook …</value></data>
+  <data name="Onboarding_Remove.AutomationProperties.Name" xml:space="preserve"><value>Remove account</value></data>
+  <data name="Onboarding_Remove.ToolTipService.ToolTip" xml:space="preserve"><value>Remove</value></data>
+  <data name="Onboarding_Retention.Text" xml:space="preserve"><value>Retention</value></data>
+  <data name="Onboarding_Schedule.AutomationProperties.Name" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Onboarding_ServerAndSignIn.Header" xml:space="preserve"><value>Server and sign-in</value></data>
+  <data name="Onboarding_SetupProgress.AutomationProperties.Name" xml:space="preserve"><value>Setup progress</value></data>
+  <data name="Onboarding_Skip.AutomationProperties.Name" xml:space="preserve"><value>Skip the setup</value></data>
+  <data name="Onboarding_Skip.Content" xml:space="preserve"><value>Skip</value></data>
+  <data name="Onboarding_StartWithWindowsInThe.Header" xml:space="preserve"><value>Start with Windows (in the notification area)</value></data>
+  <data name="Onboarding_StartWithWindowsInThe.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="Onboarding_StartWithWindowsInThe.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="Onboarding_Summary.AutomationProperties.Name" xml:space="preserve"><value>Summary</value></data>
+  <data name="Onboarding_TheArchiveFilesAreStored.Text" xml:space="preserve"><value>The archive files are stored in this folder on this PC. The search index always stays local.</value></data>
+  <data name="Onboarding_TheFirstRunCanTake.Text" xml:space="preserve"><value>The first run can take a while, depending on the size of your mailbox. You can follow the progress at the bottom of the archive and keep using Mailgrove meanwhile.</value></data>
+  <data name="Onboarding_WelcomeToMailgrove.Text" xml:space="preserve"><value>Welcome to Mailgrove</value></data>
+  <data name="Phase.Delete" xml:space="preserve"><value>Deleting</value></data>
+  <data name="Phase.Enumerate" xml:space="preserve"><value>Reading</value></data>
+  <data name="Phase.Flush" xml:space="preserve"><value>Saving</value></data>
+  <data name="Quick.MoreResults.One" xml:space="preserve"><value>{0:N0} more result in the main app</value></data>
+  <data name="Quick.MoreResults.Other" xml:space="preserve"><value>{0:N0} more results in the main app</value></data>
+  <data name="Quick.NoResults" xml:space="preserve"><value>No results</value></data>
+  <data name="QuickSearch_EnterOpenInTheApp.Text" xml:space="preserve"><value>Enter: open in the app   ·   Ctrl+Enter: open in Outlook   ·   Esc: close</value></data>
+  <data name="QuickSearch_QuickSearch.AutomationProperties.Name" xml:space="preserve"><value>Quick search</value></data>
+  <data name="QuickSearch_Results.AutomationProperties.Name" xml:space="preserve"><value>Results</value></data>
+  <data name="Reading.AttachmentSaved" xml:space="preserve"><value>The attachment "{0}" was saved.</value></data>
+  <data name="Reading.ExportFailed" xml:space="preserve"><value>Export failed: {0}</value></data>
+  <data name="Reading.Exported" xml:space="preserve"><value>The email was exported.</value></data>
+  <data name="Reading.FileTypeEml" xml:space="preserve"><value>Email</value></data>
+  <data name="Reading.FileTypeMsg" xml:space="preserve"><value>Outlook email</value></data>
+  <data name="Reading.NoClassic" xml:space="preserve"><value>Classic Outlook is not installed. The email opens in your default app.</value></data>
+  <data name="Reading.OpenFailed" xml:space="preserve"><value>Opening failed: {0}</value></data>
+  <data name="Reading.OpenedInOutlook" xml:space="preserve"><value>The email was opened in Outlook.</value></data>
+  <data name="Reading.SaveFailed" xml:space="preserve"><value>Saving failed: {0}</value></data>
+  <data name="Reading.ShowFailed" xml:space="preserve"><value>The email could not be shown: {0}</value></data>
+  <data name="Reading.WebViewFailed" xml:space="preserve"><value>WebView2 could not be started: {0}</value></data>
+  <data name="Reading.TextOnlyNotice" xml:space="preserve"><value>Mailgrove cannot show formatted emails because the Microsoft Edge WebView2 runtime is missing or does not start. This is the plain text. Install the runtime from microsoft.com/edge/webview2 to see formatting and images.</value></data>
+  <data name="Reading_Date.Text" xml:space="preserve"><value>Date</value></data>
+  <data name="Reading_DateValue.AutomationProperties.Name" xml:space="preserve"><value>Date</value></data>
+  <data name="Reading_ExportAsFile.Label" xml:space="preserve"><value>Export as file</value></data>
+  <data name="Reading_ExternalContentBlocked.Message" xml:space="preserve"><value>Mailgrove did not load images and other content from the internet.</value></data>
+  <data name="Reading_ExternalContentBlocked.Title" xml:space="preserve"><value>External content blocked</value></data>
+  <data name="Reading_OpenInDefaultApp.Content" xml:space="preserve"><value>Open in default app</value></data>
+  <data name="Reading_PlainTextBox.AutomationProperties.Name" xml:space="preserve"><value>Email text</value></data>
+  <data name="Reading_From.Text" xml:space="preserve"><value>From</value></data>
+  <data name="Reading_FromValue.AutomationProperties.Name" xml:space="preserve"><value>Sender</value></data>
+  <data name="Reading_Load.Content" xml:space="preserve"><value>Load</value></data>
+  <data name="Reading_MessageRegion.AutomationProperties.Name" xml:space="preserve"><value>Email</value></data>
+  <data name="Reading_NoMessageSelected.Text" xml:space="preserve"><value>No email selected</value></data>
+  <data name="Reading_On.Text" xml:space="preserve"><value>To</value></data>
+  <data name="Reading_OpenInOutlook.Label" xml:space="preserve"><value>Open in Outlook</value></data>
+  <data name="Reading_SaveAttachment.Label" xml:space="preserve"><value>Save attachment</value></data>
+  <data name="Reading_SaveAttachment2.ToolTipService.ToolTip" xml:space="preserve"><value>Save attachment</value></data>
+  <data name="Reading_ToValue.AutomationProperties.Name" xml:space="preserve"><value>Recipients</value></data>
+  <data name="Real.AgentExit" xml:space="preserve"><value>The agent ended with code {0}.</value></data>
+  <data name="Real.AgentMissing" xml:space="preserve"><value>Mailgrove.Agent.exe was not found next to the app.</value></data>
+  <data name="Real.AgentStart" xml:space="preserve"><value>The agent could not be started.</value></data>
+  <data name="Real.IndexProgress" xml:space="preserve"><value>{0} journal entries processed …</value></data>
+  <data name="Real.SchedulerFailed" xml:space="preserve"><value>Windows Task Scheduler could not be updated: {0}</value></data>
+  <data name="Real.SettingsBackup" xml:space="preserve"><value>{0} When you save, Mailgrove makes a backup copy.</value></data>
+  <data name="Retention.AppliesMany" xml:space="preserve"><value>Applies to {0} accounts together.</value></data>
+  <data name="Retention.AppliesOne" xml:space="preserve"><value>Applies to "{0}".</value></data>
+  <data name="Retention.ChooseAccounts" xml:space="preserve"><value>Choose one or more accounts on the left.</value></data>
+  <data name="Retention.ConfirmBody" xml:space="preserve"><value>This affects about {0} emails in {1} that are older than {2} days.
+
+Mailgrove removes them from the source after archiving them and checking the archive copy, at most once a day.</value></data>
+  <data name="Retention.ConfirmButton" xml:space="preserve"><value>Turn on deleting</value></data>
+  <data name="Retention.ConfirmMove" xml:space="preserve"><value>They are moved to "Deleted Items".</value></data>
+  <data name="Retention.ConfirmPermanent" xml:space="preserve"><value>They are deleted PERMANENTLY.</value></data>
+  <data name="Retention.ConfirmTitle" xml:space="preserve"><value>Turn on deleting from the source?</value></data>
+  <data name="Retention.AddSecondLocation" xml:space="preserve"><value>Add a second storage location</value></data>
+  <data name="Retention.Copies.One" xml:space="preserve"><value>Copies of your archive that must confirm an email before it is deleted: {0} required storage location.</value></data>
+  <data name="Retention.Copies.Other" xml:space="preserve"><value>Copies of your archive that must confirm an email before it is deleted: {0} required storage locations.</value></data>
+  <data name="Retention.OnlyCopyHere" xml:space="preserve"><value>After deleting, the only copy of these emails is on this PC.</value></data>
+  <data name="Retention.PermNeedsTwoCopies" xml:space="preserve"><value>Deleting for good needs two required storage locations, so they are moved instead.</value></data>
+  <data name="Retention.PermNeedsTwoCopiesBody" xml:space="preserve"><value>Deleting for good needs at least two required storage locations, so that a second copy of the archive exists. Add a second one first.</value></data>
+  <data name="Retention.Mixed" xml:space="preserve"><value>The selected accounts have different values. A change sets them all to the same value.</value></data>
+  <data name="Retention.PermBody" xml:space="preserve"><value>Permanently deleted emails do NOT go to "Deleted Items" and cannot be restored in the source. The archive copy stays.</value></data>
+  <data name="Retention.PermButton" xml:space="preserve"><value>Delete permanently</value></data>
+  <data name="Retention.PermTitle" xml:space="preserve"><value>Delete permanently?</value></data>
+  <data name="Runs.KindImport" xml:space="preserve"><value>PST import</value></data>
+  <data name="Runs.KindRun" xml:space="preserve"><value>Archive run</value></data>
+  <data name="Runs.KindSync" xml:space="preserve"><value>Refill</value></data>
+  <data name="Runs.NoErrors" xml:space="preserve"><value>No errors or notes.</value></data>
+  <data name="Runs.Notes.One" xml:space="preserve"><value>{0:N0} note</value></data>
+  <data name="Runs.Notes.Other" xml:space="preserve"><value>{0:N0} notes</value></data>
+  <data name="Runs.RunDetail" xml:space="preserve"><value>Newly archived: {0}, duplicates: {1}, deleted from source: {2}</value></data>
+  <data name="Runs.StartDuration" xml:space="preserve"><value>Start: {0}, duration: {1}</value></data>
+  <data name="Runs.Success" xml:space="preserve"><value>Success</value></data>
+  <data name="Runs.SyncDetail" xml:space="preserve"><value>{0}: {1}, {2} emails, {3} copied</value></data>
+  <data name="Runs.SyncResult" xml:space="preserve"><value>Refill: {0} ({1}) copied</value></data>
+  <data name="Runs_Deleted.Text" xml:space="preserve"><value>Deleted</value></data>
+  <data name="Runs_Duplicates.Text" xml:space="preserve"><value>Duplicates</value></data>
+  <data name="Runs_Duplicates.ToolTipService.ToolTip" xml:space="preserve"><value>Already in the archive, not saved again</value></data>
+  <data name="Runs_Duration.Text" xml:space="preserve"><value>Duration</value></data>
+  <data name="Runs_LogList.AutomationProperties.Name" xml:space="preserve"><value>Log of the selected run</value></data>
+  <data name="Runs_LogOfTheSelectedRun.Text" xml:space="preserve"><value>Log of the selected run</value></data>
+  <data name="Runs_New.Text" xml:space="preserve"><value>New</value></data>
+  <data name="Runs_NoRunsYet.Text" xml:space="preserve"><value>No runs yet.</value></data>
+  <data name="Runs_Refresh.Text" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Runs_RefreshButton.AutomationProperties.Name" xml:space="preserve"><value>Refresh the list of runs</value></data>
+  <data name="Runs_Result.Text" xml:space="preserve"><value>Result</value></data>
+  <data name="Runs_RunList.AutomationProperties.Name" xml:space="preserve"><value>Runs</value></data>
+  <data name="Runs_RunsLog.Text" xml:space="preserve"><value>Runs &amp; log</value></data>
+  <data name="Runs_Start.Text" xml:space="preserve"><value>Start</value></data>
+  <data name="Schedule.Daily" xml:space="preserve"><value>Daily at a fixed time</value></data>
+  <data name="Schedule.DailyHint" xml:space="preserve"><value>Mailgrove archives once a day at the time you choose. If the PC was off then, it catches up at the next sign-in.</value></data>
+  <data name="Schedule.Hourly" xml:space="preserve"><value>Hourly, while the PC is on</value></data>
+  <data name="Schedule.HourlyHint" xml:space="preserve"><value>Mailgrove archives every hour while the PC is on. That is cheap, because it fetches only what is new. If the PC was off, it catches up at sign-in. Deleting after the set time happens at most once a day.</value></data>
+  <data name="Schedule.Manual" xml:space="preserve"><value>Manual only</value></data>
+  <data name="Schedule.ManualHint" xml:space="preserve"><value>Mailgrove archives only when you choose "Archive now". There is no schedule in Windows Task Scheduler.</value></data>
+  <data name="Settings.DefaultFolder" xml:space="preserve"><value>folder</value></data>
+  <data name="Settings.DefaultNameLocal" xml:space="preserve"><value>Local {0}</value></data>
+  <data name="Settings.DefaultNameNetwork" xml:space="preserve"><value>Network {0}</value></data>
+  <data name="Settings.DefaultShare" xml:space="preserve"><value>share</value></data>
+  <data name="Settings.EnterPath" xml:space="preserve"><value>Enter a path.</value></data>
+  <data name="Settings.FullPath" xml:space="preserve"><value>Enter a full folder path, for example C:\Users\…\Documents\Mailgrove.</value></data>
+  <data name="Settings.LanguageEnglish" xml:space="preserve"><value>English</value></data>
+  <data name="Settings.LanguageGerman" xml:space="preserve"><value>Deutsch</value></data>
+  <data name="Settings.LanguageSystem" xml:space="preserve"><value>System default</value></data>
+  <data name="Settings.NeedPassword" xml:space="preserve"><value>Enter the password for the sign-in.</value></data>
+  <data name="Settings.NeedUser" xml:space="preserve"><value>Enter the user name for the sign-in.</value></data>
+  <data name="Settings.NewOutlookOnly" xml:space="preserve"><value>The new Outlook isn't supported. Use IMAP.</value></data>
+  <data name="Settings.NoRequired" xml:space="preserve"><value>No required storage location is active. Until there is one, nothing is deleted from the sources: an email counts as safely archived only once it has been checked in all required storage locations.</value></data>
+  <data name="Settings.NotSaved" xml:space="preserve"><value>Not saved: {0}</value></data>
+  <data name="Settings.OutlookHint" xml:space="preserve"><value>Only for Outlook (classic). The new Outlook doesn't support add-ins like this. Use quick search (the shortcut) there.</value></data>
+  <data name="Settings.Preparing" xml:space="preserve"><value>Preparing…</value></data>
+  <data name="Settings.PstHint" xml:space="preserve"><value>With classic Outlook, PST files are read through Outlook, so the emails are kept losslessly as .msg. Without Outlook, Mailgrove rebuilds the emails as .eml from the PST data. Formatting and properties (for example meeting details) can get lost that way. The PST file itself is never changed.</value></data>
+  <data name="Settings.RequiresOutlook" xml:space="preserve"><value>Requires Outlook (classic)</value></data>
+  <data name="Settings.Saved" xml:space="preserve"><value>Saved</value></data>
+  <data name="Settings.ShareFormat" xml:space="preserve"><value>Enter a network path with server and share, for example \\nas\archive\mailgrove.</value></data>
+  <data name="Settings.StatusNotAvailable" xml:space="preserve"><value>Status not available: {0}</value></data>
+  <data name="Settings.StatusUnreadable" xml:space="preserve"><value>Status not readable: {0}</value></data>
+  <data name="Settings.UseSmbKind" xml:space="preserve"><value>Enter network paths as "Network share (SMB)".</value></data>
+  <data name="Settings_Accounts.Text" xml:space="preserve"><value>Accounts</value></data>
+  <data name="Settings_Accounts2.AutomationProperties.Name" xml:space="preserve"><value>Accounts</value></data>
+  <data name="Settings_AccountsForRetention.AutomationProperties.Name" xml:space="preserve"><value>Accounts for retention</value></data>
+  <data name="Settings_AddIMAPAccount.AutomationProperties.Name" xml:space="preserve"><value>Add IMAP account</value></data>
+  <data name="Settings_AddIMAPAccount2.Text" xml:space="preserve"><value>Add IMAP account</value></data>
+  <data name="Settings_AddIn.Text" xml:space="preserve"><value>Add-in:</value></data>
+  <data name="Settings_AddStorageLocation.AutomationProperties.Name" xml:space="preserve"><value>Add storage location</value></data>
+  <data name="Settings_AddStorageLocation2.Text" xml:space="preserve"><value>Add storage location</value></data>
+  <data name="Settings_Advanced.Header" xml:space="preserve"><value>Advanced</value></data>
+  <data name="Settings_ArchiveFileCheck.Text" xml:space="preserve"><value>Archive file check</value></data>
+  <data name="Settings_ArchiveOnlyMessagesOlderThan.Header" xml:space="preserve"><value>Archive only emails older than (days; 0 = all)</value></data>
+  <data name="Settings_ArchivePSTFileOngoing.AutomationProperties.Name" xml:space="preserve"><value>Archive PST file (ongoing)</value></data>
+  <data name="Settings_ArchivePSTFileOngoing2.Text" xml:space="preserve"><value>Archive PST file (ongoing)…</value></data>
+  <data name="Settings_AutomaticOutlookIfInstalled.Content" xml:space="preserve"><value>Automatic (Outlook, if installed)</value></data>
+  <data name="Settings_Cancel.AutomationProperties.Name" xml:space="preserve"><value>Cancel refill</value></data>
+  <data name="Settings_Cancel.Content" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Settings_Cancel2.Content" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Settings_CarefulWhenThisIsOn.Text" xml:space="preserve"><value>When this is on, Mailgrove removes emails from the mailbox or the Outlook file after archiving them. It deletes an email only after the archive copy has been read back and checked in all required storage locations, and at most once a day. This is off by default.</value></data>
+  <data name="Settings_CatchUpAtSignIn.Content" xml:space="preserve"><value>Catch up at sign-in (5 minute delay)</value></data>
+  <data name="Settings_CatchUpMissedRunsPC.Content" xml:space="preserve"><value>Catch up missed runs (PC was off)</value></data>
+  <data name="Settings_CheckArchiveNow.Content" xml:space="preserve"><value>Check archive now</value></data>
+  <data name="Settings_CheckTheArchiveAutomatically.Content" xml:space="preserve"><value>Check the archive automatically</value></data>
+  <data name="Settings_ChooseAStorageLocation.AutomationProperties.Name" xml:space="preserve"><value>Storage location for the test</value></data>
+  <data name="Settings_ChooseAStorageLocation.PlaceholderText" xml:space="preserve"><value>Choose a storage location</value></data>
+  <data name="Settings_ChooseOutlookDataFile.AutomationProperties.Name" xml:space="preserve"><value>Choose Outlook data file</value></data>
+  <data name="Settings_ChooseOutlookDataFile2.Text" xml:space="preserve"><value>Choose Outlook data file</value></data>
+  <data name="Settings_ClassicOutlookLosslessMsg.Content" xml:space="preserve"><value>Classic Outlook (lossless, .msg)</value></data>
+  <data name="Settings_DailyAt.Header" xml:space="preserve"><value>Daily at</value></data>
+  <data name="Settings_DailyAtAFixedTime.Content" xml:space="preserve"><value>Daily at a fixed time</value></data>
+  <data name="Settings_Default.AutomationProperties.Name" xml:space="preserve"><value>Restore the default shortcut</value></data>
+  <data name="Settings_Default.Content" xml:space="preserve"><value>Default</value></data>
+  <data name="Settings_DeleteFromSource.Text" xml:space="preserve"><value>Delete from source</value></data>
+  <data name="Settings_DeleteFromSourceAfterArchiving.Header" xml:space="preserve"><value>Delete from source after archiving</value></data>
+  <data name="Settings_DeleteFromSourceAfterArchiving.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="Settings_DeleteFromSourceAfterArchiving.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="Settings_DeleteOnlyIfOlderThan.Header" xml:space="preserve"><value>Delete only if older than (days)</value></data>
+  <data name="Settings_DeletePermanently.Content" xml:space="preserve"><value>Delete permanently</value></data>
+  <data name="Settings_DeletingFromTheSourceIs.Title" xml:space="preserve"><value>Deleting from the source is blocked</value></data>
+  <data name="Settings_EditAccount.AutomationProperties.Name" xml:space="preserve"><value>Edit account</value></data>
+  <data name="Settings_EditAccount.ToolTipService.ToolTip" xml:space="preserve"><value>Edit account</value></data>
+  <data name="Settings_EditStorageLocation.AutomationProperties.Name" xml:space="preserve"><value>Edit storage location</value></data>
+  <data name="Settings_EditStorageLocation.ToolTipService.ToolTip" xml:space="preserve"><value>Edit storage location</value></data>
+  <data name="Settings_EverythingRunsLocallyByDefault.Text" xml:space="preserve"><value>Everything runs locally by default. Each active storage location holds a complete copy of the archive that can be read on its own. A network folder (SMB) works too. The search index always stays on this PC.</value></data>
+  <data name="Settings_FullCheckEveryDays.Header" xml:space="preserve"><value>Full check every (days)</value></data>
+  <data name="Settings_HourlyWhileThePCIs.Content" xml:space="preserve"><value>Hourly, while the PC is on (default)</value></data>
+  <data name="Settings_ImportOldPSTOnce.AutomationProperties.Name" xml:space="preserve"><value>Import old PST once</value></data>
+  <data name="Settings_ImportOldPSTOnce2.Text" xml:space="preserve"><value>Import old PST once…</value></data>
+  <data name="Settings_InstallOutlookAddIn.AutomationProperties.Name" xml:space="preserve"><value>Install or remove the Outlook add-in</value></data>
+  <data name="Settings_InstallOutlookAddIn.Header" xml:space="preserve"><value>Install Outlook add-in</value></data>
+  <data name="Settings_InstallOutlookAddIn.OffContent" xml:space="preserve"><value>Not installed</value></data>
+  <data name="Settings_InstallOutlookAddIn.OnContent" xml:space="preserve"><value>Installed</value></data>
+  <data name="Settings_Language.AutomationProperties.Name" xml:space="preserve"><value>Language of the app</value></data>
+  <data name="Settings_Language.Header" xml:space="preserve"><value>Language of the app</value></data>
+  <data name="Settings_LanguageEnglish.Content" xml:space="preserve"><value>English</value></data>
+  <data name="Settings_LanguageGerman.Content" xml:space="preserve"><value>Deutsch</value></data>
+  <data name="Settings_LanguageSystem.Content" xml:space="preserve"><value>System default</value></data>
+  <data name="Settings_LanguageTitle.Text" xml:space="preserve"><value>Language</value></data>
+  <data name="Settings_MBOfTestData.Text" xml:space="preserve"><value>MB of test data</value></data>
+  <data name="Settings_MailgroveChecksTheChecksumsItself.Text" xml:space="preserve"><value>Mailgrove checks your archive on its own. Each week it tests the newest archive files and a random share of the older ones. Each month it tests everything. This finds slow data loss on a NAS without reading the whole archive every night.</value></data>
+  <data name="Settings_MailgroveChecksTheConnectionBy.Text" xml:space="preserve"><value>Mailgrove checks the connection by itself when you add a location. Here you can measure a location in detail: writing, reading, checksum, speed.</value></data>
+  <data name="Settings_MailgroveNeverDeletesFromA.Text" xml:space="preserve"><value>Mailgrove never deletes from a PST file you imported once or from Outlook data files (OST). Deleting works only for PST files and direct IMAP accounts.</value></data>
+  <data name="Settings_MailgroveThenStartsAtSign.Text" xml:space="preserve"><value>Mailgrove then starts at sign-in without a window, in the notification area, so the schedule runs and the shortcut works right away. This is on by default.</value></data>
+  <data name="Settings_Maintenance.Text" xml:space="preserve"><value>Maintenance</value></data>
+  <data name="Settings_ManualOnly.Content" xml:space="preserve"><value>Manual only</value></data>
+  <data name="Settings_MinimizeToTheNotificationArea.Header" xml:space="preserve"><value>Minimize to the notification area when closing</value></data>
+  <data name="Settings_MinimizeToTheNotificationArea.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="Settings_MinimizeToTheNotificationArea.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="Settings_MinimumGapBetweenTwoRuns.Header" xml:space="preserve"><value>Minimum gap between two runs (hours)</value></data>
+  <data name="Settings_MoveToDeletedItemsRecommended.Content" xml:space="preserve"><value>Move to "Deleted Items" (recommended)</value></data>
+  <data name="Settings_NewestArchiveFilesDays.Header" xml:space="preserve"><value>Newest archive files (days)</value></data>
+  <data name="Settings_None.Content" xml:space="preserve"><value>None</value></data>
+  <data name="Settings_NotReachable.ToolTipService.ToolTip" xml:space="preserve"><value>Not reachable</value></data>
+  <data name="Settings_NotSaved.Title" xml:space="preserve"><value>Not saved</value></data>
+  <data name="Settings_Outlook.Text" xml:space="preserve"><value>Outlook</value></data>
+  <data name="Settings_PasswordsAreKeptInWindows.Text" xml:space="preserve"><value>Passwords are kept in Windows Credential Manager, not in the settings. Mailgrove reads a PST file you archive ongoing at every run, and a one-time import only when you start it.</value></data>
+  <data name="Settings_PickOneOrMoreAccounts.Text" xml:space="preserve"><value>Pick one or more accounts. The setting below applies to all of them together. For an exception, pick just that account.</value></data>
+  <data name="Settings_QuickSearchAndWindows.Text" xml:space="preserve"><value>Quick search and Windows</value></data>
+  <data name="Settings_QuickSearchOpensASmall.Text" xml:space="preserve"><value>Quick search opens a small search window, no matter which program you are working in. The shortcut works as long as Mailgrove runs, also in the notification area.</value></data>
+  <data name="Settings_QuickSearchWithShortcut.Header" xml:space="preserve"><value>Quick search with shortcut</value></data>
+  <data name="Settings_QuickSearchWithShortcut.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="Settings_QuickSearchWithShortcut.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="Settings_Random.Header" xml:space="preserve"><value>Random share of older files (%)</value></data>
+  <data name="Settings_Reachable.ToolTipService.ToolTip" xml:space="preserve"><value>Reachable</value></data>
+  <data name="Settings_ReadPSTFilesWith.AutomationProperties.Name" xml:space="preserve"><value>Read PST files with</value></data>
+  <data name="Settings_ReadPSTFilesWith.Header" xml:space="preserve"><value>Read PST files with</value></data>
+  <data name="Settings_RebuildIndex.Content" xml:space="preserve"><value>Rebuild index</value></data>
+  <data name="Settings_RefreshStatus.Content" xml:space="preserve"><value>Refresh status</value></data>
+  <data name="Settings_RegisterTheMailgroveLinkType.Content" xml:space="preserve"><value>Register the mailgrove:// link type for this user at every start</value></data>
+  <data name="Settings_RemoveAccount.AutomationProperties.Name" xml:space="preserve"><value>Remove account</value></data>
+  <data name="Settings_RemoveAccount.ToolTipService.ToolTip" xml:space="preserve"><value>Remove account</value></data>
+  <data name="Settings_RemoveFromMailgroveTheFiles.AutomationProperties.Name" xml:space="preserve"><value>Remove storage location</value></data>
+  <data name="Settings_RemoveFromMailgroveTheFiles.ToolTipService.ToolTip" xml:space="preserve"><value>Remove from Mailgrove (the files stay in the location)</value></data>
+  <data name="Settings_RestartBar.Message" xml:space="preserve"><value>Mailgrove shows the new language after a restart.</value></data>
+  <data name="Settings_RestartBar.Title" xml:space="preserve"><value>Restart to change the language</value></data>
+  <data name="Settings_RestartNow.AutomationProperties.Name" xml:space="preserve"><value>Restart Mailgrove now</value></data>
+  <data name="Settings_RestartNow.Content" xml:space="preserve"><value>Restart now</value></data>
+  <data name="Settings_Retention.Text" xml:space="preserve"><value>Retention</value></data>
+  <data name="Settings_RunTheSetupAgain.Content" xml:space="preserve"><value>Run the setup again</value></data>
+  <data name="Settings_RunWhenThePCIs.Content" xml:space="preserve"><value>Run when the PC is idle</value></data>
+  <data name="Settings_SampleEveryDays.Header" xml:space="preserve"><value>Sample every (days)</value></data>
+  <data name="Settings_Saved.Text" xml:space="preserve"><value>Saved</value></data>
+  <data name="Settings_Schedule.Text" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Settings_Schedule2.AutomationProperties.Name" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Settings_SelectAll.Content" xml:space="preserve"><value>Select all</value></data>
+  <data name="Settings_Settings.Text" xml:space="preserve"><value>Settings</value></data>
+  <data name="Settings_Shortcut.AutomationProperties.Name" xml:space="preserve"><value>Shortcut</value></data>
+  <data name="Settings_Shortcut.Header" xml:space="preserve"><value>Shortcut</value></data>
+  <data name="Settings_Shortcut.PlaceholderText" xml:space="preserve"><value>Press a shortcut …</value></data>
+  <data name="Settings_ShortcutInUse.Title" xml:space="preserve"><value>Shortcut in use</value></data>
+  <data name="Settings_StartWithWindowsInThe.Content" xml:space="preserve"><value>Start with Windows (in the notification area)</value></data>
+  <data name="Settings_StorageLocations.Text" xml:space="preserve"><value>Storage locations</value></data>
+  <data name="Settings_StorageLocations2.AutomationProperties.Name" xml:space="preserve"><value>Storage locations</value></data>
+  <data name="Settings_SyncNow.AutomationProperties.Name" xml:space="preserve"><value>Refill now</value></data>
+  <data name="Settings_SyncNow.Content" xml:space="preserve"><value>Refill now</value></data>
+  <data name="Settings_SyncProgress.AutomationProperties.Name" xml:space="preserve"><value>Refill progress</value></data>
+  <data name="Settings_TestResult.AutomationProperties.Name" xml:space="preserve"><value>Test result</value></data>
+  <data name="Settings_TestSizeInMB.AutomationProperties.Name" xml:space="preserve"><value>Test size in MB</value></data>
+  <data name="Settings_TestStorageLocation.AutomationProperties.Name" xml:space="preserve"><value>Test storage location</value></data>
+  <data name="Settings_TestStorageLocation.Content" xml:space="preserve"><value>Test storage location</value></data>
+  <data name="Settings_ThisMakesSearchLinksWork.Text" xml:space="preserve"><value>This makes search links work, for example from the Outlook add-in and the jump list. It applies from the next start.</value></data>
+  <data name="Settings_ThoroughHashesOfAllMessages.Content" xml:space="preserve"><value>Thorough (checks every email)</value></data>
+  <data name="Settings_ToChangeItClickThe.Text" xml:space="preserve"><value>To change it, click the field and press the shortcut you want (with Ctrl, Alt or Win).</value></data>
+  <data name="Settings_TypeOfDeletion.Header" xml:space="preserve"><value>Type of deletion</value></data>
+  <data name="Settings_UnknownOrDisabled.ToolTipService.ToolTip" xml:space="preserve"><value>Unknown or disabled</value></data>
+  <data name="Settings_UseSuggestion.Content" xml:space="preserve"><value>Use suggestion</value></data>
+  <data name="Settings_UseTheSuggestedSubfolder.Content" xml:space="preserve"><value>Use the suggested subfolder</value></data>
+  <data name="Settings.AboutVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="Settings.LicenseMissing" xml:space="preserve"><value>The license file was not found next to the app.</value></data>
+  <data name="Settings_AboutTitle.Text" xml:space="preserve"><value>About Mailgrove</value></data>
+  <data name="Settings_OpenSourceLicenses.Content" xml:space="preserve"><value>Open-source licenses</value></data>
+  <data name="Settings_ProductLicense.Content" xml:space="preserve"><value>Mailgrove license (MIT)</value></data>
+  <data name="Settings_Window.Text" xml:space="preserve"><value>Window</value></data>
+  <data name="Settings_WithoutOutlookRebuiltAsEml.Content" xml:space="preserve"><value>Without Outlook (rebuilt as .eml)</value></data>
+  <data name="Shell.AutostartFailed" xml:space="preserve"><value>The autostart entry could not be changed: {0}</value></data>
+  <data name="Storage.CopyLine" xml:space="preserve"><value>{0} of {1} emails · {2} of {3} archive files · {4}</value></data>
+  <data name="Storage.CopyLineImap" xml:space="preserve"><value>{0} of {1} emails · {2}</value></data>
+  <data name="Storage.CopyUnavailable" xml:space="preserve"><value>Copy state not available: {0}</value></data>
+  <data name="Storage.CopyUnavailableUnreachable" xml:space="preserve"><value>Copy state not available (location not reachable)</value></data>
+  <data name="Storage.EtaHours" xml:space="preserve"><value>{0} h {1} min left</value></data>
+  <data name="Storage.EtaMinutes" xml:space="preserve"><value>{0} min left</value></data>
+  <data name="Storage.EtaOverDay" xml:space="preserve"><value>more than 24 h left</value></data>
+  <data name="Storage.EtaSeconds" xml:space="preserve"><value>{0} s left</value></data>
+  <data name="Storage.FilesMissing.One" xml:space="preserve"><value>{0:N0} archive file missing</value></data>
+  <data name="Storage.FilesMissing.Other" xml:space="preserve"><value>{0:N0} archive files missing</value></data>
+  <data name="Storage.ForeignFolder" xml:space="preserve"><value>The folder holds a different archive. Mailgrove does not touch it.</value></data>
+  <data name="Storage.FreeOf" xml:space="preserve"><value>free {0} of {1}</value></data>
+  <data name="Storage.FreeUnknown" xml:space="preserve"><value>free space unknown</value></data>
+  <data name="Storage.LastSync" xml:space="preserve"><value>last refill {0}</value></data>
+  <data name="Storage.MailsMissing.One" xml:space="preserve"><value>{0:N0} email missing</value></data>
+  <data name="Storage.MailsMissing.Other" xml:space="preserve"><value>{0:N0} emails missing</value></data>
+  <data name="Storage.Measuring" xml:space="preserve"><value>measuring speed …</value></data>
+  <data name="Storage.NeverSynced" xml:space="preserve"><value>never refilled</value></data>
+  <data name="Storage.Optional" xml:space="preserve"><value>Optional</value></data>
+  <data name="Storage.Percent" xml:space="preserve"><value>{0} %</value></data>
+  <data name="Storage.ProgressOf" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="Storage.RemoveButton" xml:space="preserve"><value>Remove from Mailgrove</value></data>
+  <data name="Storage.RemoveText" xml:space="preserve"><value>"{0}" is removed from Mailgrove's settings.
+
+The files in the storage location stay as they are. Nothing is deleted, and the archive there stays readable without Mailgrove.</value></data>
+  <data name="Storage.RemoveTextCredentials" xml:space="preserve"><value>"{0}" is removed from Mailgrove's settings, and the sign-in details saved for it are deleted.
+
+The files in the storage location stay as they are. Nothing is deleted, and the archive there stays readable without Mailgrove.</value></data>
+  <data name="Storage.RemoveTitle" xml:space="preserve"><value>Remove from Mailgrove (the files stay in the location)</value></data>
+  <data name="Storage.Required" xml:space="preserve"><value>Required</value></data>
+  <data name="Storage.StatusComplete" xml:space="preserve"><value>complete</value></data>
+  <data name="Storage.StatusForeign" xml:space="preserve"><value>different archive</value></data>
+  <data name="Storage.StatusUnreachable" xml:space="preserve"><value>not reachable</value></data>
+  <data name="Storage.StatusUnreadable" xml:space="preserve"><value>not readable</value></data>
+  <data name="Storage.Used" xml:space="preserve"><value>used {0} · {1}</value></data>
+  <data name="StorageItem.AlreadyRunning" xml:space="preserve"><value>already running</value></data>
+  <data name="StorageItem.BlockedBy" xml:space="preserve"><value>already running (another refill or an archive run)</value></data>
+  <data name="StorageItem.Checking" xml:space="preserve"><value>Checking status …</value></data>
+  <data name="StorageItem.Disabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="StorageItem.IsDisabled" xml:space="preserve"><value>storage location is disabled</value></data>
+  <data name="StorageItem.KindImap" xml:space="preserve"><value>IMAP server</value></data>
+  <data name="StorageItem.KindLocal" xml:space="preserve"><value>Local folder</value></data>
+  <data name="StorageItem.KindSmb" xml:space="preserve"><value>Network share (SMB)</value></data>
+  <data name="StorageItem.KindSmbShort" xml:space="preserve"><value>Network share</value></data>
+  <data name="StorageItem.LastConfirmed" xml:space="preserve"><value>last confirmed {0}</value></data>
+  <data name="StorageItem.NeverConfirmed" xml:space="preserve"><value>never confirmed</value></data>
+  <data name="StorageItem.NotReachable" xml:space="preserve"><value>Not reachable</value></data>
+  <data name="StorageItem.PackProgress" xml:space="preserve"><value>Archive file {0} of {1}</value></data>
+  <data name="StorageItem.Reachable" xml:space="preserve"><value>Reachable</value></data>
+  <data name="StorageItem.SyncStarting" xml:space="preserve"><value>Starting the refill …</value></data>
+  <data name="StorageItem.WithSavedCredentials" xml:space="preserve"><value>with saved sign-in details</value></data>
+  <data name="StorageItem.WithWindowsLogon" xml:space="preserve"><value>with Windows sign-in</value></data>
+  <data name="Store.DataFile" xml:space="preserve"><value>Data file</value></data>
+  <data name="Store.Exchange" xml:space="preserve"><value>Exchange mailbox</value></data>
+  <data name="Store.ExchangeArchive" xml:space="preserve"><value>Exchange archive</value></data>
+  <data name="Store.OstImap" xml:space="preserve"><value>OST (IMAP account)</value></data>
+  <data name="Store.Pst" xml:space="preserve"><value>PST file</value></data>
+  <data name="Store.Public" xml:space="preserve"><value>Public folders</value></data>
+  <data name="Sync.CancelledFiles" xml:space="preserve"><value>Refill cancelled. The next refill copies only the archive files that are still missing.</value></data>
+  <data name="Sync.CancelledMails" xml:space="preserve"><value>Refill cancelled. The next refill copies only the emails that are still missing.</value></data>
+  <data name="Sync.Done" xml:space="preserve"><value>"{0}" is complete now.</value></data>
+  <data name="Sync.Errors" xml:space="preserve"><value>The refill ended with errors</value></data>
+  <data name="Sync.Unreachable" xml:space="preserve"><value>"{0}" is not reachable. The refill starts again when it is back.</value></data>
+  <data name="Tray.ArchiveNow" xml:space="preserve"><value>Archive now</value></data>
+  <data name="Tray.Exit" xml:space="preserve"><value>Exit</value></data>
+  <data name="Tray.Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Onboarding_StartChoice.Header" xml:space="preserve"><value>How do you want to start?</value></data>
+  <data name="Onboarding_ChoiceNew.Content" xml:space="preserve"><value>Set up a new archive</value></data>
+  <data name="Onboarding_ChoiceRestore.Content" xml:space="preserve"><value>Restore an existing archive</value></data>
+  <data name="Restore_PickTitle.Text" xml:space="preserve"><value>Where is your archive?</value></data>
+  <data name="Restore_PickHint.Text" xml:space="preserve"><value>Pick the folder or network share that holds your Mailgrove archive, for example \\nas\archive. Nothing is changed there.</value></data>
+  <data name="Restore_Path.Header" xml:space="preserve"><value>Folder or share</value></data>
+  <data name="Restore_Path.AutomationProperties.Name" xml:space="preserve"><value>Folder or share of the archive</value></data>
+  <data name="Restore_Browse.Content" xml:space="preserve"><value>Browse…</value></data>
+  <data name="Restore_Browse.AutomationProperties.Name" xml:space="preserve"><value>Browse for the archive folder</value></data>
+  <data name="Restore_Inspecting.Text" xml:space="preserve"><value>Looking at the archive…</value></data>
+  <data name="Restore_FoundTitle.Text" xml:space="preserve"><value>This is what was found</value></data>
+  <data name="Restore_Summary.AutomationProperties.Name" xml:space="preserve"><value>Archive summary</value></data>
+  <data name="Restore_StoragesTitle.Text" xml:space="preserve"><value>Storage locations</value></data>
+  <data name="Restore_Storages.AutomationProperties.Name" xml:space="preserve"><value>Storage locations of the archive</value></data>
+  <data name="Restore_PasswordsTitle.Text" xml:space="preserve"><value>Passwords</value></data>
+  <data name="Restore_PasswordsHint.Text" xml:space="preserve"><value>Passwords are never stored in the archive. Enter them now, or add them later under Settings › Accounts. Accounts without a password show as incomplete.</value></data>
+  <data name="Restore_Passwords.AutomationProperties.Name" xml:space="preserve"><value>Passwords to enter again</value></data>
+  <data name="Restore_User.Header" xml:space="preserve"><value>User name</value></data>
+  <data name="Restore_Password.Header" xml:space="preserve"><value>Password</value></data>
+  <data name="Restore_ReplaceConfirm.Content" xml:space="preserve"><value>Replace the accounts and settings of this PC with the restored ones</value></data>
+  <data name="Restore_DeleteNote.Text" xml:space="preserve"><value>After the restore, deleting from your mail accounts stays off until you have reviewed the retention settings and turn it back on.</value></data>
+  <data name="Restore_Go.Content" xml:space="preserve"><value>Restore</value></data>
+  <data name="Main_SettingsDamagedBar.Title" xml:space="preserve"><value>The settings are damaged</value></data>
+  <data name="Main_RestoreSettingsButton.Content" xml:space="preserve"><value>Restore last working settings</value></data>
+  <data name="Main_DeletePausedBar.Title" xml:space="preserve"><value>Deleting is paused</value></data>
+  <data name="Main_TurnDeletingOnButton.Content" xml:space="preserve"><value>Turn it back on</value></data>
+  <data name="Restore.Title" xml:space="preserve"><value>Restore an existing archive</value></data>
+  <data name="Restore.Subtitle" xml:space="preserve"><value>Pick the folder or share that holds your archive. Mailgrove brings back your accounts, schedule and search.</value></data>
+  <data name="Restore.InspectFailed" xml:space="preserve"><value>The folder could not be read: {0}</value></data>
+  <data name="Restore.NoAccounts" xml:space="preserve"><value>none</value></data>
+  <data name="Restore.Mails.One" xml:space="preserve"><value>{0:N0} email</value></data>
+  <data name="Restore.Mails.Other" xml:space="preserve"><value>{0:N0} emails</value></data>
+  <data name="Restore.Period" xml:space="preserve"><value>{0} to {1}</value></data>
+  <data name="Restore.LabelArchive" xml:space="preserve"><value>Archive ID</value></data>
+  <data name="Restore.LabelEmails" xml:space="preserve"><value>Emails</value></data>
+  <data name="Restore.LabelPeriod" xml:space="preserve"><value>Period</value></data>
+  <data name="Restore.LabelAccounts" xml:space="preserve"><value>Accounts</value></data>
+  <data name="Restore.LabelBackup" xml:space="preserve"><value>Last settings backup</value></data>
+  <data name="Restore.NoBackup" xml:space="preserve"><value>none found, the accounts are created from the archive</value></data>
+  <data name="Restore.Starting" xml:space="preserve"><value>Starting…</value></data>
+  <data name="Restore.ProgressIndex" xml:space="preserve"><value>Rebuilding the search: {0} of {1}</value></data>
+  <data name="Restore.ProgressInspect" xml:space="preserve"><value>Reading the archive: {0}</value></data>
+  <data name="Restore.Searchable.One" xml:space="preserve"><value>{0:N0} email is searchable.</value></data>
+  <data name="Restore.Searchable.Other" xml:space="preserve"><value>{0:N0} emails are searchable.</value></data>
+  <data name="Restore.Banner.Ready" xml:space="preserve"><value>Deleting after the retention period is paused because the archive was restored. Review your retention settings, then turn it back on.</value></data>
+  <data name="Restore.Banner.RunFirst" xml:space="preserve"><value>Deleting after the retention period is paused because the archive was restored. Run an archive first, then you can turn it back on.</value></data>
+  <data name="Restore.Banner.NoBackup" xml:space="preserve"><value>There is no earlier working copy. Set Mailgrove up again; the damaged file stays next to it.</value></data>
+  <data name="Update.Heading" xml:space="preserve"><value>A new version of Mailgrove is available</value></data>
+  <data name="Update.Versions" xml:space="preserve"><value>Mailgrove {0} is available – you have {1}.</value></data>
+  <data name="Update.NotesTitle" xml:space="preserve"><value>What’s new</value></data>
+  <data name="Update.NotesVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="Update.NoNotes" xml:space="preserve"><value>No release notes for this version.</value></data>
+  <data name="Update.Install" xml:space="preserve"><value>Install update</value></data>
+  <data name="Update.Later" xml:space="preserve"><value>Remind me later</value></data>
+  <data name="Update.Skip" xml:space="preserve"><value>Skip this version</value></data>
+  <data name="Update.Critical" xml:space="preserve"><value>This update is important and cannot be skipped.</value></data>
+  <data name="Update.Downloading" xml:space="preserve"><value>Downloading the update…</value></data>
+  <data name="Update.Downloaded" xml:space="preserve"><value>The update is ready. Mailgrove restarts to install it.</value></data>
+  <data name="Update.InstallRelaunch" xml:space="preserve"><value>Install and relaunch</value></data>
+  <data name="Update.DownloadFailed" xml:space="preserve"><value>The download failed: {0}</value></data>
+  <data name="Update.WaitingForRun" xml:space="preserve"><value>An archive run is active. The update installs when it has finished.</value></data>
+  <data name="Update.InstalledTitle" xml:space="preserve"><value>Mailgrove was updated to {0}</value></data>
+  <data name="Update.InstalledText" xml:space="preserve"><value>The update was installed in the background.</value></data>
+  <data name="Update.ReleaseNotes" xml:space="preserve"><value>Release notes</value></data>
+  <data name="Update.UpToDate" xml:space="preserve"><value>Mailgrove is up to date.</value></data>
+  <data name="Update.CheckFailed" xml:space="preserve"><value>The update check failed: {0}</value></data>
+  <data name="Update.NotInstalled" xml:space="preserve"><value>This copy of Mailgrove was not installed with the setup program, so it cannot update itself.</value></data>
+  <data name="Update.Checking" xml:space="preserve"><value>Checking…</value></data>
+  <data name="Tray.CheckForUpdates" xml:space="preserve"><value>Check for updates…</value></data>
+  <data name="Settings_CheckForUpdates.Content" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="Settings_AutoCheckUpdates.Header" xml:space="preserve"><value>Automatically check for updates</value></data>
+  <data name="Settings_AutoCheckUpdates.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="Settings_AutoCheckUpdates.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="Settings_AutoInstallUpdates.Header" xml:space="preserve"><value>Automatically download and install updates</value></data>
+  <data name="Settings_AutoInstallUpdates.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="Settings_AutoInstallUpdates.OnContent" xml:space="preserve"><value>On</value></data>
+</root>

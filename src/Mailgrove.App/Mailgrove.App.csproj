@@ -1,0 +1,110 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>Mailgrove.App</RootNamespace>
+    <AssemblyName>Mailgrove.App</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\mailgrove.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <SelfContained>true</SelfContained>
+    <UseRidGraph>true</UseRidGraph>
+    <!-- Own Program.Main: single instance with activation redirection (Program.cs). -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <!-- The agent (framework-dependent) is only built before the app and copied next to it, not referenced as assembly. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- C-06: only the WinAppSDK parts the app uses (WinUI 3, windowing, runtime base). The meta package also pulls AI/ML (onnxruntime, DirectML), Search, Widgets. -->
+    <!-- H.NotifyIcon.WinUI depends on the meta package (1.6.x); this pins it to our version and keeps all its assets out. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" ExcludeAssets="all" />
+    <!-- ...and the parts of the meta package the app does not use (AI/ML: onnxruntime + DirectML, Search, Widgets, DWrite). -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.2" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.7.2" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.103" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="2.7.2" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.2" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.9457" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.2" />
+    <PackageReference Include="WinUIEx" Version="2.10.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+  </ItemGroup>
+  <!-- Strings: MRT Core resources for XAML (x:Uid). The same files are embedded so that code (L10n) and the tests can read them without WinUI. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Strings\en-US\Resources.resw" LogicalName="Strings.en-US.Resources.resw" WithCulture="false" />
+    <EmbeddedResource Include="Strings\de-DE\Resources.resw" LogicalName="Strings.de-DE.Resources.resw" WithCulture="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\mailgrove.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\mailgrove-32.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\mailgrove-16.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\mailgrove-256.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Mailgrove.Contracts\Mailgrove.Contracts.csproj" />
+    <ProjectReference Include="..\Mailgrove.Engine\Mailgrove.Engine.csproj" />
+    <ProjectReference Include="..\Mailgrove.Composition\Mailgrove.Composition.csproj" />
+    <!-- The agent is built before the app and copied next to it: the app starts runs as a separate process. -->
+    <ProjectReference Include="..\Mailgrove.Agent\Mailgrove.Agent.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Mailgrove.Links\Mailgrove.Links.csproj" />
+    <ProjectReference Include="..\Mailgrove.Updates\Mailgrove.Updates.csproj" />
+    <ProjectReference Include="..\Mailgrove.Localization\Mailgrove.Localization.csproj" />
+    <!-- The Outlook add-in (net48, AnyCPU) is built before the app and copied to outlook-addin\ next to it; not referenced as assembly. -->
+    <ProjectReference Include="..\Mailgrove.OutlookAddin\Register\Mailgrove.OutlookAddin.Register.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+
+  <!--
+    Companions: the add-in (net48) and the agent are built before the app but not referenced as assemblies. Their output folders
+    come from the resolved project references (so this also works with UseArtifactsOutput), and they are copied next to the app
+    after Build and again into the publish folder after Publish (C-04).
+  -->
+  <Target Name="ResolveCompanionFiles" DependsOnTargets="ResolveProjectReferences">
+    <MSBuild Projects="..\Mailgrove.OutlookAddin\Register\Mailgrove.OutlookAddin.Register.csproj" Targets="GetTargetPath" SkipNonexistentTargets="false">
+      <Output TaskParameter="TargetOutputs" ItemName="_AddinTarget" />
+    </MSBuild>
+    <MSBuild Projects="..\Mailgrove.Agent\Mailgrove.Agent.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_AgentTarget" />
+    </MSBuild>
+    <PropertyGroup>
+      <_AddinDir>@(_AddinTarget->'%(RootDir)%(Directory)')</_AddinDir>
+      <_AgentDir>@(_AgentTarget->'%(RootDir)%(Directory)')</_AgentDir>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_AddinDir)' != '' And '$(_AgentDir)' != ''">
+      <AddinFiles Include="$(_AddinDir)**\*" Exclude="$(_AddinDir)**\*.pdb" />
+      <AgentFiles Include="$(_AgentDir)**\*" />
+    </ItemGroup>
+    <Error Condition="'$(_AddinDir)' == '' Or '$(_AgentDir)' == ''" Text="Could not resolve the output folders of the agent and the Outlook add-in." />
+  </Target>
+
+  <Target Name="CopyCompanionsNextToApp" AfterTargets="Build" DependsOnTargets="ResolveCompanionFiles">
+    <Copy SourceFiles="@(AddinFiles)" DestinationFiles="@(AddinFiles->'$(OutDir)outlook-addin\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AgentFiles)" DestinationFiles="@(AgentFiles->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyCompanionsIntoPublish" AfterTargets="Publish" DependsOnTargets="ResolveCompanionFiles">
+    <Copy SourceFiles="@(AddinFiles)" DestinationFiles="@(AddinFiles->'$(PublishDir)outlook-addin\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AgentFiles)" DestinationFiles="@(AgentFiles->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- C-02: license and notices next to the exe (build and publish); the About page links them. -->
+  <ItemGroup>
+    <Content Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

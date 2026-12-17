@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Shared UI language handling and the .resx resources (English = neutral, German = .de.resx) for everything outside the WinUI app:
+    agent, engine, stores, sources, composition and the Outlook add-in. The app itself uses .resw files (Mailgrove.App\Strings).
+    netstandard2.0 so that the net48 add-in can use it too.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>Mailgrove.Localization</RootNamespace>
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+</Project>

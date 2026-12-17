@@ -1,0 +1,137 @@
+using Mailgrove.Localization;
+using System.Globalization;
+using Mailgrove.Contracts;
+using Mailgrove.Engine;
+using Mailgrove.Store;
+
+namespace Mailgrove.Agent
+{
+    // "sync", "verify" and "status" with one entry per storage target (package S2).
+    public static partial class AgentProgram
+    {
+        // ---------------------------------------------------------------- status
+
+        /// <summary>"status": state of the last run, the last runs, and (without opening any pack) what each target holds and lacks.</summary>
+        public static async Task<int> StatusCommand(AppSettings settings, IReplicaStore? view, TextWriter output, CancellationToken ct)
+        {
+            var status = new RunStatusStore(settings.LocalDataDir).Read();
+            if (status is null)
+            {
+                output.WriteLine(Loc.Get("Cli.NoRun"));
+            }
+            else
+            {
+                output.WriteLine(Loc.Format("Cli.State", status.State));
+                if (status.State == RunState.Running)
+                    output.WriteLine("  " + Loc.Format("Cli.Running", status.CurrentAccountId, status.Phase, status.Processed));
+                output.WriteLine("  " + Loc.Format("Cli.LastSuccess", Fmt(status.LastSuccessAt)));
+                output.WriteLine("  " + Loc.Format("Cli.NextRun", Fmt(status.NextRunAt)));
+                output.WriteLine("  " + Loc.Format("Cli.Reachable", status.ShareReachable is { } b ? (b ? Loc.Get("Cli.Yes") : Loc.Get("Cli.No")) : Loc.Get("Cli.Unknown")));
+                foreach (var e in status.Errors.Take(5)) output.WriteLine("  " + Loc.Format("Cli.Error", e));
+            }
+
+            if (view is not null)
+            {
+                try
+                {
+                    var states = await view.GetCopyStatesAsync(ct);
+                    output.WriteLine(Loc.Format("Cli.Storage", string.Join(" · ", states.Select(StateEntry)
+                        .Append(Loc.Format("Cli.Unique", Plural(states.Where(s => !s.ForeignArchive).Select(s => s.TotalMessages).DefaultIfEmpty(0).Max(), "Unit.Mail"))))));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    output.WriteLine(Loc.Format("Cli.StorageUnknown", ex.Message));
+                }
+            }
+
+            var history = await new RunHistory(settings.LocalDataDir).ReadLastAsync(5, ct);
+            if (history.Count > 0) output.WriteLine(Loc.Get("Cli.LastRuns"));
+            foreach (var h in history)
+            {
+                output.WriteLine(h.Kind == "sync"
+                    ? $"  {Fmt(h.Started)}  {h.State}  " + Loc.Format("Cli.HistorySync", h.Target is null ? "" : " → " + h.Target, Plural((int)h.Packs, "Unit.File"), Plural((int)h.Added, "Unit.Mail"), h.Errors.Count)
+                    : $"  {Fmt(h.Started)}  {h.State}  " + Loc.Format("Cli.HistoryRun", h.Added, h.Duplicates, h.Deleted, h.Errors.Count));
+            }
+            return 0;
+        }
+
+        internal static string CopyStateText(TargetCopyState s) => StateEntry(s);
+
+        private static string StateEntry(TargetCopyState s)
+        {
+            var name = s.Target.DisplayName;
+            if (!s.Reachable) return Loc.Format("Cli.NotReachable", name);
+            if (s.Error is not null) return Loc.Format("Cli.NotReadable", name, s.Error);
+            if (s.ForeignArchive) return Loc.Format("Cli.ForeignArchive", name);
+            if (s.Target.IsImap)
+                return s.Complete ? Loc.Format("Cli.ImapComplete", name, Plural(s.Packs, "Unit.Mail"))
+                    : Loc.Format("Cli.ImapPartial", name, s.Packs, Plural(s.TotalPacks, "Unit.Mail"), Plural(s.MissingPacks, "Unit.Mail"));
+            if (s.Complete) return Loc.Format("Cli.FilesComplete", name, Plural(s.Packs, "Unit.File"), Plural(s.Messages, "Unit.Mail"));
+            return Loc.Format("Cli.FilesPartial", name, s.Packs, Plural(s.TotalPacks, "Unit.File"), s.Messages, Plural(s.TotalMessages, "Unit.Mail"),
+                Plural(s.MissingPacks, "Unit.File"), ByteText(s.MissingBytes));
+        }
+
+    }
+}
+
+namespace Mailgrove.Agent.Commands
+{
+    /// <summary>State of the last run, the copy state per storage location and the last runs.</summary>
+    public sealed class StatusCliCommand : Cli.CliCommand
+    {
+        public override string Path => "status";
+
+        public override async Task<int> RunAsync(Cli.CliContext ctx)
+        {
+            if (!ctx.Json)
+            {
+                IReplicaStore? view = null;
+                try { view = ctx.Settings.ActiveStorages().Count == 0 ? null : ctx.Root.CreateView(ctx.Settings); }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException) { Console.Error.WriteLine(Loc.Format("Cli.StorageUnknown", ex.Message)); }
+                try { return await AgentProgram.StatusCommand(ctx.Settings, view, ctx.Out, ctx.Ct); }
+                finally { if (view is not null) await view.DisposeAsync(); }
+            }
+
+            var status = new RunStatusStore(ctx.Settings.LocalDataDir).Read();
+            var states = await CopyStatesAsync(ctx);
+            var history = await new RunHistory(ctx.Settings.LocalDataDir).ReadLastAsync(5, ctx.Ct);
+            return ctx.Emit(new
+            {
+                run = status is null ? null : new
+                {
+                    state = status.State.ToString().ToLowerInvariant(), startedAt = status.StartedAt, finishedAt = status.FinishedAt, lastSuccessAt = status.LastSuccessAt,
+                    nextRunAt = status.NextRunAt, shareReachable = status.ShareReachable, currentAccount = status.CurrentAccountId, phase = status.Phase,
+                    processed = status.Processed, total = status.Total, added = status.Added, duplicates = status.Duplicates, deleted = status.Deleted, errors = status.Errors,
+                },
+                storages = states.Select(CopyView).ToList(),
+                lastRuns = history.Select(RunsListCommand.RunView).ToList(),
+                deletePaused = DeletePause.IsActive(ctx.Settings.LocalDataDir),
+            }, _ => { });
+        }
+
+        /// <summary>The copy state of each active storage location (empty if none is configured or the view cannot be opened).</summary>
+        internal static async Task<IReadOnlyList<TargetCopyState>> CopyStatesAsync(Cli.CliContext ctx)
+        {
+            if (ctx.Settings.ActiveStorages().Count == 0) return [];
+            IReplicaStore? view = null;
+            try
+            {
+                view = ctx.Root.CreateView(ctx.Settings);
+                return view is null ? [] : await view.GetCopyStatesAsync(ctx.Ct);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                ctx.Warn(Loc.Format("Cli.StorageUnknown", ex.Message));
+                return [];
+            }
+            finally { if (view is not null) await view.DisposeAsync(); }
+        }
+
+        internal static object CopyView(TargetCopyState s) => new
+        {
+            id = s.Target.Id, name = s.Target.DisplayName, reachable = s.Reachable, error = s.Error,
+            imap = s.Target.Imap is not null, foreignArchive = s.ForeignArchive, complete = s.Complete, packs = s.Packs, totalPacks = s.TotalPacks, messages = s.Messages,
+            totalMessages = s.TotalMessages, missingPacks = s.MissingPacks, missingBytes = s.MissingBytes,
+        };
+    }
+}

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Install hooks and update logic on top of Velopack. No UI here: the app (dialog) and the CLI (update check|apply) both use it. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Mailgrove.Updates</RootNamespace>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mailgrove.Contracts\Mailgrove.Contracts.csproj" />
+    <ProjectReference Include="..\Mailgrove.Engine\Mailgrove.Engine.csproj" />
+    <ProjectReference Include="..\Mailgrove.Links\Mailgrove.Links.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,14 @@
+elapsedMs:number
+hits[].accountId:string
+hits[].date:string
+hits[].folder:string
+hits[].format:string
+hits[].from:string
+hits[].hasAttachments:boolean
+hits[].messageId:string
+hits[].sha256:string
+hits[].snippet:string
+hits[].subject:string
+shown:number
+total:number
+version:number

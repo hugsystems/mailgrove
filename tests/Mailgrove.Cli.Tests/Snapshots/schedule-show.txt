@@ -1,0 +1,8 @@
+schedule.active:boolean
+schedule.catchUpMissedRuns:boolean
+schedule.dailyAt:string
+schedule.mode:string
+schedule.nextRunAt:string
+schedule.runAtLogon:boolean
+schedule.runOnIdle:boolean
+version:number

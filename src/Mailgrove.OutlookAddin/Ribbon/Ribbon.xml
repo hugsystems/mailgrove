@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts come from AddinTexts through the getLabel, getScreentip and getSupertip callbacks (Connect.GetLabel and friends), in the language of Office. Images: embedded Mailgrove logo, answered by loadImage.
+     idMso values: TabMail, ContextMenuMailItem. The own tab has no insertAfterMso: Outlook appends it after its own tabs. -->
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="OnRibbonLoad" loadImage="OnLoadImage">
+  <ribbon>
+    <tabs>
+      <tab id="MtTab" getLabel="GetLabel">
+        <group id="MtTabGroupPane" getLabel="GetLabel">
+          <toggleButton id="MtTabToggle" getLabel="GetLabel" image="mailgrove-32" size="large"
+                        getPressed="GetPanePressed" onAction="OnTogglePane"
+                        getScreentip="GetScreentip" getSupertip="GetSupertip" />
+          <button id="MtTabOpen" getLabel="GetLabel" image="mailgrove-32" size="large"
+                  onAction="OnOpenArchiveClick" getScreentip="GetScreentip" />
+        </group>
+        <group id="MtTabGroupMail" getLabel="GetLabel">
+          <button id="MtTabSender" getLabel="GetLabel" image="mailgrove-16" onAction="OnSameSenderClick"
+                  getScreentip="GetScreentip" />
+          <button id="MtTabSubject" getLabel="GetLabel" image="mailgrove-16" onAction="OnSameSubjectClick"
+                  getScreentip="GetScreentip" />
+          <button id="MtTabConversation" getLabel="GetLabel" image="mailgrove-16" onAction="OnConversationClick"
+                  getScreentip="GetScreentip" />
+        </group>
+      </tab>
+      <tab idMso="TabMail">
+        <group id="MtGroupArchive" getLabel="GetLabel">
+          <toggleButton id="MtSearchToggle" getLabel="GetLabel" image="mailgrove-32" size="large"
+                        getPressed="GetPanePressed" onAction="OnTogglePane"
+                        getScreentip="GetScreentip" getSupertip="GetSupertip" />
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+  <contextMenus>
+    <contextMenu idMso="ContextMenuMailItem">
+      <menuSeparator id="MtMenuSeparator" />
+      <button id="MtMenuSameSender" getLabel="GetLabel" image="mailgrove-16" onAction="OnSameSenderClick" />
+      <button id="MtMenuSameSubject" getLabel="GetLabel" image="mailgrove-16" onAction="OnSameSubjectClick" />
+      <button id="MtMenuConversation" getLabel="GetLabel" image="mailgrove-16" onAction="OnConversationClick" />
+    </contextMenu>
+  </contextMenus>
+</customUI>

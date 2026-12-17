@@ -1,0 +1,8 @@
+dist-list.pst and example-2013.ost are test files from the java-libpst project
+(https://github.com/rjohnsondev/java-libpst, src/test/resources), licensed under the
+Apache License 2.0 (see LICENSE.APACHE-2.0.txt). They are unmodified copies and are used only
+as read-only test input for Mailgrove.Sources.PstFileSource.
+example-2013.ost: 2 mails in Inbox (Outlook test messages). dist-list.pst: contacts/calendar only (no mail).
+
+The files contain the sample data of the upstream project, including its sample e-mail addresses (for example arc.test1@apogeephysicians.com)
+and a message ID. They are public in the upstream repository and are not changed here, so the tests that read them name those values.

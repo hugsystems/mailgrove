@@ -1,0 +1,14 @@
+attachments[]:empty
+blockedRemote:number
+cc[]:empty
+date:string
+format:string
+from:string
+html:string
+htmlOmitted:boolean
+sha256:string
+subject:string
+text:string
+textTruncated:boolean
+to[]:string
+version:number

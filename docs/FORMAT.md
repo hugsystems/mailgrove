@@ -1,0 +1,299 @@
+# Mailgrove: archive format (version 1)
+
+This document describes exactly what `Mailgrove.Store` writes to a storage location. The archive is readable without the program: archive files (called *packs* on disk) are normal ZIP files, and the journal and manifest are UTF-8 text files with one JSON line per entry.
+
+## 1. Directory layout
+
+```
+<location>\
+  README.txt                                   Short instructions in the language of the app, written at the first flush
+  format.json                                  Format identifier, version, archive ID
+  packs\<yyyy>\pack-<yyyyMMdd>-<machine>-<nnnn>.zip
+  packs\<yyyy>\pack-....zip.tmp                Unfinished copy (may be deleted)
+  journal\<yyyy-MM>\<machine>-<yyyyMMdd'T'HHmmss'Z'>-<nnnn>.jsonl
+  journal\<yyyy-MM>\....jsonl.tmp              Unfinished journal file (may be deleted)
+  verify\last-verify.json                      Result of the last check
+```
+
+- `<machine>`: computer name, reduced to `A-Z a-z 0-9 _ . -` (other characters become `_`).
+- `<yyyy>` and `<yyyyMMdd>` in the pack name are the UTC date of the upload. `<nnnn>` counts per machine and day from `0001`.
+- Journal name: UTC time of the flush; `<nnnn>` counts up within the same second. The month folder is the UTC month.
+- **Pack ID** = file name without `.zip`, for example `pack-20261216-HOSTA-0001`. The path follows from it: `packs\<year from characters 6-9>\<pack ID>.zip`.
+- Existing packs and journal files are **never overwritten or changed**. The only exception: `verify\last-verify.json` is replaced at every check.
+
+## 2. format.json
+
+```json
+{
+  "format": "mailtresor",
+  "version": 1,
+  "archiveId": "0f6c0a52-0d2b-4a77-9d3c-2f6f5a8a1b11",
+  "archiveSetId": "7d1e43c0-5b0f-4c0e-8f55-1c4d2a9b6e20",
+  "created": "2026-12-16T10:00:00+00:00"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | Always `mailtresor`. This is the unchanged format identifier of version 1 from before the product was renamed to Mailgrove; it stays so that the format does not change. When reading, `mailgrove` is accepted too; it is never written. |
+| `version` | Integer. Version 1 = this document. Software that finds a higher version writes nothing and reports an error. |
+| `archiveId` | GUID. Local caches belong to exactly one archive ID. If it differs (the location was replaced), the cache is discarded. |
+| `archiveSetId` | GUID, optional (since S1). All copies (storage locations) of the **same** archive carry the same `archiveSetId`, but each copy has its **own** `archiveId`. If the field is missing (older archives), `archiveSetId` = `archiveId`. A single storage location writes `archiveSetId` = `archiveId`. |
+| `created` | Time of creation (UTC). |
+
+### 2.1 Several storage locations (since S1)
+
+Every active storage location is a complete, independently readable copy in this format (own packs, own journal, own `format.json`). Decision: **own `archiveId` per copy, shared `archiveSetId`.**
+
+- The `archiveId` ties the local caches (lookup, pack lengths, journal state) to exactly one copy, as before. If it were shared, a replaced or rolled-back location could no longer be told apart from its copy (hardening H1 from FX1).
+- The `archiveSetId` says "belongs to the same archive". The software uses it to recognise that a location belongs to the archive. The source mapping (source map, cursor) is bound to the `archiveSetId`, so that switching the preferred reading location resets nothing.
+- A new, empty location takes over the `archiveSetId` of the existing archive. If a location already holds an archive with a **different** `archiveSetId`, it is not written to and not mixed with the others (message "contains a different archive").
+- The pack files of one copy are byte-identical with those of the others (sealed once locally, then copied to each target). Pack names (`pack-<day>-<machine>-<nnnn>`) are assigned per target and can differ. The journals are independent per copy (same events; `packId` refers to the own copy).
+
+Versioning: extensions that do not disturb older readers (new optional fields) keep `version` 1. Incompatible changes raise `version`; then a new document applies.
+
+## 3. Pack (ZIP)
+
+Standard ZIP (Deflate, ZIP64 where needed), target size 512 MB (sum of the raw emails). Content:
+
+| Entry | Content |
+|---|---|
+| `<sha256>.eml` or `<sha256>.msg` | The raw email, byte for byte unchanged. `<sha256>` = SHA-256 of the raw bytes, 64 characters, lower-case hex. |
+| `manifest.jsonl` | One JSON line per email in the pack (see 3.1). |
+
+An email appears at most once in a pack across the whole archive (dedup by hash). The timestamp of an entry is the email date (fallback: time of archiving).
+
+### 3.1 manifest.jsonl
+
+One JSON object per line, UTF-8, line end `\n`, field names in camelCase. Fields without a value are left out.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `sha256` | string | Hash of the raw email. |
+| `file` | string | File name in the pack (`<sha256>.eml` / `.msg`). |
+| `size` | number | Size of the raw email in bytes. |
+| `format` | string | `eml` or `msg`. |
+| `accountId` | string | Account identifier from the program configuration. |
+| `folderPath` | string | Folder, separated by `/` (location at the first archiving). |
+| `source` | string | `imap`, `outlookStore` or `pstFile`. |
+| `sourceItemId` | string | ID in the source (IMAP `uidvalidity:uid`, Outlook EntryID, PST node). |
+| `date` | string | Email date, ISO 8601. |
+| `subject` | string | Subject. |
+| `from` | string | Sender. |
+| `to` | string[] | Recipients. |
+| `cc` | string[] | Cc recipients. |
+| `messageId` | string | `Message-ID` header, if known. |
+| `hasAttachments` | bool | Has attachments. |
+| `archivedAt` | string | Time of archiving (UTC, ISO 8601). |
+
+Example (one line, wrapped here):
+
+```json
+{"sha256":"9b2f…","file":"9b2f….eml","size":20480,"format":"eml","accountId":"lima-info",
+ "folderPath":"Inbox/Invoices","source":"imap","sourceItemId":"1:4711",
+ "date":"2026-03-12T10:00:00+00:00","subject":"Invoice March","from":"max@example.org",
+ "to":["info@example.org"],"cc":[],"hasAttachments":true,"archivedAt":"2026-12-16T02:00:11+00:00"}
+```
+
+## 4. Journal
+
+At most one new file is created per flush. It is written as `*.jsonl.tmp`, flushed to disk and then renamed. Only after that does an email count as permanently archived. One line per event, UTF-8, `\n`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `type` | string | `added`: email is new in the archive. `located`: the same email was seen in another folder or account. `tombstoned`: deletion mark. |
+| `timestamp` | string | Time of the event (UTC, ISO 8601). For `added`, the time of archiving. |
+| `sha256` | string | Hash of the email. |
+| `packId` | string | For `added`, the pack ID. For `located`, the pack ID if the email was already in the archive at that time. |
+| `envelope` | object | For `added`/`located`: location and header data (see below). |
+| `reason` | string | For `tombstoned`: the reason (for example retention, user). |
+
+`envelope`: `accountId`, `folderPath`, `source`, `sourceItemId`, `format`, `date`, `subject`, `from`, `to`, `cc`, `messageIdHeader`, `hasAttachments`, `size` (meaning as in 3.1).
+
+Rules:
+
+- Order: files by the UTC timestamp in the file name (then by name), lines in file order. Within a file, `added` comes before `located` and `tombstoned`.
+- A tombstone changes **no** pack. The email stays in the pack. Whoever wants to show a "tidied" archive hides tombstoned hashes.
+- **Reappearing (rule since FX1):** an `added` or `located` for the same hash that comes **after** a `tombstoned` in the order cancels the deletion mark. The email counts as present again, with only the location of that later event (locations from before the tombstone are not restored). A tombstone without a later event stays valid. The running archive run (index) and the rebuild from the journal apply exactly this rule and produce the same index (test `M5_TombstoneThenSeenAgain_LiveIndexAndRebuiltIndexAreIdentical`).
+- The mapping hash → pack comes only from the `added` events. It can therefore be rebuilt from the journal at any time. Locally it is cached in `<LocalDataDir>\state\<hash of the location path>\` (`lookup.txt`; plus `packs.txt` with pack length and journal file per pack, and `invalid-packs.txt` with packs that were missing on the reachable location). Deleting this folder does no harm.
+- Journal files with unreadable lines are an error (no silent skipping).
+
+## 5. Writing and durability
+
+1. `PutAsync`: the raw bytes are hashed while streaming and stored locally under `<LocalDataDir>\staging\open\` (large emails through a temporary `.part` file). If the hash is already known (locally, in the cache or from the journal of the location), only a `located` event is queued.
+2. Sealing (when the target size is reached or at `FlushAsync`): `staging\sealed\<id>.zip` with the emails plus `manifest.jsonl`.
+3. `FlushAsync`: copy to `packs\<year>\<pack ID>.zip.tmp`, read-back check (every entry is hashed again, manifest and entries must match), atomic rename (never overwrites). Then the journal (`tmp` + rename). Only then is `IsDurableAsync` = `true` and the local staging deleted.
+4. Location unreachable or error while copying: staging stays, `LastFlushError` holds the reason, the next flush tries again. Leftovers are at most `*.tmp` files. If the run stops between the pack rename and the journal, the next flush does not upload the existing pack again and only writes the journal.
+5. Packs that are on the location but in no journal (stop before step 3, journal) are reported by `VerifyAsync` as a hint.
+6. Before every deletion batch in the source mailbox (since FX1): `VerifyDurableOnShareAsync` checks against the location itself, not against the local cache: location reachable, `format.json` carries the same `archiveId` as the cache, the pack file exists with the length recorded at upload, the journal file that announced the pack exists. Only confirmed hashes are deleted. If a pack or journal is missing on a reachable location (rollback, restore), the pack is discarded locally (`invalid-packs.txt`, the name is never assigned again) and the email is stored again at the next put. The flush always checks reachability of the location, even when it uploads nothing.
+7. Several storage locations (since S1): sealing happens once locally; the pack is copied to every active location and read back there (step 3 per target). The local staging (`sealed\<id>.zip` and the event batches in `pending-batches\`) stays until **all required targets** have confirmed (marker per target `<id>.done.<target>`); then it is cleaned up. An unreachable target gets the pack at the next run. Targets that are added after the cleanup or were missing for a while (optional targets) are refilled from a target that has the packs (copy pack, read back, write journal events from the `manifest.jsonl`).
+8. Durable for deleting in the source: an email counts as durable only if `VerifyDurableOnShareAsync` confirms it on **all required targets**. Optional targets do not count. With no active required target nothing is durable and deleting is blocked. Reading (opening, index rebuild) uses the first reachable target; local folders come before network targets.
+
+## 6. verify\last-verify.json
+
+```json
+{ "timestamp": "…", "machine": "HOSTA", "deep": true, "packsChecked": 5, "messagesChecked": 10000, "ok": true, "problems": [] }
+```
+
+Shallow check: packs from the journal exist, the ZIP directory is readable, `manifest.jsonl` exists, all emails expected by the journal are there as entries. Deep check in addition: every entry is hashed and compared with its file name, `manifest.jsonl` is reconciled with the entries.
+
+## 7. Recovery without the program
+
+**A single email in Explorer:** double-click the pack ZIP, open `manifest.jsonl` in an editor, search for subject or sender; the line contains `file`. Copy this file out of the ZIP and open it in Outlook/Thunderbird (`.eml`) or in Outlook (`.msg`).
+
+**Extract all emails of a pack (PowerShell):**
+
+```powershell
+Expand-Archive -Path '\\nas\archive\mailgrove\packs\2026\pack-20261216-HOSTA-0001.zip' -DestinationPath 'C:\Temp\mails'
+```
+
+**Search the whole archive for a subject (reads only the manifests, extracts nothing):**
+
+```powershell
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$root = '\\nas\archive\mailgrove\packs'
+$term = 'Invoice March'
+Get-ChildItem $root -Recurse -Filter *.zip | ForEach-Object {
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($_.FullName)
+    try {
+        $e = $zip.GetEntry('manifest.jsonl')
+        $r = New-Object System.IO.StreamReader($e.Open(), [Text.Encoding]::UTF8)
+        while (($line = $r.ReadLine()) -ne $null) {
+            if ($line -like "*$term*") {
+                $m = $line | ConvertFrom-Json
+                [pscustomobject]@{ Pack = $_.Name; File = $m.file; Date = $m.date; Subject = $m.subject; From = $m.from; Folder = $m.folderPath }
+            }
+        }
+        $r.Dispose()
+    } finally { $zip.Dispose() }
+}
+```
+
+**Get a found email out of a pack:**
+
+```powershell
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead('\\nas\archive\mailgrove\packs\2026\pack-20261216-HOSTA-0001.zip')
+$e = $zip.GetEntry('<sha256>.eml')
+[System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, 'C:\Temp\mail.eml', $true)
+$zip.Dispose()
+```
+
+**Check integrity:** `(Get-FileHash -Algorithm SHA256 C:\Temp\mail.eml).Hash` must equal (in lower case) the file name before `.eml`.
+
+**Restore the folder structure of the source:** every line in `manifest.jsonl` (first location) and every `located` event in the journal (further locations) holds `accountId` and `folderPath`.
+
+## 8. Refilling a storage location (since S2)
+
+`Mailgrove.Agent.exe sync` does not change the format. For every pack that a target is missing (at least one email of the source pack is not in the target's journal), the procedure from section 5 applies: copy the pack as `.zip.tmp`, read it back completely (all hashes), rename atomically with `File.Move`, then write **immediately** a journal file of its own with the `Added` events of exactly this pack. Pack IDs are per target. A pack is copied as a whole, so it may contain emails that the target already has from another pack (a duplicate at pack level, not in the email count). A target whose `archiveSetId` differs from that of the archive is never written to. On cancel at most one `.tmp` file stays behind, which the command removes itself. No pack is created without a journal entry, except when the process is killed between the rename and the journal file (then `verify` reports the pack as "not listed in the journal").
+
+## 9. IMAP server as a storage location (since A3)
+
+An IMAP server (for example the mail server of a Synology) can serve as an **additional** storage location. It is not a pack target but a **mirror**: the emails lie there as they came from the IMAP account, readable in any mail program, without Mailgrove and without SMB. The archive format from sections 1 to 8 does not change.
+
+**Rules**
+
+- There is **no IMAP-only archive.** At least one local folder or network share stays necessary as a required target. Reason: the format, the index rebuild and recovery without the program need the packs and the journal. `StorageValidation.ValidateSet` checks this when saving; `RealBackend.CreateStore` and `ReplicatedArchiveStore` refuse an archive without a pack target.
+- An IMAP target is **never read from**: not for opening, not for the index, not as a source for `sync`. Reading uses the first reachable pack target.
+- Like the other targets, an IMAP target is **required** or **optional**. A required IMAP target must have confirmed an email before it may be deleted in the source (section 5, point 8); an optional one blocks nothing. Deleting in the source stays blocked if no pack target is required, even if an IMAP target is required.
+- Mailgrove deletes nothing on the server except a copy of its own that it has just written and that did not match when read back.
+
+### 9.1 Settings (`settings.json`, `storages[]`)
+
+`kind` = `imap`. In addition to `id`, `displayName`, `required`, `enabled`:
+
+| Field | Meaning |
+|---|---|
+| `imapHost` | Server name or address, without `imap://`, port and path. |
+| `imapPort` | Default 993. With `imapSsl`, 993 means TLS from the start (implicit), any other port STARTTLS. |
+| `imapSsl` | Default `true`. `false` = unencrypted, only for a trusted test server. |
+| `imapUser` | Sign-in name; empty = the user stored with the credential entry. |
+| `credentialTarget` | **Required.** Entry in the Windows credential store (user and password). The password is never in `settings.json`. |
+| `imapBaseFolder` | Top folder on the server, default `Mailgrove`; can be nested with `/` (`Archive/Mailgrove`). |
+| `path` | Display text only, `imap://user@host:993/Mailgrove` (built from the fields, `StorageTarget.CreateImap`). |
+
+Older settings files without these fields stay readable unchanged.
+
+### 9.2 Folder scheme
+
+```
+<base folder>/<account name>/<original folder>
+```
+
+- `<account name>` is the display name of the account from the settings (`accounts[].displayName`); without an entry, the account ID.
+- `<original folder>` is the `folderPath` from manifest and journal (location, separated by `/`). Every location of an email (`added` and `located`) results in a copy in the matching folder: an email in two folders lies twice on the server.
+- Missing folders are created (and subscribed). MailKit handles separators and modified UTF-7 names. For the names themselves: `/`, `\`, `*`, `%` and control characters in a name become `_`, and so does the server's separator (on servers with `.` as separator, `a.b` becomes the folder `a_b`); an empty name becomes `_`.
+- Example: `Mailgrove/Office Mueller/Projects/Roof`.
+
+### 9.3 The copy on the server
+
+For every email the following is sent with `APPEND`:
+
+1. the **raw bytes of the original, unchanged**, preceded by exactly **one** additional header line `X-Mailgrove-Sha256: <hash>\r\n`;
+2. `INTERNALDATE` = email date (fallback: none), flag `\Seen`.
+
+**The hash stays that of the original.** The header line is added only to the copy on the server. Pack, manifest, journal, index and all file names still use the SHA-256 of the raw bytes without this line. To check the copy, cut off the first line and hash the rest. The line is always first; if the original already has a header of the same name, it stays in the copy as part of the original. The line makes matching and dedup possible without local state (search for the header).
+
+The raw bytes go out over a narrow IMAP connection of their own (`APPEND` with a literal), because MailKit would serialize an email again when writing. Everything else (folders, reading back, checking) goes through MailKit.
+
+**.msg emails (Outlook)** are not stored as .msg on the server, because an IMAP server stores RFC 5322. For the IMAP copy they are converted to MIME:
+
+1. **Conversion** (normal case, header `X-Mailgrove-Conversion: msgreader`): MsgReader reads sender, recipients (To, Cc), subject, date, message ID, text, HTML and attachments; MimeKit writes a normal email from them. Inline images keep their Content-ID, attached emails become `message/rfc822`. The .msg itself is not attached: the IMAP copy is a readable view, the lossless original is in the pack.
+2. **Fallback** (when MsgReader cannot read the file or finds nothing in it, `X-Mailgrove-Conversion: wrapper`): an email with a short note and the **original .msg as an attachment** (`<hash>.msg`, `application/vnd.ms-outlook`). The note names the hash and says that the original is in the pack archive.
+
+Both carry `X-Mailgrove-Original-Format: msg`. For the same input and the same library version the conversion is **byte-identical** (fixed MIME boundaries, fixed substitute date 1970-01-01 if the .msg has no date), so that a copy that was already written is recognised after the local state is lost. The `X-Mailgrove-Sha256` header also names the hash of the **.msg** here; the read-back check compares the hash of the converted bytes that were sent.
+
+### 9.4 Procedure, read-back check, local state
+
+After every `FlushAsync` of the pack targets and at `sync`: the journal of the first readable pack target names, with `added` and `located`, which (hash, account, folder) must be on the IMAP target (`tombstoned` changes nothing; nothing is ever deleted on the server). What is missing is sent in order by folder and, within a folder, by date.
+
+An email counts as durable for this target only when:
+
+1. `APPEND` succeeded and the UID is known (`APPENDUID` through UIDPLUS, otherwise a search for `X-Mailgrove-Sha256`);
+2. the email was **read back**: first line = `X-Mailgrove-Sha256` with the expected hash, and the hash of the bytes after it matches what was sent. If a server stores line ends only as CRLF, the content counts as equal with the same hash after normalizing line ends (recorded as `norm`);
+3. only then is the entry in the local state written. If the copy does not match, it is removed again (only this one, by `UID EXPUNGE`), the email counts as not transferred, `sync` reports the error and tries again at the next run.
+
+**Local state** per IMAP target: `<LocalDataDir>\imap\<id>-<key>\map.jsonl`, one JSON line per confirmed copy (append only, never rewritten; deletions as a line of their own with `gone`):
+
+| Field | Meaning |
+|---|---|
+| `sha` | Hash of the original. |
+| `folder` | Logical folder (`base/account/folder`, separated by `/`). |
+| `validity`, `uid` | `UIDVALIDITY` and UID on the server. |
+| `sent` | Only if the bytes after the header are not the original (.msg): hash of the bytes sent. |
+| `conv` | `msgreader` or `wrapper` for .msg. |
+| `norm` | `true` if the server stores only CRLF (then comparison is done that way). |
+| `at` | Time of the confirmed read-back check (UTC). |
+
+The folder is a cache. If it is lost, Mailgrove writes nothing twice: if a target folder holds more emails than the state knows, or after a connection drop, it first searches for `X-Mailgrove-Sha256`, checks the find as above and adopts it. A cancel or crash loses at most the email that is being transferred.
+
+### 9.5 `sync`, `verify`, copy state
+
+- **`sync`** refills the IMAP target like a pack target: resumable (every email is confirmed on its own), cancellable (output "copied", exit 130), `--dry-run` shows the number per folder. After connection errors it retries with a new connection; sign-in, certificate and settings errors end the run for this target at once with a plain message. After 10 errors in a row it stops. An unreachable target lets the flush succeed (the pack targets have the data), is reported as a warning and skipped for 5 minutes at the flush; `sync` always tries.
+- **`verify`** checks every stored mapping on the server: folder there, same `UIDVALIDITY`, UID there, header with the hash. The content is hashed **for all emails with `--deep`**, otherwise for the emails of the last 7 days plus a random sample of 2 %. If an email is missing or does not match, that is a problem; the mapping is discarded and the next `sync` writes it again. Emails that the journal names and that the target is missing are reported too.
+- **Copy state / display:** for IMAP targets, "archive files" counts **email copies** (an email in two folders is two), "emails" counts the distinct emails. `verify` shows "folders, emails" per IMAP target instead of "archive files, emails". Free space is not shown for IMAP (the server reports no folder).
+- **Durable for deleting in the source:** in addition to section 5, point 8, every required IMAP target must confirm the email **now** on the server (folder, `UIDVALIDITY`, UID and header, without a download); an unreachable server confirms nothing.
+
+## 10. Configuration backup (since RC1)
+
+The archive alone brings back every email, but not the setup: accounts, schedule, retention and storage locations live in `settings.json` on the PC. So that a lost PC can be restored from the archive, Mailgrove keeps a copy of the settings **on every pack target** (local folder and network share, never on an IMAP mirror). The archive format from sections 1 to 8 does not change (`version` stays 1); older software ignores the `config\` folder.
+
+```
+<location>\
+  config\
+    settings.json                              Current settings
+    settings-<yyyyMMdd'T'HHmmssfff'Z'>.json    The last 10 versions (UTC time of the write)
+    state\<sourceId>.json                      Cursor hint per source
+```
+
+- **`settings.json`** is the same JSON as the local `settings.json` (camelCase, version 2, migrated on reading like the local file). It holds **no secrets**: passwords live only in the Windows Credential Manager, the file names the credential targets (`credentialTarget`, for example `Mailgrove/a1`). Nothing in `config\` is ever needed to read the archive.
+- **When it is written:** after every successful save of the settings (app, agent, wizard) and at the end of every archive run (the first run creates the archive, so the first backup can only happen then). The file is written atomically (temp file, then replace). A save that changes nothing writes nothing and creates no new version. Only locations that already hold an archive (`format.json` exists) are written; an empty folder is never turned into "foreign files". A location that is unreachable is skipped; the next save or run tries again.
+- **Versions:** each change creates `settings-<time>.json`; older ones beyond the 10 newest are deleted. If `settings.json` cannot be read, the restore tries the versions from new to old.
+- **`state\<sourceId>.json`** (written after every run): `{ "sourceId", "savedAt", "archiveId", "cursor": { "accountId", "state" } }`. `cursor.state` is the opaque cursor of the source; for IMAP it holds the UIDVALIDITY and the last UID per folder. It is a hint for a faster continuation and **never required**: without it the first run after a restore reads the source completely, and the content hash plus the secondary dedup (see below) make sure nothing is stored twice. A restore does not adopt the hints.
+- **Reading:** `restore <path>` and the wizard step *Restore an existing archive* read `format.json`, the journal (account, folder and source kind of every email, the same events as the index rebuild) and `config\settings.json`. Without `config\` (an archive from before this section) the accounts are created from the journal: id, name (= id), source kind. Server details and passwords are then added by the user; such accounts start switched off.
+
+### 10.1 After a restore
+
+- The index is rebuilt from the journal; the archive is searchable while the accounts are still incomplete.
+- **Deleting from the sources is paused:** the local file `delete-paused.json` blocks all deleting from the sources until the user turns it back on (after reviewing the retention and one normal run). A restored PC has no cursors and no source map and must never delete because of that.
+- **Secondary dedup:** the local file `dedup.db` maps a stable fingerprint of each archived email to its hash: account + Message-ID + date + size class, plus a normalized header hash (From, To, Date, Subject). Only the Message-ID fingerprint identifies an email. If an item's hash is unknown but its Message-ID fingerprint is known and the email is still in the index, the run records another location for the existing email instead of storing a copy (needed for Outlook `.msg` exports, which are not byte-stable). An email without a Message-ID is never merged on headers alone: a header match with different bytes keeps both copies and appends the pair to `dedup-uncertain.jsonl` (local data folder, one JSON line per pair). The restore fills the file from the journal; every run adds to it. `dedup.db` is a cache and can be deleted at any time.

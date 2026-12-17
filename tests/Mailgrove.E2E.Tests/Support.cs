@@ -1,0 +1,346 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using MailKit;
+using MailKit.Net.Imap;
+using MailKit.Security;
+using Mailgrove.Contracts;
+using MimeKit;
+using Xunit;
+
+namespace Mailgrove.E2E.Tests;
+
+/// <summary>Is a working Docker daemon available? Evaluated once.</summary>
+internal static class Docker
+{
+    public static readonly bool Available = Probe();
+
+    private static bool Probe()
+    {
+        // CI on Windows runners: Docker is there but cannot run the Linux GreenMail image, so the job switches the container tests off.
+        if (Environment.GetEnvironmentVariable("MAILGROVE_E2E_NO_DOCKER") == "1") return false;
+        try { return Run("info --format {{.ServerVersion}}", 20_000).ExitCode == 0; }
+        catch { return false; }
+    }
+
+    public static (int ExitCode, string Output) Run(string args, int timeoutMs = 120_000)
+    {
+        var psi = new ProcessStartInfo("docker", args) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        using var p = Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(timeoutMs))
+        {
+            try { p.Kill(true); } catch (InvalidOperationException) { }
+            return (-1, "timeout");
+        }
+        return (p.ExitCode, stdout.Result + stderr.Result);
+    }
+
+    public static int FreePort()
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        var port = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+}
+
+public sealed class DockerFactAttribute : FactAttribute
+{
+    public DockerFactAttribute()
+    {
+        if (!Docker.Available) Skip = "Docker is not available; the end-to-end test needs a GreenMail container.";
+    }
+}
+
+/// <summary>One GreenMail container with two throw-away test users (random passwords, loopback only).</summary>
+internal sealed class GreenMail : IDisposable
+{
+    public const string UserA = "e2e-a";
+    public const string UserB = "e2e-b";
+    private readonly string _container;
+
+    public int ImapPort { get; }
+    public string PasswordA { get; } = "pw-" + Guid.NewGuid().ToString("N")[..12];
+    public string PasswordB { get; } = "pw-" + Guid.NewGuid().ToString("N")[..12];
+
+    private GreenMail(string container, int imapPort) { _container = container; ImapPort = imapPort; }
+
+    public static async Task<GreenMail> StartAsync()
+    {
+        var imap = Docker.FreePort();
+        var smtp = Docker.FreePort();
+        var name = "mailgrove-e2e-greenmail-" + Guid.NewGuid().ToString("N")[..8];
+        var gm = new GreenMail(name, imap);
+        var (code, output) = Docker.Run(
+            $"run -d --rm --name {name} -p 127.0.0.1:{imap}:3143 -p 127.0.0.1:{smtp}:3025 " +
+            "-e GREENMAIL_OPTS=\"-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 " +
+            $"-Dgreenmail.users={UserA}:{gm.PasswordA}@localhost,{UserB}:{gm.PasswordB}@localhost\" greenmail/standalone");
+        if (code != 0) throw new InvalidOperationException("GreenMail could not be started: " + output);
+
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        Exception? last = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                using var c = await gm.ConnectAsync(UserA);
+                await c.DisconnectAsync(true);
+                return gm;
+            }
+            catch (Exception ex) { last = ex; await Task.Delay(500); }
+        }
+        gm.Dispose();
+        throw new InvalidOperationException("GreenMail did not become ready: " + last?.Message);
+    }
+
+    public string Password(string user) => user == UserA ? PasswordA : PasswordB;
+
+    public async Task<ImapClient> ConnectAsync(string user)
+    {
+        var c = new ImapClient();
+        await c.ConnectAsync("127.0.0.1", ImapPort, SecureSocketOptions.None);
+        await c.AuthenticateAsync(user, Password(user));
+        return c;
+    }
+
+    /// <summary>Messages per folder path ("INBOX", "Rechnungen", "Projekte/Dachbau") of one user.</summary>
+    public async Task<Dictionary<string, int>> FolderCountsAsync(string user)
+    {
+        using var c = await ConnectAsync(user);
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        async Task Walk(IMailFolder folder, string path)
+        {
+            if (!folder.Attributes.HasFlag(FolderAttributes.NoSelect))
+            {
+                await folder.OpenAsync(FolderAccess.ReadOnly);
+                result[path] = folder.Count;
+                await folder.CloseAsync();
+            }
+            foreach (var sub in await folder.GetSubfoldersAsync(false))
+                await Walk(sub, path.Length == 0 ? sub.Name : path + "/" + sub.Name);
+        }
+        await Walk(c.Inbox, "INBOX");
+        var root = c.GetFolder(c.PersonalNamespaces[0]);
+        foreach (var f in await root.GetSubfoldersAsync(false))
+            if (!f.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase))
+                await Walk(f, f.Name);
+        await c.DisconnectAsync(true);
+        return result;
+    }
+
+    public async Task<IMailFolder> EnsureFolderAsync(ImapClient c, string path)
+    {
+        if (path.Equals("INBOX", StringComparison.OrdinalIgnoreCase)) return c.Inbox;
+        IMailFolder current = c.GetFolder(c.PersonalNamespaces[0]);
+        foreach (var segment in path.Split('/'))
+        {
+            var existing = (await current.GetSubfoldersAsync(false)).FirstOrDefault(f => f.Name.Equals(segment, StringComparison.OrdinalIgnoreCase));
+            current = existing ?? (await current.CreateAsync(segment, true))!;
+        }
+        return current;
+    }
+
+    public async Task AppendAsync(string user, IEnumerable<Seed> seeds)
+    {
+        using var c = await ConnectAsync(user);
+        foreach (var group in seeds.GroupBy(s => s.Folder))
+        {
+            var folder = await EnsureFolderAsync(c, group.Key);
+            await folder.OpenAsync(FolderAccess.ReadWrite);
+            foreach (var s in group)
+                await folder.AppendAsync(MimeMessage.Load(new MemoryStream(s.Raw)), MessageFlags.None, s.Date);
+            await folder.CloseAsync();
+        }
+        await c.DisconnectAsync(true);
+    }
+
+    public void Dispose()
+    {
+        Docker.Run($"stop -t 2 {_container}", 60_000);   // --rm removes it
+    }
+}
+
+/// <summary>A synthetic test mail and what the search is expected to find in it. No real mail data.</summary>
+internal sealed record Seed(string Account, string Folder, string Subject, string FromName, string FromAddress, string Body,
+    bool Html, bool Attachment, bool InlineImage, DateTimeOffset Date, string MessageId, byte[] Raw)
+{
+    /// <summary>Words of subject, sender and body, lower case without diacritics (like the index tokenizer, ß stays).</summary>
+    public HashSet<string> Words(bool includeSender = true)
+    {
+        var text = Subject + " " + Body + (includeSender ? " " + FromName + " " + FromAddress : "");
+        return Regex.Matches(Fold(text), @"[\p{L}\p{N}]+").Select(m => m.Value).ToHashSet();
+    }
+
+    public static string Fold(string s)
+    {
+        var sb = new StringBuilder();
+        foreach (var c in s.Normalize(NormalizationForm.FormD))
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(char.ToLowerInvariant(c));
+        return sb.ToString();
+    }
+}
+
+internal static class SeedFactory
+{
+    private static readonly string[] Subjects =
+        ["Rechnung März Müller", "Größenänderung der Bestellung", "Übergabeprotokoll Dachbau", "Angebot Süßwaren Königsberg", "Grüße aus Köln"];
+    private static readonly (string Name, string Address)[] Senders =
+        [("Max Mustermann", "max.mustermann@example.test"), ("Anna Beispiel", "anna.beispiel@example.test"), ("Buchhaltung Lieferant", "buchhaltung@lieferant.example")];
+
+    public static byte[] TinyPng() => Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+
+    /// <param name="age">Selects the Date: Old (&gt; 1 year), Mid, Recent.</param>
+    public static Seed Make(string account, string folder, int n, string age, string extraWord = "", int bodyKb = 0)
+    {
+        var subject = Subjects[n % Subjects.Length];
+        var (name, address) = Senders[n % Senders.Length];
+        var body = $"Guten Tag, anbei die Unterlagen zu Vorgang {account}-{n}. " + (n % 3 == 0 ? "Müller & Söhne GmbH. " : "") +
+                   (extraWord.Length > 0 ? extraWord + " " : "") + "Mit freundlichen Grüßen";
+        if (bodyKb > 0) body += "\n" + string.Join(' ', Enumerable.Range(0, bodyKb * 1024 / 8).Select(i => "fülltext" + (i * 7919 + n) % 997));
+        var now = DateTimeOffset.UtcNow;
+        var date = age switch
+        {
+            "old" => now.AddDays(-(520 + n % 200)),
+            "mid" => now.AddDays(-(90 + n % 100)),
+            _ => now.AddDays(-(1 + n % 20)),
+        };
+        date = new DateTimeOffset(date.Year, date.Month, date.Day, 10, n % 60, 0, TimeSpan.Zero);
+        var html = n % 5 == 0;
+        var attachment = n % 7 == 0;
+        var inline = html && n % 10 == 0;
+        var messageId = $"{Guid.NewGuid():N}@e2e.example.test";
+
+        var m = new MimeMessage();
+        m.From.Add(new MailboxAddress(name, address));
+        m.To.Add(new MailboxAddress("Test", $"{account}@localhost"));
+        m.Subject = subject;
+        m.Date = date;
+        m.MessageId = messageId;
+        var b = new BodyBuilder { TextBody = body };
+        if (html)
+        {
+            b.HtmlBody = $"<html><body><p>{WebUtility.HtmlEncode(body.Split('\n')[0])}</p>" +
+                         (inline ? "<p><img src=\"cid:logo-e2e\"></p>" : "") +
+                         "<p><img src=\"https://tracker.example.invalid/pixel.gif\"></p></body></html>";
+            if (inline) b.LinkedResources.Add("logo.png", TinyPng(), ContentType.Parse("image/png")).ContentId = "logo-e2e";
+        }
+        if (attachment)
+        {
+            var bytes = new byte[20_000];
+            new Random(n).NextBytes(bytes);
+            b.Attachments.Add($"unterlagen-{n}.pdf", bytes, ContentType.Parse("application/pdf"));
+        }
+        m.Body = b.ToMessageBody();
+        using var ms = new MemoryStream();
+        m.WriteTo(ms);
+        return new Seed(account, folder, subject, name, address, body.Split('\n')[0], html, attachment, inline, date, messageId, ms.ToArray());
+    }
+
+    public static string Sha256(byte[] raw) => Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant();
+}
+
+internal sealed record AgentResult(int ExitCode, string Stdout, string Stderr)
+{
+    public string All => Stdout + Stderr;
+
+    public long Number(string pattern)
+    {
+        var m = Regex.Match(All, pattern);
+        if (!m.Success) throw new InvalidOperationException($"'{pattern}' not found in the agent output:\n{All}");
+        return long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+    }
+}
+
+/// <summary>Runs Mailgrove.Agent.exe as a separate process with an isolated data directory.</summary>
+internal static class AgentCli
+{
+    public static string Exe { get; } = FindExe();
+
+    private static string FindExe()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Mailgrove.sln"))) dir = dir.Parent;
+        if (dir is null) throw new InvalidOperationException("Mailgrove.sln not found.");
+        var cfg = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}") ? "Release" : "Debug";
+        // A build with -p:Platform=x64 writes to bin\x64\<cfg>, one without to bin\<cfg>: the newer exe is the one just built.
+        var bin = Path.Combine(dir.FullName, "src", "Mailgrove.Agent", "bin");
+        var exe = new[] { Path.Combine(bin, cfg, "net8.0", "win-x64", "Mailgrove.Agent.exe"), Path.Combine(bin, "x64", cfg, "net8.0", "win-x64", "Mailgrove.Agent.exe") }
+            .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+        return exe ?? throw new FileNotFoundException("Agent not built under " + bin);
+    }
+
+    public static ProcessStartInfo StartInfo(string dataDir, params string[] args)
+    {
+        var psi = new ProcessStartInfo(Exe)
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        psi.ArgumentList.Add("--lang"); psi.ArgumentList.Add("en");   // the tests read the English output
+        psi.Environment[AppSettings.DataDirEnvironmentVariable] = dataDir;
+        psi.Environment["MAILGROVE_NO_SCHEDULER"] = "1";
+        return psi;
+    }
+
+    public static async Task<AgentResult> RunAsync(string dataDir, params string[] args)
+    {
+        using var p = Process.Start(StartInfo(dataDir, args))!;
+        var (o, e) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
+        if (!p.WaitForExit(TimeSpan.FromMinutes(5)))
+        {
+            p.Kill(true);
+            throw new TimeoutException($"Agent '{string.Join(' ', args)}' ran longer than 5 minutes.");
+        }
+        return new AgentResult(p.ExitCode, await o, await e);
+    }
+
+    public static async Task<long> SearchCountAsync(string dataDir, string query) =>
+        (await RunAsync(dataDir, "search", query)).Number(@"(\d+) results in");
+
+    public static Process[] Running() => Process.GetProcessesByName("Mailgrove.Agent");
+}
+
+/// <summary>Chooses the archive "share": the SMB admin share over loopback if it works without changing the system, else a local folder.</summary>
+internal static class ShareChooser
+{
+    public static (string Path, bool Smb, string Note) Choose(string localFallbackRoot)
+    {
+        var scratch = Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar);
+        try
+        {
+            if (Directory.Exists(scratch) && Path.GetPathRoot(scratch) is { Length: 3 } root && root[1] == ':')
+            {
+                var unc = $@"\\localhost\{root[0]}$\{scratch[3..]}\mailgrove-e2e-share";
+                // Leftovers of an earlier run (kept for screenshots, or aborted) would contaminate this run: our own folders, delete them.
+                foreach (var stale in new[] { unc, unc + "-weg", unc + "-probe-moved" })
+                    if (Directory.Exists(stale)) Directory.Delete(stale, true);
+                // Prove: create folder, write + rename + delete a file, rename the folder itself (needed for the "share gone" step).
+                Directory.CreateDirectory(unc);
+                var probe = Path.Combine(unc, "probe.tmp");
+                File.WriteAllText(probe, "x");
+                File.Move(probe, probe + ".ok");
+                File.Delete(probe + ".ok");
+                var moved = unc + "-probe-moved";
+                Directory.Move(unc, moved);
+                Directory.Move(moved, unc);
+                return (unc, true, "SMB admin share over loopback was writable and renamable");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var local = Path.Combine(localFallbackRoot, "share");
+            return (local, false, $"SMB path not usable ({ex.GetType().Name}: {ex.Message}); local folder, SMB untested");
+        }
+        var fallback = Path.Combine(localFallbackRoot, "share");
+        return (fallback, false, "SMB path does not exist; local folder, SMB untested");
+    }
+}

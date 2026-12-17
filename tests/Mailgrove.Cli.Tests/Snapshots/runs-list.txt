@@ -1,0 +1,14 @@
+runs[].added:number
+runs[].bytes:number
+runs[].deleted:number
+runs[].duplicates:number
+runs[].errors[]:string
+runs[].finishedAt:string
+runs[].kind:string
+runs[].packs:number
+runs[].scheduled:boolean
+runs[].startedAt:string
+runs[].state:string
+runs[].target:null
+runs[].wouldDelete:number
+version:number

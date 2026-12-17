@@ -1,0 +1,11 @@
+accounts[].id:string
+accounts[].name:string
+accounts[].retention.archiveOlderThanDays:number
+accounts[].retention.deleteBlockedReason:null
+accounts[].retention.deleteFromSource:boolean
+accounts[].retention.deleteOlderThanDays:number
+accounts[].retention.permanentDelete:boolean
+deletePaused:boolean
+deletePausedReason:null
+requiredCopies:number
+version:number

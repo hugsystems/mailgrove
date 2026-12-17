@@ -1,0 +1,5 @@
+format:string
+path:string
+sha256:string
+size:number
+version:number

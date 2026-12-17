@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageReference Include="MailKit" Version="5.1.1" />
+    <PackageReference Include="MsgKit" Version="3.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mailgrove.Contracts\Mailgrove.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Engine\Mailgrove.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Sources\Mailgrove.Sources.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Store\Mailgrove.Store.csproj" />
+    <!-- Build order only: the test starts the agent exe as a separate process, like the app and the Task Scheduler do. -->
+    <ProjectReference Include="..\..\src\Mailgrove.Agent\Mailgrove.Agent.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\Mailgrove.Sources.Tests\TestData\*" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

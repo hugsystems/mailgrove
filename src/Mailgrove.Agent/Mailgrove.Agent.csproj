@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Console executable. The scheduled run hides its console window at startup (see ConsoleWindow.Hide),
+    so no WinExe variant is needed and stdout stays usable for manual runs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Mailgrove.Agent</AssemblyName>
+    <RootNamespace>Mailgrove.Agent</RootNamespace>
+    <!--
+      Self-contained: the agent runs from the app's output folder (which holds the app's own runtime) and on PCs without an
+      installed .NET runtime. The app copies this output next to itself (see Mailgrove.App.csproj).
+    -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <UseRidGraph>true</UseRidGraph>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mailgrove.Engine\Mailgrove.Engine.csproj" />
+    <ProjectReference Include="..\Mailgrove.Composition\Mailgrove.Composition.csproj" />
+    <ProjectReference Include="..\Mailgrove.Links\Mailgrove.Links.csproj" />
+    <ProjectReference Include="..\Mailgrove.Updates\Mailgrove.Updates.csproj" />
+  </ItemGroup>
+
+  <!--
+    The command line is called "mailgrove": mailgrove.exe is a copy of the agent apphost next to Mailgrove.Agent.exe (that name stays for the
+    scheduled task, the app and the Outlook add-in). Same program, same files; a copy instead of a second AssemblyName so that there is one set of dlls.
+  -->
+  <Target Name="CopyMailgroveExe" AfterTargets="Build" Condition="Exists('$(OutDir)Mailgrove.Agent.exe')">
+    <Copy SourceFiles="$(OutDir)Mailgrove.Agent.exe" DestinationFiles="$(OutDir)mailgrove.exe" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

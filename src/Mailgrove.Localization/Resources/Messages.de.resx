@@ -1,0 +1,687 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Analysis.Complete" xml:space="preserve"><value>Der Speicherort enthält dieses Archiv schon und ist vollständig.</value></data>
+  <data name="Analysis.Completes" xml:space="preserve"><value>Der Speicherort enthält dieses Archiv schon. Er wird ergänzt: {0}. Vorhandenes bleibt unverändert.</value></data>
+  <data name="Analysis.EmptyNew" xml:space="preserve"><value>Der Speicherort ist leer und bekommt eine neue Kopie des Archivs.</value></data>
+  <data name="Analysis.EmptyNothing" xml:space="preserve"><value>Der Speicherort ist leer. Es gibt noch nichts zu kopieren. Das Archiv entsteht beim nächsten Lauf.</value></data>
+  <data name="Analysis.ExistingOnly" xml:space="preserve"><value>Der Speicherort enthält schon ein Mailgrove-Archiv ({0} Mails). Deine bestehenden Speicherorte haben noch keins. Es wird nichts überschrieben.</value></data>
+  <data name="Analysis.FilesMissing.One" xml:space="preserve"><value>{0:N0} Archivdatei fehlt</value></data>
+  <data name="Analysis.FilesMissing.Other" xml:space="preserve"><value>{0:N0} Archivdateien fehlen</value></data>
+  <data name="Analysis.FolderUnreadable" xml:space="preserve"><value>Der Ordner ist nicht lesbar: {0}</value></data>
+  <data name="Analysis.Foreign" xml:space="preserve"><value>Der Speicherort enthält ein anderes Mailgrove-Archiv. Es wird nichts überschrieben oder vermischt. Wähle einen leeren Ordner.</value></data>
+  <data name="Analysis.ForeignFiles" xml:space="preserve"><value>Der Ordner enthält andere Dateien, aber kein Archiv. Mailgrove legt nur eigene Ordner an und ändert nichts Vorhandenes. Besser ist ein eigener Unterordner, zum Beispiel {0}.</value></data>
+  <data name="Analysis.ImapCopies" xml:space="preserve"><value>Mailgrove legt jede archivierte Mail unverändert unter „{0}/&lt;Konto&gt;/&lt;Ordner&gt;“ auf dem IMAP-Server ab. Jetzt warten {1} Mails ({2}). Mailgrove liest das Archiv nie vom Server zurück, deshalb brauchst du weiterhin einen lokalen Ordner oder eine Netzwerkfreigabe.</value></data>
+  <data name="Analysis.ImapNeedsFolder" xml:space="preserve"><value>Ein IMAP-Server ist nur eine zusätzliche Kopie. Richte zuerst einen lokalen Ordner oder eine Netzwerkfreigabe als Speicherort ein.</value></data>
+  <data name="Analysis.ImapNothing" xml:space="preserve"><value>Der IMAP-Server bekommt künftig jede archivierte Mail unverändert in „{0}/&lt;Kontoname&gt;/&lt;Ordner&gt;“. Im Moment gibt es nichts zu übertragen.</value></data>
+  <data name="Analysis.ImapUnreachable" xml:space="preserve"><value>Der IMAP-Server ist nicht erreichbar.</value></data>
+  <data name="Analysis.NoSpace" xml:space="preserve"><value>Der freie Platz ({0}) reicht nicht für die {1} des Archivs plus 10 % Reserve ({2}). Du kannst den Speicherort nur nach ausdrücklicher Bestätigung hinzufügen, und es wird jetzt nichts kopiert.</value></data>
+  <data name="Analysis.SpaceUnknown" xml:space="preserve"><value>Der freie Platz am Speicherort ließ sich nicht ermitteln. Prüfe selbst, ob er für das Archiv reicht.</value></data>
+  <data name="Analysis.Unreachable" xml:space="preserve"><value>Der Speicherort ist nicht erreichbar.</value></data>
+  <data name="Cli.AccountUnknown" xml:space="preserve"><value>Das Konto „{0}“ gibt es in den Einstellungen nicht.</value></data>
+  <data name="Cli.AccountsFailed" xml:space="preserve"><value>Die Konten ließen sich nicht lesen: {0}</value></data>
+  <data name="Cli.BadSha" xml:space="preserve"><value>Ungültiger SHA-256-Wert (erwartet: 64 Hex-Zeichen).</value></data>
+  <data name="Cli.BadTarget" xml:space="preserve"><value>Ungültiger Zielpfad: {0}</value></data>
+  <data name="Cli.Cancelled" xml:space="preserve"><value>Abgebrochen.</value></data>
+  <data name="Cli.CancelledWord" xml:space="preserve"><value>abgebrochen</value></data>
+  <data name="Cli.Checked" xml:space="preserve"><value>Geprüft: {0}</value></data>
+  <data name="Cli.DryRun" xml:space="preserve"><value>Probelauf: Es wird nichts kopiert.</value></data>
+  <data name="Cli.Error" xml:space="preserve"><value>Fehler: {0}</value></data>
+  <data name="Cli.FilesComplete" xml:space="preserve"><value>{0}: {1}, {2}, vollständig</value></data>
+  <data name="Cli.FilesPartial" xml:space="preserve"><value>{0}: {1} von {2}, {3} von {4}, {5} fehlen ({6})</value></data>
+  <data name="Cli.ForeignArchive" xml:space="preserve"><value>{0}: enthält ein anderes Archiv</value></data>
+  <data name="Cli.FromDate" xml:space="preserve"><value>--from erwartet ein Datum im Format JJJJ-MM-TT.</value></data>
+  <data name="Cli.HistoryRun" xml:space="preserve"><value>neu {0}, Duplikate {1}, gelöscht {2}, Fehler {3}</value></data>
+  <data name="Cli.HistorySync" xml:space="preserve"><value>Nachfüllen{0}: {1}, {2} kopiert, Fehler {3}</value></data>
+  <data name="Cli.ImapComplete" xml:space="preserve"><value>{0}: {1}, vollständig</value></data>
+  <data name="Cli.ImapPartial" xml:space="preserve"><value>{0}: {1} von {2}, {3} fehlen</value></data>
+  <data name="Cli.ImportCancelled" xml:space="preserve"><value>Import abgebrochen. Du kannst ihn später fortsetzen.</value></data>
+  <data name="Cli.ImportSummary" xml:space="preserve"><value>Import: neu {0}, Duplikate {1}</value></data>
+  <data name="Cli.IndexMissing" xml:space="preserve"><value>Der Suchindex fehlt noch. Starte Mailgrove und führe einen Archivlauf aus (oder „rebuild-index“).</value></data>
+  <data name="Cli.IndexRebuilt" xml:space="preserve"><value>Index neu aufgebaut: {0} Mails, {1} weitere Fundorte, {2} gelöscht, Fehler: {3}</value></data>
+  <data name="Cli.KindLocal" xml:space="preserve"><value>lokal</value></data>
+  <data name="Cli.LastRuns" xml:space="preserve"><value>Letzte Läufe:</value></data>
+  <data name="Cli.LastSuccess" xml:space="preserve"><value>Letzter Erfolg: {0}</value></data>
+  <data name="Cli.LimitRange" xml:space="preserve"><value>--limit erwartet eine Zahl zwischen 1 und {0}.</value></data>
+  <data name="Cli.NextRun" xml:space="preserve"><value>Nächster Lauf: {0}</value></data>
+  <data name="Cli.No" xml:space="preserve"><value>nein</value></data>
+  <data name="Cli.NoRun" xml:space="preserve"><value>Noch kein Lauf aufgezeichnet.</value></data>
+  <data name="Cli.NoSync" xml:space="preserve"><value>Dieser Speicher unterstützt kein Nachfüllen (Platzhalter-Verdrahtung).</value></data>
+  <data name="Cli.NotFound" xml:space="preserve"><value>Die Mail wurde im Archiv nicht gefunden.</value></data>
+  <data name="Cli.NotReachable" xml:space="preserve"><value>{0}: nicht erreichbar</value></data>
+  <data name="Cli.NotReadable" xml:space="preserve"><value>{0}: nicht lesbar ({1})</value></data>
+  <data name="Cli.Note" xml:space="preserve"><value>Hinweis: {0}</value></data>
+  <data name="Cli.OutMissing" xml:space="preserve"><value>Option --out fehlt.</value></data>
+  <data name="Cli.Placeholder" xml:space="preserve"><value>Hinweis: Die Platzhalter-Verdrahtung ist aktiv (Speicher und Index im Arbeitsspeicher, keine Quellen). Es wird nichts wirklich archiviert.</value></data>
+  <data name="Cli.Problem" xml:space="preserve"><value>Problem: {0}</value></data>
+  <data name="Cli.Problems" xml:space="preserve"><value>Probleme: {0}</value></data>
+  <data name="Cli.ProgressFiles" xml:space="preserve"><value>{0}: {1} von {2} Archivdateien, {3} von {4} ({5} %)</value></data>
+  <data name="Cli.ProgressMails" xml:space="preserve"><value>{0}: {1} von {2} Mails, {3} von {4} ({5} %)</value></data>
+  <data name="Cli.PstNotFound" xml:space="preserve"><value>PST-Datei nicht gefunden: {0}</value></data>
+  <data name="Cli.Reachable" xml:space="preserve"><value>Speicherorte erreichbar: {0}</value></data>
+  <data name="Cli.ReadFailed" xml:space="preserve"><value>Die Mail ließ sich nicht lesen: {0}</value></data>
+  <data name="Cli.ResultCancelled" xml:space="preserve"><value>Ergebnis: abgebrochen</value></data>
+  <data name="Cli.ResultOk" xml:space="preserve"><value>Ergebnis: in Ordnung</value></data>
+  <data name="Cli.ResultProblems" xml:space="preserve"><value>Ergebnis: Probleme gefunden</value></data>
+  <data name="Cli.RunCancelled" xml:space="preserve"><value>Lauf abgebrochen. Der nächste Lauf macht dort weiter, wo dieser aufgehört hat.</value></data>
+  <data name="Cli.RunDryDelete" xml:space="preserve"><value>Löschen (Probelauf): {0} Mails betroffen</value></data>
+  <data name="Cli.RunSummary" xml:space="preserve"><value>Neu: {0}, Duplikate: {1}, aus der Quelle gelöscht: {2}</value></data>
+  <data name="Cli.Running" xml:space="preserve"><value>Konto {0}, Phase {1}, verarbeitet {2}</value></data>
+  <data name="Cli.SearchFailed" xml:space="preserve"><value>Suche fehlgeschlagen: {0}</value></data>
+  <data name="Cli.SearchSummary" xml:space="preserve"><value>{0} Treffer in {1} ms</value></data>
+  <data name="Cli.SizeRange" xml:space="preserve"><value>--size-mb erwartet eine Zahl zwischen 1 und 100000.</value></data>
+  <data name="Cli.Skipped" xml:space="preserve"><value>Übersprungen: {0}</value></data>
+  <data name="Cli.State" xml:space="preserve"><value>Zustand: {0}</value></data>
+  <data name="Cli.StillMissing" xml:space="preserve"><value>Archivdatei fehlt weiterhin: {0}</value></data>
+  <data name="Cli.Storage" xml:space="preserve"><value>Speicherorte: {0}</value></data>
+  <data name="Cli.StorageDisabled" xml:space="preserve"><value>Der Speicherort „{0}“ ist deaktiviert (Einstellungen &gt; Speicherorte).</value></data>
+  <data name="Cli.StorageUnknown" xml:space="preserve"><value>Speicherorte: nicht ermittelbar ({0})</value></data>
+  <data name="Cli.StorageUnknownId" xml:space="preserve"><value>Den Speicherort „{0}“ gibt es in den Einstellungen nicht.</value></data>
+  <data name="Cli.StorageUnreachable" xml:space="preserve"><value>Das Archiv ist nicht erreichbar (prüfe die Netzwerkfreigabe).</value></data>
+  <data name="Cli.SyncCancelled" xml:space="preserve"><value>Nachfüllen abgebrochen. Du kannst ihn später fortsetzen: Es werden nur die Archivdateien übertragen, die noch fehlen.</value></data>
+  <data name="Cli.SyncComplete" xml:space="preserve"><value>{0}: vollständig, nichts zu kopieren.</value></data>
+  <data name="Cli.SyncCopied" xml:space="preserve"><value>{0}: {1} von {2} kopiert ({3}, {4})</value></data>
+  <data name="Cli.SyncImapCopied" xml:space="preserve"><value>{0}: {1} von {2} übertragen ({3})</value></data>
+  <data name="Cli.SyncImapMissing" xml:space="preserve"><value>{0}: {1} fehlen ({2}, {3} verschieden)</value></data>
+  <data name="Cli.SyncMissing" xml:space="preserve"><value>{0}: {1} fehlen ({2}, {3})</value></data>
+  <data name="Cli.TestHeader" xml:space="preserve"><value>Speicherort „{0}“ ({1}): {2}</value></data>
+  <data name="Cli.ToDate" xml:space="preserve"><value>--to erwartet ein Datum im Format JJJJ-MM-TT.</value></data>
+  <data name="Cli.Unique" xml:space="preserve"><value>eindeutig: {0}</value></data>
+  <data name="Cli.Unknown" xml:space="preserve"><value>unbekannt</value></data>
+  <data name="Cli.Yes" xml:space="preserve"><value>ja</value></data>
+  <data name="Conn.AccessDenied" xml:space="preserve"><value>Der Zugriff auf „{0}“ wurde verweigert. Das Konto hat dort keine Berechtigung.</value></data>
+  <data name="Conn.Connected" xml:space="preserve"><value>Verbindung hergestellt.</value></data>
+  <data name="Conn.CredentialsMissing" xml:space="preserve"><value>Die gespeicherten Anmeldedaten wurden nicht im Windows-Anmeldeinformationsspeicher gefunden. Gib sie im Speicherort erneut ein.</value></data>
+  <data name="Conn.Disabled" xml:space="preserve"><value>Das Konto ist deaktiviert.</value></data>
+  <data name="Conn.FolderNotCreated" xml:space="preserve"><value>Der Ordner „{0}“ lässt sich nicht anlegen: {1}</value></data>
+  <data name="Conn.FolderNotFound" xml:space="preserve"><value>Der Ordner „{0}“ wurde nicht gefunden oder ist nicht erreichbar.</value></data>
+  <data name="Conn.Locked" xml:space="preserve"><value>Das Konto ist gesperrt.</value></data>
+  <data name="Conn.LoginFailed" xml:space="preserve"><value>Die Anmeldung ist fehlgeschlagen: Benutzername oder Passwort sind falsch.</value></data>
+  <data name="Conn.NoDomain" xml:space="preserve"><value>Es ist kein Server für die Anmeldung erreichbar (Domäne nicht verfügbar).</value></data>
+  <data name="Conn.NoNetwork" xml:space="preserve"><value>Es ist kein Netzwerk verfügbar.</value></data>
+  <data name="Conn.NoPath" xml:space="preserve"><value>Kein Pfad angegeben.</value></data>
+  <data name="Conn.NotUnc" xml:space="preserve"><value>„{0}“ ist kein gültiger Netzwerkpfad (erwartet: \\Server\Freigabe\Ordner).</value></data>
+  <data name="Conn.OtherCredentials" xml:space="preserve"><value>Zu diesem Server besteht schon eine Verbindung mit anderen Anmeldedaten. Windows erlaubt nur eine Anmeldung je Server. Trenne die bestehende Verbindung (Eingabeaufforderung: net use \\Servername /delete) oder verwende dort dieselben Anmeldedaten.</value></data>
+  <data name="Conn.PathNotFound" xml:space="preserve"><value>Der Netzwerkpfad „{0}“ wurde nicht gefunden. Prüfe den Servernamen und ob der Server eingeschaltet und erreichbar ist.</value></data>
+  <data name="Conn.Restricted" xml:space="preserve"><value>Die Anmeldung ist für dieses Konto eingeschränkt (zum Beispiel ist ein leeres Passwort nicht erlaubt).</value></data>
+  <data name="Conn.ServerUnreachable" xml:space="preserve"><value>Der Server von „{0}“ ist im Netzwerk nicht erreichbar.</value></data>
+  <data name="Conn.ShareNotFound" xml:space="preserve"><value>Die Freigabe in „{0}“ wurde nicht gefunden. Prüfe den Freigabenamen.</value></data>
+  <data name="Conn.UnknownUser" xml:space="preserve"><value>Der Server kennt diesen Benutzernamen nicht.</value></data>
+  <data name="Conn.WindowsError" xml:space="preserve"><value>Windows-Fehler {0}: {1}</value></data>
+  <data name="Conn.WrongPassword" xml:space="preserve"><value>Das Passwort für die Freigabe ist falsch.</value></data>
+  <data name="Discovery.ImapDirect" xml:space="preserve"><value>IMAP {0} → direkt per IMAP (empfohlen)</value></data>
+  <data name="Discovery.ImapStoreFallback" xml:space="preserve"><value>IMAP {0} → Outlook-Datendatei (Ausweichlösung, Serverdaten nicht gefunden)</value></data>
+  <data name="Discovery.KindAccount" xml:space="preserve"><value>Konto</value></data>
+  <data name="Discovery.OutlookStore" xml:space="preserve"><value>{0} {1} → Outlook-Datendatei „{2}“ über Outlook · laufend</value></data>
+  <data name="Discovery.Pop3Pst" xml:space="preserve"><value>POP3 {0} → PST-Datei über Outlook · laufend ({1})</value></data>
+  <data name="Imap.ArchiveHashMismatch" xml:space="preserve"><value>Die Mail im Archiv stimmt nicht mehr mit ihrem Hash überein. Sie wird nicht übertragen.</value></data>
+  <data name="Imap.BadGreeting" xml:space="preserve"><value>Unerwartete Begrüßung des IMAP-Servers.</value></data>
+  <data name="Imap.ConnectionEnded" xml:space="preserve"><value>Die Verbindung zum IMAP-Server wurde beendet.</value></data>
+  <data name="Imap.ContentChanged" xml:space="preserve"><value>Die Kopie auf dem Server weicht vom Original ab. Mailgrove überträgt sie beim nächsten Lauf erneut.</value></data>
+  <data name="Imap.ContentDiffers" xml:space="preserve"><value>Die Kopie auf dem Server weicht vom Original ab. Mailgrove überträgt sie beim nächsten Lauf erneut.</value></data>
+  <data name="Imap.CredentialsMissing" xml:space="preserve"><value>Die gespeicherten Anmeldedaten für den IMAP-Server wurden nicht im Windows-Anmeldeinformationsspeicher gefunden. Gib sie im Speicherort erneut ein.</value></data>
+  <data name="Imap.Disconnected" xml:space="preserve"><value>Die Verbindung zum IMAP-Server {0} wurde getrennt.</value></data>
+  <data name="Imap.FolderMissing" xml:space="preserve"><value>Der Ordner fehlt auf dem Server.</value></data>
+  <data name="Imap.FolderNotCreated" xml:space="preserve"><value>Der Ordner „{0}“ konnte auf dem IMAP-Server nicht angelegt werden.</value></data>
+  <data name="Imap.FolderRecreated" xml:space="preserve"><value>Der Ordner wurde auf dem Server neu angelegt. Mailgrove prüft ihn erneut und ergänzt, was fehlt.</value></data>
+  <data name="Imap.HeaderMissing" xml:space="preserve"><value>Die Kopie auf dem Server lässt sich nicht prüfen, weil die Mailgrove-Kennzeichnung fehlt.</value></data>
+  <data name="Imap.HeaderOtherHash" xml:space="preserve"><value>Die Kopie auf dem Server lässt sich nicht prüfen, weil die Mailgrove-Kennzeichnung fehlt.</value></data>
+  <data name="Imap.LoginDisabled" xml:space="preserve"><value>Der Server erlaubt keine Anmeldung über eine unverschlüsselte Verbindung. Wähle SSL/TLS oder STARTTLS.</value></data>
+  <data name="Imap.LoginFailed" xml:space="preserve"><value>Die Anmeldung am IMAP-Server {0} ist fehlgeschlagen: Benutzername oder Passwort sind falsch, oder das Konto darf IMAP nicht nutzen.</value></data>
+  <data name="Imap.MessageGone" xml:space="preserve"><value>Die Mail ist nicht mehr auf dem Server vorhanden.</value></data>
+  <data name="Imap.MissingMails.One" xml:space="preserve"><value>{0:N0} Mail aus dem Archiv ist an diesem Speicherort noch nicht vorhanden (Nachfüllen nötig).</value></data>
+  <data name="Imap.MissingMails.Other" xml:space="preserve"><value>{0:N0} Mails aus dem Archiv sind an diesem Speicherort noch nicht vorhanden (Nachfüllen nötig).</value></data>
+  <data name="Imap.NoAnswer" xml:space="preserve"><value>Der IMAP-Server {0}:{1} antwortet nicht.</value></data>
+  <data name="Imap.NoAnswerWithin" xml:space="preserve"><value>Der IMAP-Server {0}:{1} hat nicht innerhalb von {2} Sekunden geantwortet.</value></data>
+  <data name="Imap.NoNamespace" xml:space="preserve"><value>Der IMAP-Server hat für dein Konto keinen Ordnerbereich. Prüfe den Basisordner oder frag den Administrator des Servers.</value></data>
+  <data name="Imap.NotFoundAfterWrite" xml:space="preserve"><value>Nach dem Schreiben war die Mail nicht auf dem IMAP-Server zu finden.</value></data>
+  <data name="Imap.OtherMessageAtUid" xml:space="preserve"><value>Die Kopie auf dem Server lässt sich nicht prüfen, weil die Mailgrove-Kennzeichnung fehlt.</value></data>
+  <data name="Imap.ReadBackFailed" xml:space="preserve"><value>Die Prüfung beim Zurücklesen ist fehlgeschlagen: {0}</value></data>
+  <data name="Imap.StoppedAfterFailures" xml:space="preserve"><value>Abgebrochen nach {0} Fehlern in Folge. Letzter Fehler: {1}</value></data>
+  <data name="Imap.StoppedAnswering" xml:space="preserve"><value>Der IMAP-Server antwortet nicht mehr.</value></data>
+  <data name="Imap.TargetFolderNotCreated" xml:space="preserve"><value>Der Zielordner konnte nicht angelegt werden.</value></data>
+  <data name="Imap.TlsFailed" xml:space="preserve"><value>Die verschlüsselte Verbindung zu {0}:{1} ist nicht zustande gekommen (Zertifikat nicht vertrauenswürdig?).</value></data>
+  <data name="Imap.TlsFailedOrPort" xml:space="preserve"><value>Die verschlüsselte Verbindung zu {0}:{1} ist nicht zustande gekommen (Zertifikat nicht vertrauenswürdig oder falscher Port bzw. falsche Verschlüsselung).</value></data>
+  <data name="Imap.Unreachable" xml:space="preserve"><value>Der IMAP-Server {0}:{1} ist nicht erreichbar ({2}).</value></data>
+  <data name="Imap.VerifyProblem" xml:space="preserve"><value>{0}: Mail {1} (UID {2}): {3}</value></data>
+  <data name="Imap.VerifyRetry" xml:space="preserve"><value>Mailgrove überträgt sie beim nächsten Nachfüllen erneut.</value></data>
+  <data name="Imap.WrappedBody" xml:space="preserve"><value>Das ist eine Outlook-Mail (.msg), die sich nicht in eine normale Mail umwandeln ließ.
+
+Das unveränderte Original liegt im Mailgrove-Archiv und hängt dieser Mail als Datei an.</value></data>
+  <data name="Imap.WrappedSubject" xml:space="preserve"><value>Outlook-Nachricht (.msg)</value></data>
+  <data name="Imap.WriteLoginRefused" xml:space="preserve"><value>Die Anmeldung für den Schreibzugriff wurde abgelehnt: {0}</value></data>
+  <data name="Index.NoMetadata" xml:space="preserve"><value>Der Archiveintrag {0} ist beschädigt. Starte „Archiv jetzt prüfen“.</value></data>
+  <data name="Index.NotParsable" xml:space="preserve"><value>{0}: ließ sich nicht auswerten, nur die Kopfdaten sind im Index ({1})</value></data>
+  <data name="Index.NotReadable" xml:space="preserve"><value>{0}: ließ sich nicht aus dem Archiv lesen ({1})</value></data>
+  <data name="Parser.DefaultName" xml:space="preserve"><value>Nachricht</value></data>
+  <data name="Replica.ArchiveUnreadable" xml:space="preserve"><value>Das Archiv ist an keinem Speicherort mit Archivdateien lesbar: {0}</value></data>
+  <data name="Replica.FolderHasFiles" xml:space="preserve"><value>Der Ordner enthält Dateien, aber kein Mailgrove-Archiv.</value></data>
+  <data name="Replica.FormatNotOurs" xml:space="preserve"><value>format.json gehört nicht zu Mailgrove.</value></data>
+  <data name="Replica.ImapError" xml:space="preserve"><value>Speicherort „{0}“ (IMAP): {1}</value></data>
+  <data name="Replica.ImapMoreErrors" xml:space="preserve"><value>(und {0} weitere Fehler)</value></data>
+  <data name="Replica.ImapPartial" xml:space="preserve"><value>Speicherort „{0}“ (IMAP): {1} von {2} Mails übertragen. {3}</value></data>
+  <data name="Replica.ImapSkipped" xml:space="preserve"><value>Der Speicherort „{0}“ (IMAP) wird übersprungen, weil er zuletzt nicht erreichbar war. Der nächste Versuch folgt später, oder starte „sync“.</value></data>
+  <data name="Replica.NoPackTarget" xml:space="preserve"><value>Kein Speicherort ist erreichbar.</value></data>
+  <data name="Replica.PackCopyFailed" xml:space="preserve"><value>{0} (aus „{1}“): {2}</value></data>
+  <data name="Replica.TargetForeign" xml:space="preserve"><value>Der Speicherort enthält ein anderes Archiv. Er wird nicht mit den übrigen Speicherorten gemischt.</value></data>
+  <data name="Replica.TargetGone" xml:space="preserve"><value>Speicherort nicht mehr erreichbar: {0}</value></data>
+  <data name="Replica.TargetUnreadable" xml:space="preserve"><value>Speicherort nicht lesbar: {0}</value></data>
+  <data name="Replica.Unreachable" xml:space="preserve"><value>[{0}] nicht erreichbar: {1}</value></data>
+  <data name="Replica.Unreachable2" xml:space="preserve"><value>nicht erreichbar: {0}</value></data>
+  <data name="Retention.OnlyPstOrImap" xml:space="preserve"><value>Löschen geht nur bei PST-Dateien und direkt per IMAP</value></data>
+  <data name="Run.AccountNotFound" xml:space="preserve"><value>Das Konto „{0}“ wurde nicht gefunden oder ist deaktiviert.</value></data>
+  <data name="Run.AlreadyRunning" xml:space="preserve"><value>Es läuft bereits ein Archivlauf.</value></data>
+  <data name="Run.AlreadyRunningAny" xml:space="preserve"><value>Es läuft bereits ein Archivlauf, ein Nachfüllen oder ein Index-Neuaufbau.</value></data>
+  <data name="Run.DeleteAborted" xml:space="preserve"><value>Löschen abgebrochen: {0}</value></data>
+  <data name="Run.DeleteBatchFailed" xml:space="preserve"><value>Löschen fehlgeschlagen (Stapel mit {0} Mails): {1}</value></data>
+  <data name="Run.DeleteBatchesMore" xml:space="preserve"><value>… und {0} weitere Löschvorgänge sind fehlgeschlagen</value></data>
+  <data name="Run.ImapAuthFailed" xml:space="preserve"><value>Die Anmeldung wurde abgelehnt. Prüfe das Passwort unter Einstellungen › Konten.</value></data>
+  <data name="Run.ImapUnreachable" xml:space="preserve"><value>Server nicht erreichbar. Der nächste Lauf versucht es erneut.</value></data>
+  <data name="Run.IndexDamaged" xml:space="preserve"><value>Der Suchindex war beschädigt und wird neu aufgebaut.</value></data>
+  <data name="Run.PermanentNeedsTwoCopies" xml:space="preserve"><value>Endgültiges Löschen braucht mindestens zwei Speicherorte mit Pflicht (jetzt: {0}). Mailgrove verschiebt die Mails stattdessen in den Papierkorb.</value></data>
+  <data name="Source.ItemChanged" xml:space="preserve"><value>Das Outlook-Element ist nicht die archivierte Mail (Datum oder Betreff weichen ab). Es wurde nichts gelöscht.</value></data>
+  <data name="Run.NoStorageActive" xml:space="preserve"><value>Es ist kein Speicherort aktiv (Einstellungen &gt; Speicherorte).</value></data>
+  <data name="Run.NoStorageReachable" xml:space="preserve"><value>Kein Speicherort erreichbar: {0}</value></data>
+  <data name="Run.Quarantine" xml:space="preserve"><value>Element {1} in {0} war in {2} Läufen hintereinander nicht lesbar. Mailgrove überspringt es jetzt. Details stehen im Protokoll. Letzter Fehler: {3}</value></data>
+  <data name="Run.SkippedTooSoon" xml:space="preserve"><value>Der letzte erfolgreiche Lauf war um {0:g}. Der nächste ist nach {1} möglich.</value></data>
+  <data name="Run.TooManyUnreadable" xml:space="preserve"><value>{0} Elemente hintereinander waren nicht lesbar. Der Lauf für dieses Konto wurde abgebrochen. Prüfe die Verbindung.</value></data>
+  <data name="Run.Unconfirmed" xml:space="preserve"><value>{0} Mails sind an den Speicherorten noch nicht bestätigt. Ein Speicherort ist vielleicht offline, oder es fehlen Dateien. Mailgrove löscht sie nicht aus der Quelle und archiviert sie beim nächsten Lauf erneut.</value></data>
+  <data name="Scheduler.TaskDescription" xml:space="preserve"><value>Mailgrove: sichert deine E-Mails an den Speicherorten.</value></data>
+  <data name="Source.ForeignItem" xml:space="preserve"><value>Das Outlook-Element gehört nicht zur eingestellten Datendatei. Es wurde nichts gelöscht.</value></data>
+  <data name="Source.NotAPst" xml:space="preserve"><value>(Outlook-Datendatei ohne PST-Datei).</value></data>
+  <data name="Source.NotPermanentlyDeleted" xml:space="preserve"><value>Outlook hat das Element nicht endgültig gelöscht. Es liegt noch in „Gelöschte Elemente“.</value></data>
+  <data name="Source.NothingDeleted" xml:space="preserve"><value>Es wurde nichts gelöscht.</value></data>
+  <data name="Source.OnlyOutlookItems" xml:space="preserve"><value>Hier lassen sich nur Outlook-Elemente löschen. Es wurde nichts gelöscht.</value></data>
+  <data name="Source.StoreMismatch" xml:space="preserve"><value>Dieses Konto zeigt auf zwei verschiedene Outlook-Datendateien. Entferne das Konto und füge es neu hinzu.</value></data>
+  <data name="Source.Undated.One" xml:space="preserve"><value>{0:N0} Outlook-Element ohne gültiges Empfangsdatum (zum Beispiel ein Entwurf) wurde nicht archiviert: {1}</value></data>
+  <data name="Source.Undated.Other" xml:space="preserve"><value>{0:N0} Outlook-Elemente ohne gültiges Empfangsdatum (zum Beispiel Entwürfe) wurden nicht archiviert: {1}</value></data>
+  <data name="Source.WrongStore" xml:space="preserve"><value>Die geöffnete Outlook-Datendatei gehört nicht zu diesem Konto. Es wurde nichts gelöscht.</value></data>
+  <data name="Status.NoAnswer" xml:space="preserve"><value>Keine Antwort vom Speicherort.</value></data>
+  <data name="Storage.Base.BadChar" xml:space="preserve"><value>Der Basisordner enthält ein unzulässiges Zeichen (Steuerzeichen, *, % oder \).</value></data>
+  <data name="Storage.Base.Dots" xml:space="preserve"><value>Der Basisordner darf „.“ und „..“ nicht enthalten.</value></data>
+  <data name="Storage.Base.EmptyPart" xml:space="preserve"><value>Der Basisordner enthält einen leeren Teil („//“).</value></data>
+  <data name="Storage.Base.Missing" xml:space="preserve"><value>Der Basisordner fehlt. Standard ist Mailgrove.</value></data>
+  <data name="Storage.Base.Slash" xml:space="preserve"><value>Der Basisordner darf nicht mit „/“ beginnen oder enden.</value></data>
+  <data name="Storage.Invalid.DuplicateId" xml:space="preserve"><value>Die Kennung „{0}“ kommt mehrfach vor.</value></data>
+  <data name="Storage.Invalid.EmptyUser" xml:space="preserve"><value>Der Benutzername ist leer.</value></data>
+  <data name="Storage.Invalid.HostFormat" xml:space="preserve"><value>Der Servername darf nur der Name oder die Adresse sein, ohne „imap://“, Port, Pfad oder Leerzeichen.</value></data>
+  <data name="Storage.Invalid.NeedRequiredFolder" xml:space="preserve"><value>Mindestens ein Pflicht-Speicherort muss ein lokaler Ordner oder eine Netzwerkfreigabe sein. Ein IMAP-Server allein reicht nicht: Archivformat, Index-Neuaufbau und Wiederherstellung ohne Mailgrove brauchen die Archivdateien.</value></data>
+  <data name="Storage.Invalid.NoCredentials" xml:space="preserve"><value>Die Anmeldedaten fehlen (Eintrag im Windows-Anmeldeinformationsspeicher).</value></data>
+  <data name="Storage.Invalid.NoHost" xml:space="preserve"><value>Der IMAP-Server (Host) fehlt.</value></data>
+  <data name="Storage.Invalid.NoId" xml:space="preserve"><value>Der Speicherort hat keine Kennung.</value></data>
+  <data name="Storage.Invalid.NoName" xml:space="preserve"><value>Der Speicherort hat keinen Namen.</value></data>
+  <data name="Storage.Invalid.NoPath" xml:space="preserve"><value>Es ist kein Pfad angegeben.</value></data>
+  <data name="Storage.Invalid.PortInHost" xml:space="preserve"><value>Der Port gehört in das Feld „Port“, nicht in den Servernamen.</value></data>
+  <data name="Storage.Invalid.PortRange" xml:space="preserve"><value>Der Port muss zwischen 1 und 65535 liegen.</value></data>
+  <data name="Store.BackfillFailed" xml:space="preserve"><value>Das Nachfüllen nach „{0}“ aus „{1}“ ist fehlgeschlagen: {2}</value></data>
+  <data name="Store.CopyWrongSize" xml:space="preserve"><value>Die Kopie von {0} hat die falsche Größe.</value></data>
+  <data name="Store.EntryUnreadable" xml:space="preserve"><value>{0} ist nicht lesbar ({1})</value></data>
+  <data name="Store.FlushFailed" xml:space="preserve"><value>Speichern an den Speicherorten ist fehlgeschlagen: {0} Die Mails bleiben auf diesem PC und werden beim nächsten Lauf erneut übertragen.</value></data>
+  <data name="Store.ForeignArchive" xml:space="preserve"><value>„{0}“ enthält ein anderes Archiv (andere Archiv-Set-ID). Es wird nicht mit den übrigen Speicherorten gemischt.</value></data>
+  <data name="Store.FormatUnknown" xml:space="preserve"><value>format.json: unbekanntes Archivformat.</value></data>
+  <data name="Store.FormatUnreadable" xml:space="preserve"><value>format.json ist nicht lesbar: {0}</value></data>
+  <data name="Store.FormatVersion" xml:space="preserve"><value>Das Archivformat in Version {0} wird von dieser Mailgrove-Version nicht unterstützt.</value></data>
+  <data name="Store.HashMismatch" xml:space="preserve"><value>{0} ist beschädigt oder wurde verändert.</value></data>
+  <data name="Store.ImapOnly" xml:space="preserve"><value>Ein reines IMAP-Archiv gibt es nicht: Mindestens ein lokaler Ordner oder eine Netzwerkfreigabe muss als Speicherort aktiv sein (Einstellungen &gt; Speicherorte).</value></data>
+  <data name="Store.InvalidPackId" xml:space="preserve"><value>Der Archiveintrag {0} ist beschädigt. Starte „Archiv jetzt prüfen“.</value></data>
+  <data name="Store.JournalBadHash" xml:space="preserve"><value>Der Archiveintrag {0} ist beschädigt (Zeile {1}). Starte „Archiv jetzt prüfen“.</value></data>
+  <data name="Store.JournalBadPackId" xml:space="preserve"><value>Der Archiveintrag {0} ist beschädigt (Zeile {1}). Starte „Archiv jetzt prüfen“.</value></data>
+  <data name="Store.JournalInvalid" xml:space="preserve"><value>Der Archiveintrag {0} ist beschädigt (Zeile {1}). Starte „Archiv jetzt prüfen“.</value></data>
+  <data name="Store.JournalUnreadable" xml:space="preserve"><value>Journal nicht lesbar: {0}</value></data>
+  <data name="Store.JournalWriteFailed" xml:space="preserve"><value>Die Archivdatei {0} liegt am Speicherort, aber ihr Journal-Eintrag ließ sich nicht schreiben: {1}</value></data>
+  <data name="Store.ManifestMismatch" xml:space="preserve"><value>Die Archivdatei ist beschädigt: Ihre Liste passt nicht zu ihren Mails. Starte „Archiv jetzt prüfen“.</value></data>
+  <data name="Store.ManifestUnreadable" xml:space="preserve"><value>Die Archivdatei {0} ist beschädigt ({1}). Starte „Archiv jetzt prüfen“.</value></data>
+  <data name="Store.ManifestUnreadable2" xml:space="preserve"><value>Die Archivdatei ist beschädigt ({0}). Starte „Archiv jetzt prüfen“.</value></data>
+  <data name="Store.MoreProblems" xml:space="preserve"><value>{0}: weitere Probleme in dieser Archivdatei sind nicht aufgeführt.</value></data>
+  <data name="Store.NoneConfigured" xml:space="preserve"><value>Es ist noch kein Speicherort eingerichtet (Einstellungen &gt; Speicherorte).</value></data>
+  <data name="Store.NotInArchive" xml:space="preserve"><value>Die Mail {0} ist nicht im Archiv.</value></data>
+  <data name="Store.PackNotInJournal" xml:space="preserve"><value>Die Archivdatei {0} ist noch nicht vollständig geschrieben. Vielleicht läuft gerade ein anderer Rechner. Prüfe später erneut.</value></data>
+  <data name="Store.PackUnreadable" xml:space="preserve"><value>Archivdatei nicht lesbar ({0})</value></data>
+  <data name="Store.ReadBackFailed" xml:space="preserve"><value>Das Zurücklesen vom Speicherort ist fehlgeschlagen: {0}</value></data>
+  <data name="Store.Readme" xml:space="preserve"><value>MAILGROVE - E-Mail-Archiv
+=========================
+
+Dieser Ordner enthält ein Mail-Archiv. Du kannst es OHNE das Programm Mailgrove lesen.
+
+WENN DEIN PC VERLOREN IST
+  Installiere Mailgrove auf dem neuen PC, wähle "Vorhandenes Archiv wiederherstellen"
+  und gib diesen Ordner an. Mailgrove stellt dann die Suche, deine Konten, den
+  Zeitplan und die Aufbewahrung aus der Kopie in config\settings.json wieder her.
+  Die Passwörter gibst du neu ein (sie werden hier nie gespeichert). Das Löschen
+  aus deinen Mail-Konten bleibt aus, bis du es wieder einschaltest.
+  Kommandozeile: mailgrove restore "&lt;dieser Ordner&gt;" [--dry-run]
+
+AUFBAU
+  packs\&lt;Jahr&gt;\pack-&lt;Datum&gt;-&lt;Rechner&gt;-&lt;Nr&gt;.zip
+      Normale ZIP-Dateien (im Windows-Explorer öffnen). Darin liegt jede Mail
+      unverändert als &lt;sha256&gt;.eml oder &lt;sha256&gt;.msg. EML-Dateien öffnen
+      Outlook, Thunderbird oder jeder Texteditor, MSG-Dateien öffnet Outlook.
+      Die Datei manifest.jsonl in jeder Archivdatei nennt pro Mail: Konto,
+      Ordner, Datum, Betreff, Absender, Empfänger (eine JSON-Zeile pro Mail).
+  journal\&lt;Jahr-Monat&gt;\*.jsonl
+      Chronik des Archivs (eine JSON-Zeile pro Ereignis: hinzugefügt,
+      weiterer Fundort, Löschmarkierung). Diese Dateien werden nie geändert.
+  verify\last-verify.json
+      Ergebnis der letzten Prüfung.
+  format.json
+      Formatname und Version.
+  config\
+      Kopie der Mailgrove-Einstellungen (ohne Passwörter) zum Wiederherstellen nach
+      einem PC-Verlust: settings.json, die letzten 10 Versionen settings-&lt;Zeit&gt;.json
+      und state\*.json.
+
+MAILS OHNE DAS PROGRAMM FINDEN
+  1. Eine Archivdatei (ZIP) im Explorer öffnen, manifest.jsonl in einem Editor
+     lesen und nach Betreff, Absender oder Datum suchen. Der Wert "file" einer
+     Zeile ist der Dateiname der Mail in derselben Archivdatei.
+  2. Die Archivdatei mit Rechtsklick auf "Alle extrahieren" (oder per Doppelklick)
+     öffnen und die gewünschte .eml- oder .msg-Datei herauskopieren.
+
+PowerShell-Beispiel (alle Mails einer Archivdatei in einen Ordner entpacken):
+  Expand-Archive -Path .\packs\2026\pack-20261216-HOSTA-0001.zip -DestinationPath C:\Temp\mails
+
+Hinweis: Dateien mit der Endung .tmp sind unfertige Kopien und können gelöscht werden.
+Bitte ändere keine Dateien in packs\ oder journal\.
+</value></data>
+  <data name="Settings.Damaged" xml:space="preserve"><value>settings.json ist beschädigt. Öffne Mailgrove, um das zu beheben, oder stelle settings.json.bak wieder her.</value></data>
+  <data name="Settings.NoBackup" xml:space="preserve"><value>Es gibt keine frühere funktionierende Kopie der Einstellungen (settings.json.bak).</value></data>
+  <data name="Restore.Inspect.Unreachable" xml:space="preserve"><value>Auf den Ordner {0} kann nicht zugegriffen werden.</value></data>
+  <data name="Restore.Inspect.NotOurs" xml:space="preserve"><value>In {0} liegt kein Mailgrove-Archiv.</value></data>
+  <data name="Restore.Inspect.NoFormat" xml:space="preserve"><value>In {0} liegt kein Mailgrove-Archiv.</value></data>
+  <data name="Restore.Inspect.JournalBroken" xml:space="preserve"><value>Das Archiv ist beschädigt und lässt sich nicht wiederherstellen ({0}). Es wurde nichts verändert.</value></data>
+  <data name="Restore.Inspect.Empty" xml:space="preserve"><value>Dieses Archiv enthält keine Mails und keine gesicherten Einstellungen. Es gibt nichts wiederherzustellen.</value></data>
+  <data name="Restore.Target.Share" xml:space="preserve"><value>Netzwerkfreigabe</value></data>
+  <data name="Restore.Target.Local" xml:space="preserve"><value>Lokaler Ordner</value></data>
+  <data name="Restore.NeedsReplace" xml:space="preserve"><value>Dieser PC ist schon mit Konten eingerichtet. Die Wiederherstellung ersetzt diese Einrichtung. Bestätige, um fortzufahren.</value></data>
+  <data name="Restore.DryRunDone" xml:space="preserve"><value>Probelauf: Es wurde nichts geschrieben. So würde die Wiederherstellung ablaufen.</value></data>
+  <data name="Restore.Done" xml:space="preserve"><value>Das Archiv ist wiederhergestellt und durchsuchbar. Das Löschen aus deinen Mail-Konten ist pausiert, bis du es wieder einschaltest.</value></data>
+  <data name="Restore.DoneWithProblems" xml:space="preserve"><value>Das Archiv ist wiederhergestellt, aber einige Mails konnten nicht in die Suche aufgenommen werden. Details stehen im Protokoll.</value></data>
+  <data name="Restore.Cancelled" xml:space="preserve"><value>Die Wiederherstellung wurde abgebrochen. Deine Einstellungen sind gespeichert; die Suche lässt sich später neu aufbauen.</value></data>
+  <data name="Restore.Failed" xml:space="preserve"><value>Die Wiederherstellung ist fehlgeschlagen: {0}</value></data>
+  <data name="Restore.Storage.ImapNeedsPassword" xml:space="preserve"><value>Das Passwort für diesen IMAP-Server wird noch einmal gebraucht.</value></data>
+  <data name="Restore.Storage.WillBeCreated" xml:space="preserve"><value>Der Ordner existiert noch nicht. Der nächste Lauf legt ihn an und füllt ihn.</value></data>
+  <data name="Restore.Text.Archive" xml:space="preserve"><value>Archiv in {0} (ID {1})</value></data>
+  <data name="Restore.Text.Range" xml:space="preserve"><value>vom {0:d} bis {1:d}</value></data>
+  <data name="Restore.Text.LastBackup" xml:space="preserve"><value>Letzte Sicherung der Einstellungen: {0:g}</value></data>
+  <data name="Restore.Text.NoBackup" xml:space="preserve"><value>Keine Sicherung der Einstellungen gefunden. Die Konten werden aus dem Archiv angelegt; die Serverdaten ergänzt du danach.</value></data>
+  <data name="Restore.Text.Accounts" xml:space="preserve"><value>Konten:</value></data>
+  <data name="Restore.Text.NoAccounts" xml:space="preserve"><value>keine</value></data>
+  <data name="Restore.Text.NeedsServerData" xml:space="preserve"><value>Serverdaten fehlen</value></data>
+  <data name="Restore.Text.NeedsPassword" xml:space="preserve"><value>Passwort fehlt</value></data>
+  <data name="Restore.Text.Ready" xml:space="preserve"><value>bereit</value></data>
+  <data name="Restore.Text.Account" xml:space="preserve"><value>{0} ({1}): {2}, {3}</value></data>
+  <data name="Restore.Text.Storages" xml:space="preserve"><value>Speicherorte:</value></data>
+  <data name="Restore.Text.Storage" xml:space="preserve"><value>{0} ({1}): {2}</value></data>
+  <data name="Restore.Text.DeletePaused" xml:space="preserve"><value>Nach der Wiederherstellung bleibt das Löschen aus deinen Mail-Konten aus, bis du es wieder einschaltest.</value></data>
+  <data name="Restore.Text.Passwords" xml:space="preserve"><value>Passwörter nötig für: {0}</value></data>
+  <data name="Restore.State.Source" xml:space="preserve"><value>wird von hier wiederhergestellt</value></data>
+  <data name="Restore.State.Ok" xml:space="preserve"><value>in Ordnung</value></data>
+  <data name="Restore.State.WillBeCreated" xml:space="preserve"><value>wird angelegt</value></data>
+  <data name="Restore.State.NotReachable" xml:space="preserve"><value>nicht erreichbar</value></data>
+  <data name="Restore.State.Foreign" xml:space="preserve"><value>enthält ein anderes Archiv, bleibt unberührt</value></data>
+  <data name="Restore.State.NeedsPassword" xml:space="preserve"><value>Passwort nötig</value></data>
+  <data name="Store.TargetUnreachable" xml:space="preserve"><value>Speicherort nicht erreichbar: {0}</value></data>
+  <data name="Store.TargetWarning" xml:space="preserve"><value>Speicherort „{0}“: {1}</value></data>
+  <data name="Test.Assess" xml:space="preserve"><value>Das erste Kopieren von {0} GB dauert etwa {1} (Schreiben plus Rückprüfung).</value></data>
+  <data name="Test.AssessFast" xml:space="preserve"><value>Schnell genug.</value></data>
+  <data name="Test.AssessOk" xml:space="preserve"><value>Das reicht für ein großes Archiv. Lass das erste Kopieren über Nacht laufen.</value></data>
+  <data name="Test.AssessSlow" xml:space="preserve"><value>Der Speicher ist langsam. Der nächtliche Lauf dauert lange.</value></data>
+  <data name="Test.Cancelled" xml:space="preserve"><value>Abgebrochen</value></data>
+  <data name="Test.CancelledFiles" xml:space="preserve"><value>Der Test wurde abgebrochen. Die Testdateien werden entfernt.</value></data>
+  <data name="Test.Cleanup" xml:space="preserve"><value>Aufräumen</value></data>
+  <data name="Test.CleanupFailed" xml:space="preserve"><value>Der Testordner {0} ließ sich nicht entfernen: {1}</value></data>
+  <data name="Test.ContentUnreadable" xml:space="preserve"><value>Der Inhalt ließ sich nicht lesen: {0}</value></data>
+  <data name="Test.CreateFolder" xml:space="preserve"><value>Ordner anlegen</value></data>
+  <data name="Test.Credentials" xml:space="preserve"><value>Anmeldedaten</value></data>
+  <data name="Test.Delete" xml:space="preserve"><value>Löschen</value></data>
+  <data name="Test.DeleteDetail" xml:space="preserve"><value>Testdatei entfernt</value></data>
+  <data name="Test.EmptyFolder" xml:space="preserve"><value>Leer. Der erste Lauf legt dort ein Archiv an.</value></data>
+  <data name="Test.Encryption" xml:space="preserve"><value>Verschlüsselung</value></data>
+  <data name="Test.FileDiffers" xml:space="preserve"><value>Die zurückgelesene Datei weicht ab.</value></data>
+  <data name="Test.FolderContent" xml:space="preserve"><value>Ordnerinhalt</value></data>
+  <data name="Test.ForeignFiles" xml:space="preserve"><value>Der Ordner enthält andere Dateien. Einen eigenen Unterordner verwenden? Vorschlag: {0}</value></data>
+  <data name="Test.FreeDetail" xml:space="preserve"><value>{0} frei von {1}</value></data>
+  <data name="Test.FreeSpace" xml:space="preserve"><value>Freier Speicher</value></data>
+  <data name="Test.FreeUnknown" xml:space="preserve"><value>Nicht ermittelbar (Windows-Fehler {0}).</value></data>
+  <data name="Test.Generic" xml:space="preserve"><value>Test</value></data>
+  <data name="Test.HasArchive" xml:space="preserve"><value>Enthält ein Mailgrove-Archiv.</value></data>
+  <data name="Test.HighLatency" xml:space="preserve"><value>– hohe Latenz. Mailgrove schreibt wenige große Archivdateien, das ist unkritisch.</value></data>
+  <data name="Test.Hours" xml:space="preserve"><value>{0} Stunden</value></data>
+  <data name="Test.Imap.CancelledDetail" xml:space="preserve"><value>Der Test wurde abgebrochen. Der Testordner wird entfernt.</value></data>
+  <data name="Test.Imap.CleanedUp" xml:space="preserve"><value>Der Testordner wurde wieder gelöscht.</value></data>
+  <data name="Test.Imap.CleanupFailed" xml:space="preserve"><value>Der Testordner „{0}“ ließ sich nicht löschen. Du kannst ihn von Hand entfernen: {1}</value></data>
+  <data name="Test.Imap.LoginFailed" xml:space="preserve"><value>Benutzername oder Passwort sind falsch (Benutzer „{0}“), oder das Konto darf IMAP nicht nutzen.</value></data>
+  <data name="Test.Imap.MailDiffers" xml:space="preserve"><value>Die Mail weicht ab.</value></data>
+  <data name="Test.Imap.NoAnswer20" xml:space="preserve"><value>Der Server {0}:{1} hat nicht innerhalb von 20 Sekunden geantwortet.</value></data>
+  <data name="Test.Imap.NoFolderRights" xml:space="preserve"><value>Das Konto darf auf dem Server keine Ordner anlegen: {0}</value></data>
+  <data name="Test.Imap.PlainWarning" xml:space="preserve"><value>Die Verbindung ist nicht verschlüsselt: Passwort und Mails laufen im Klartext durchs Netz.</value></data>
+  <data name="Test.Imap.ReadBack" xml:space="preserve"><value>Zurücklesen</value></data>
+  <data name="Test.Imap.ReadBackChecksum" xml:space="preserve"><value>Zurücklesen und Prüfsumme</value></data>
+  <data name="Test.Imap.Root" xml:space="preserve"><value>(Wurzel)</value></data>
+  <data name="Test.Imap.Separator" xml:space="preserve"><value>Ordner-Trenner</value></data>
+  <data name="Test.Imap.SeparatorDetail" xml:space="preserve"><value>„{0}“ (Ordner unterhalb von „{1}“)</value></data>
+  <data name="Test.Imap.ShaOkCrlf" xml:space="preserve"><value>SHA-256 stimmt überein (der Server speichert Zeilenenden als CRLF, das ist in Ordnung)</value></data>
+  <data name="Test.Imap.Tls" xml:space="preserve"><value>Die verschlüsselte Verbindung zu {0}:{1} ist nicht zustande gekommen. Entweder ist das Zertifikat nicht vertrauenswürdig (bei einem NAS mit eigenem Zertifikat dieses in Windows importieren) oder Port und Verschlüsselung passen nicht. ({2})</value></data>
+  <data name="Test.Imap.UidPlusNo" xml:space="preserve"><value>fehlt: geschriebene Mails werden über den Header X-Mailgrove-Sha256 gesucht (langsamer)</value></data>
+  <data name="Test.Imap.UidPlusYes" xml:space="preserve"><value>vorhanden: der Server meldet die UID einer geschriebenen Mail direkt</value></data>
+  <data name="Test.Imap.Unencrypted" xml:space="preserve"><value>unverschlüsselt</value></data>
+  <data name="Test.Imap.Unreachable" xml:space="preserve"><value>Der Server {0}:{1} ist nicht erreichbar: {2}</value></data>
+  <data name="Test.Imap.WriteDetail" xml:space="preserve"><value>{0} KB mit Originaldatum und Flag „gelesen“</value></data>
+  <data name="Test.Imap.WriteMail" xml:space="preserve"><value>Mail schreiben</value></data>
+  <data name="Test.Imap.WriteRefused" xml:space="preserve"><value>Der Server lehnt das Schreiben ab: {0}</value></data>
+  <data name="Test.Imap.WrittenNotFound" xml:space="preserve"><value>Die geschriebene Mail ist nicht auf dem Server zu finden.</value></data>
+  <data name="Test.ImapNote" xml:space="preserve"><value>Die Mails kommen unverändert nach „{0}/&lt;Kontoname&gt;/&lt;Ordner&gt;“. Aus diesem Speicherort wird nichts gelesen, darum bleibt ein lokaler Ordner oder eine Netzwerkfreigabe Pflicht.</value></data>
+  <data name="Test.Latency" xml:space="preserve"><value>Latenz ({0} Dateien à {1} KB)</value></data>
+  <data name="Test.LatencyDetail" xml:space="preserve"><value>Anlegen {0} ms, Lesen {1} ms, Löschen {2} ms je Datei</value></data>
+  <data name="Test.LowSpace" xml:space="preserve"><value>– wenig Platz für ein großes Archiv</value></data>
+  <data name="Test.Minutes" xml:space="preserve"><value>{0} Minuten</value></data>
+  <data name="Test.NoCreateRights" xml:space="preserve"><value>Keine Schreibrechte, oder der Ordner lässt sich nicht anlegen: {0}</value></data>
+  <data name="Test.NoWriteRights" xml:space="preserve"><value>Keine Schreibrechte: {0}</value></data>
+  <data name="Test.NotReachable" xml:space="preserve"><value>nicht erreichbar</value></data>
+  <data name="Test.Note" xml:space="preserve"><value>Hinweis</value></data>
+  <data name="Test.Reachable" xml:space="preserve"><value>Erreichbar</value></data>
+  <data name="Test.ReachableLogon" xml:space="preserve"><value>Erreichbar und Anmeldung</value></data>
+  <data name="Test.ReadBackDiffers" xml:space="preserve"><value>Die zurückgelesenen Daten weichen ab (Übertragungsfehler oder defekter Speicher).</value></data>
+  <data name="Test.ReadChecksum" xml:space="preserve"><value>Lesen und Prüfsumme</value></data>
+  <data name="Test.Rename" xml:space="preserve"><value>Umbenennen (atomar)</value></data>
+  <data name="Test.RenameDetail" xml:space="preserve"><value>Datei.tmp → Datei</value></data>
+  <data name="Test.Settings" xml:space="preserve"><value>Einstellungen</value></data>
+  <data name="Test.ShaOk" xml:space="preserve"><value>SHA-256 stimmt überein</value></data>
+  <data name="Test.SignIn" xml:space="preserve"><value>Anmeldung</value></data>
+  <data name="Test.Throughput" xml:space="preserve"><value>Durchsatz ({0} MB)</value></data>
+  <data name="Test.ThroughputDetail" xml:space="preserve"><value>Schreiben {0} MB/s, Lesen {1} MB/s (Lesen kann durch den Windows-Cache zu schnell wirken)</value></data>
+  <data name="Test.Write" xml:space="preserve"><value>Datei schreiben</value></data>
+  <data name="Unit.File.One" xml:space="preserve"><value>{0:N0} Archivdatei</value></data>
+  <data name="Unit.File.Other" xml:space="preserve"><value>{0:N0} Archivdateien</value></data>
+  <data name="Unit.Folder.One" xml:space="preserve"><value>{0:N0} Ordner</value></data>
+  <data name="Unit.Folder.Other" xml:space="preserve"><value>{0:N0} Ordner</value></data>
+  <data name="Unit.Mail.One" xml:space="preserve"><value>{0:N0} Mail</value></data>
+  <data name="Unit.Mail.Other" xml:space="preserve"><value>{0:N0} Mails</value></data>
+  <data name="Unit.Problem.One" xml:space="preserve"><value>{0:N0} Problem</value></data>
+  <data name="Unit.Problem.Other" xml:space="preserve"><value>{0:N0} Probleme</value></data>
+  <data name="Cfg.AccountExists" xml:space="preserve"><value>Ein Konto mit der Kennung „{0}“ gibt es schon.</value></data>
+  <data name="Cfg.CopyCount.One" xml:space="preserve"><value>Es gibt {0} erforderliche Kopie des Archivs.</value></data>
+  <data name="Cfg.CopyCount.Other" xml:space="preserve"><value>Es gibt {0} erforderliche Kopien des Archivs.</value></data>
+  <data name="Cfg.CredentialMissing" xml:space="preserve"><value>Unter „{0}“ ist kein Passwort gespeichert.</value></data>
+  <data name="Cfg.CredentialNoUser" xml:space="preserve"><value>Der gespeicherte Eintrag „{0}“ hat keinen Benutzernamen.</value></data>
+  <data name="Cfg.CredentialStored" xml:space="preserve"><value>Unter „{0}“ ist ein Passwort gespeichert. Die Freigabe prüfst du mit „storage test“.</value></data>
+  <data name="Cfg.CredentialTargetMissing" xml:space="preserve"><value>Der Name des Eintrags fehlt.</value></data>
+  <data name="Cfg.DaysNegative" xml:space="preserve"><value>Die Anzahl der Tage darf nicht negativ sein.</value></data>
+  <data name="Cfg.DeleteDaysClamped" xml:space="preserve"><value>Das Löschen wartet mindestens {0} Tag. Der Wert wurde auf {0} angehoben.</value></data>
+  <data name="Cfg.DeleteNeedsStorage" xml:space="preserve"><value>Zum Löschen aus der Quelle brauchst du mindestens einen erforderlichen Speicherort, der ein Ordner oder eine Freigabe ist.</value></data>
+  <data name="Cfg.DeletePaused" xml:space="preserve"><value>Das Löschen ist nach einer Wiederherstellung pausiert. Schalte es in der App nach einem normalen Lauf wieder ein.</value></data>
+  <data name="Cfg.GroupUnknown" xml:space="preserve"><value>Die Kontogruppe „{0}“ gibt es nicht.</value></data>
+  <data name="Cfg.HotkeyFormat" xml:space="preserve"><value>Ein Tastenkürzel braucht mindestens eine Taste aus Win, Strg, Alt, Umschalt und eine weitere Taste, zum Beispiel Win+Shift+F.</value></data>
+  <data name="Cfg.ImapFailed" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Cfg.ImapHasNoPath" xml:space="preserve"><value>„{0}“ ist ein IMAP-Speicherort und hat keinen Ordnerpfad. Ändere stattdessen Server, Port oder Basisordner.</value></data>
+  <data name="Cfg.ImapLoginOk" xml:space="preserve"><value>Die Anmeldung bei {0} funktioniert.</value></data>
+  <data name="Cfg.ImapLoginRefused" xml:space="preserve"><value>Der Server hat die Anmeldung abgelehnt. Prüfe Benutzername und Passwort.</value></data>
+  <data name="Cfg.JsonInvalid" xml:space="preserve"><value>Die Einstellungsdatei ist nicht gültig: {0}</value></data>
+  <data name="Cfg.KeyGuarded" xml:space="preserve"><value>Für „{0}“ gibt es eigene Befehle mit eigenen Sicherheitsprüfungen. Nimm diese.</value></data>
+  <data name="Cfg.KeyMissing" xml:space="preserve"><value>Der Name der Einstellung fehlt.</value></data>
+  <data name="Cfg.KeyUnknown" xml:space="preserve"><value>Die Einstellung „{0}“ gibt es nicht.</value></data>
+  <data name="Cfg.LanguageValue" xml:space="preserve"><value>Die Sprache muss system, en oder de sein.</value></data>
+  <data name="Cfg.MergeNeedsTwo" xml:space="preserve"><value>Zum Zusammenführen brauchst du mindestens zwei Konten.</value></data>
+  <data name="Cfg.NoAccounts" xml:space="preserve"><value>Es gibt noch keine Konten.</value></data>
+  <data name="Cfg.NotGrouped" xml:space="preserve"><value>Das Konto „{0}“ gehört zu keiner Gruppe.</value></data>
+  <data name="Cfg.NotImapAccount" xml:space="preserve"><value>Das Konto „{0}“ ist kein IMAP-Konto.</value></data>
+  <data name="Cfg.NotImapStorage" xml:space="preserve"><value>„{0}“ ist kein IMAP-Speicherort.</value></data>
+  <data name="Cfg.OnceNoDelete" xml:space="preserve"><value>Dieses Konto wird einmalig importiert. Daraus wird nie etwas gelöscht.</value></data>
+  <data name="Cfg.OnlyOneCopy" xml:space="preserve"><value>Es gibt nur eine erforderliche Kopie. Geht sie verloren, sind die gelöschten Mails weg.</value></data>
+  <data name="Cfg.PackSize" xml:space="preserve"><value>Die Paketgröße muss mindestens 1 MB sein.</value></data>
+  <data name="Cfg.PasswordEmpty" xml:space="preserve"><value>Das Passwort ist leer.</value></data>
+  <data name="Cfg.PermanentNeedsTwo" xml:space="preserve"><value>Endgültiges Löschen braucht mindestens zwei erforderliche Kopien. Im Moment sind es {0}.</value></data>
+  <data name="Cfg.PstPathMissing" xml:space="preserve"><value>Der Pfad der PST-Datei fehlt.</value></data>
+  <data name="Cfg.ReasonDelete" xml:space="preserve"><value>Schaltet das Löschen aus der Quelle ein für: {0}.</value></data>
+  <data name="Cfg.ReasonPermanent" xml:space="preserve"><value>Schaltet endgültiges Löschen ein für: {0}.</value></data>
+  <data name="Cfg.RemoveAccountReason" xml:space="preserve"><value>Entfernt das Konto „{0}“ aus den Einstellungen. Es wird nicht mehr archiviert. Archivierte Mails bleiben.</value></data>
+  <data name="Cfg.RemoveStorageReason" xml:space="preserve"><value>Entfernt den Speicherort „{0}“ aus den Einstellungen. Die Dateien darauf bleiben, er bekommt aber keine Kopien mehr.</value></data>
+  <data name="Cfg.ScheduleMode" xml:space="preserve"><value>Der Zeitplan muss hourly, daily oder manual sein.</value></data>
+  <data name="Cfg.SmbNeedsUnc" xml:space="preserve"><value>Eine Netzwerkfreigabe braucht einen Pfad wie \\server\freigabe\ordner.</value></data>
+  <data name="Cfg.StorageExists" xml:space="preserve"><value>Einen Speicherort mit der Kennung „{0}“ gibt es schon.</value></data>
+  <data name="Cfg.StorageNeededForDelete" xml:space="preserve"><value>Konten löschen nach dem Archivieren aus ihrer Quelle. Ohne erforderlichen Ordner oder erforderliche Freigabe wäre das unsicher. Schalte zuerst das Löschen aus.</value></data>
+  <data name="Cfg.StoreMissing" xml:space="preserve"><value>Ein Outlook-Speicher braucht eine Speicher-Kennung oder einen Dateipfad.</value></data>
+  <data name="Cfg.TimeFormat" xml:space="preserve"><value>Die Uhrzeit muss so aussehen: 03:30.</value></data>
+  <data name="Cfg.ValueType" xml:space="preserve"><value>Der Wert passt nicht zur Einstellung „{0}“.</value></data>
+  <data name="Cli2.AboutText" xml:space="preserve"><value>Archiviert deine Mails in Ordnern und auf Netzwerkfreigaben, die du selbst kontrollierst. Von HugSystems.</value></data>
+  <data name="Cli2.AccountAdded" xml:space="preserve"><value>Konto „{0}“ hinzugefügt.</value></data>
+  <data name="Cli2.AccountChanged" xml:space="preserve"><value>Konto „{0}“ geändert.</value></data>
+  <data name="Cli2.AccountCredential" xml:space="preserve"><value>Passworteintrag: {0}, gespeichert: {1}</value></data>
+  <data name="Cli2.AccountEnabled" xml:space="preserve"><value>Wird archiviert: {0}</value></data>
+  <data name="Cli2.AccountPst" xml:space="preserve"><value>PST-Datei: {0}, einmalig importieren: {1}</value></data>
+  <data name="Cli2.AccountRemoved" xml:space="preserve"><value>Konto „{0}“ aus den Einstellungen entfernt.</value></data>
+  <data name="Cli2.AccountServer" xml:space="preserve"><value>Server: {0}:{1}, verschlüsselt: {2}</value></data>
+  <data name="Cli2.AddinToolMissing" xml:space="preserve"><value>Das Add-in-Werkzeug liegt nicht neben dem Programm. Das Add-in gehört zur installierten App.</value></data>
+  <data name="Cli2.AgentExeMissing" xml:space="preserve"><value>Mailgrove.Agent.exe liegt nicht neben diesem Programm. Der Zeitplan ist gespeichert, aber es wurde keine Aufgabe angelegt.</value></data>
+  <data name="Cli2.ArgumentMissing" xml:space="preserve"><value>Es fehlt ein Argument: {0}</value></data>
+  <data name="Cli2.AskContinue" xml:space="preserve"><value>{0} Fortfahren? [j/N]</value></data>
+  <data name="Cli2.AutostartFailed" xml:space="preserve"><value>Der Autostart ließ sich nicht ändern: {0}</value></data>
+  <data name="Cli2.AutostartLater" xml:space="preserve"><value>Die App liegt nicht neben diesem Programm. Die Einstellung ist gespeichert; die App übernimmt sie beim nächsten Start.</value></data>
+  <data name="Cli2.AutostartOff" xml:space="preserve"><value>Der Autostart ist aus.</value></data>
+  <data name="Cli2.AutostartOn" xml:space="preserve"><value>Der Autostart ist an.</value></data>
+  <data name="Cli2.CancelNothingRunning" xml:space="preserve"><value>Es scheint nichts zu laufen. Die Abbruchanfrage ist trotzdem geschrieben und wird beim nächsten Start verworfen.</value></data>
+  <data name="Cli2.CancelRequested" xml:space="preserve"><value>Der laufende Befehl wurde gebeten, anzuhalten.</value></data>
+  <data name="Cli2.ConfigExported" xml:space="preserve"><value>Einstellungen nach {0} geschrieben.</value></data>
+  <data name="Cli2.ConfigImported" xml:space="preserve"><value>Einstellungen importiert: {0} Konten, {1} Speicherorte.</value></data>
+  <data name="Cli2.ConfigSet" xml:space="preserve"><value>Einstellung „{0}“ geändert.</value></data>
+  <data name="Cli2.ConfigValid" xml:space="preserve"><value>Die Einstellungen sind gültig.</value></data>
+  <data name="Cli2.CredentialRemoveReason" xml:space="preserve"><value>Entfernt das gespeicherte Passwort „{0}“.</value></data>
+  <data name="Cli2.CredentialRemoved" xml:space="preserve"><value>Passwort „{0}“ entfernt.</value></data>
+  <data name="Cli2.CredentialStillMissing" xml:space="preserve"><value>Für „{0}“ ist noch kein Passwort gespeichert. Setze es mit „credential set“.</value></data>
+  <data name="Cli2.CredentialStored" xml:space="preserve"><value>Passwort unter „{0}“ gespeichert.</value></data>
+  <data name="Cli2.DaysExpected" xml:space="preserve"><value>Die Anzahl der Tage muss eine ganze Zahl sein.</value></data>
+  <data name="Cli2.DeepSample" xml:space="preserve"><value>Nimm entweder --deep oder --sample, nicht beides.</value></data>
+  <data name="Cli2.DeleteConflict" xml:space="preserve"><value>Nimm entweder --delete oder --no-delete, nicht beides.</value></data>
+  <data name="Cli2.Disabled" xml:space="preserve"><value>aus</value></data>
+  <data name="Cli2.DryRunNothingSaved" xml:space="preserve"><value>Probelauf: Es wurde nichts gespeichert.</value></data>
+  <data name="Cli2.EnableDisable" xml:space="preserve"><value>Nimm entweder --enable oder --disable, nicht beides.</value></data>
+  <data name="Cli2.Enabled" xml:space="preserve"><value>an</value></data>
+  <data name="Cli2.EnvEmpty" xml:space="preserve"><value>Die Umgebungsvariable „{0}“ ist leer oder nicht gesetzt.</value></data>
+  <data name="Cli2.FileNotFound" xml:space="preserve"><value>Datei nicht gefunden: {0}</value></data>
+  <data name="Cli2.FlagTakesNoValue" xml:space="preserve"><value>Die Option {0} nimmt keinen Wert.</value></data>
+  <data name="Cli2.GroupMerged" xml:space="preserve"><value>Konten zur Gruppe „{0}“ zusammengeführt.</value></data>
+  <data name="Cli2.GroupRenamed" xml:space="preserve"><value>Gruppe in „{0}“ umbenannt.</value></data>
+  <data name="Cli2.GroupUnmerged" xml:space="preserve"><value>Konto „{0}“ aus seiner Gruppe genommen.</value></data>
+  <data name="Cli2.HotkeySet" xml:space="preserve"><value>Tastenkürzel auf {0} gesetzt. Die App übernimmt es beim nächsten Start.</value></data>
+  <data name="Cli2.IdOrPath" xml:space="preserve"><value>Gib die Kennung eines Speicherorts oder --path an.</value></data>
+  <data name="Cli2.ImportOverwrites" xml:space="preserve"><value>Ersetzt alle aktuellen Einstellungen durch den Inhalt der Datei.</value></data>
+  <data name="Cli2.IndexStatus" xml:space="preserve"><value>Index: {0} Mails in {1} Konten, {2}</value></data>
+  <data name="Cli2.KindValue" xml:space="preserve"><value>Die Art muss local, smb oder imap sein.</value></data>
+  <data name="Cli2.LanguageSet" xml:space="preserve"><value>Sprache auf „{0}“ gesetzt.</value></data>
+  <data name="Cli2.LicensesMissing" xml:space="preserve"><value>Neben dem Programm liegen keine Lizenzdateien.</value></data>
+  <data name="Cli2.LinesRange" xml:space="preserve"><value>--lines erwartet eine Zahl zwischen 1 und 10000.</value></data>
+  <data name="Cli2.NeedPassword" xml:space="preserve"><value>Das Passwort fehlt noch. Setze es mit: mailgrove credential set {0} --user NAME --password-stdin</value></data>
+  <data name="Cli2.NeedYes" xml:space="preserve"><value>{0} Füge --yes hinzu, um zu bestätigen.</value></data>
+  <data name="Cli2.NeedsJson" xml:space="preserve"><value>„{0}“ braucht --json.</value></data>
+  <data name="Cli2.NoAccounts" xml:space="preserve"><value>Keine Konten eingerichtet.</value></data>
+  <data name="Cli2.NoLog" xml:space="preserve"><value>Es gibt noch kein Protokoll.</value></data>
+  <data name="Cli2.NoOutlookAccounts" xml:space="preserve"><value>Keine Konten gefunden. Das klassische Outlook ist nicht installiert oder hat keine Konten.</value></data>
+  <data name="Cli2.NoStorages" xml:space="preserve"><value>Keine Speicherorte eingerichtet.</value></data>
+  <data name="Cli2.NumberExpected" xml:space="preserve"><value>{0} erwartet eine ganze Zahl.</value></data>
+  <data name="Cli2.OptionNeedsValue" xml:space="preserve"><value>Die Option {0} braucht einen Wert.</value></data>
+  <data name="Cli2.OptionRequired" xml:space="preserve"><value>Die Option {0} fehlt.</value></data>
+  <data name="Cli2.OptionTwice" xml:space="preserve"><value>Die Option {0} wurde zweimal angegeben.</value></data>
+  <data name="Cli2.Optional" xml:space="preserve"><value>optional</value></data>
+  <data name="Cli2.PasswordSource" xml:space="preserve"><value>Gib das Passwort mit --password-stdin oder --password-env NAME an. Ein Passwort wird nie als Argument angenommen.</value></data>
+  <data name="Cli2.PermanentConflict" xml:space="preserve"><value>Nimm entweder --permanent oder --no-permanent, nicht beides.</value></data>
+  <data name="Cli2.PreviewAttachment" xml:space="preserve"><value>Anhang</value></data>
+  <data name="Cli2.PreviewDate" xml:space="preserve"><value>Datum</value></data>
+  <data name="Cli2.PreviewFrom" xml:space="preserve"><value>Von</value></data>
+  <data name="Cli2.PreviewSubject" xml:space="preserve"><value>Betreff</value></data>
+  <data name="Cli2.PreviewTo" xml:space="preserve"><value>An</value></data>
+  <data name="Cli2.PstFound" xml:space="preserve"><value>Die PST-Datei ist da: {0}</value></data>
+  <data name="Cli2.Required" xml:space="preserve"><value>erforderlich</value></data>
+  <data name="Cli2.RequiredOptional" xml:space="preserve"><value>Nimm entweder --required oder --optional, nicht beides.</value></data>
+  <data name="Cli2.RestoreDeletePaused" xml:space="preserve"><value>Das Löschen aus deinen Quellen ist pausiert. Starte einen normalen Lauf mit: mailgrove run. Schalte das Löschen dann in der App wieder ein.</value></data>
+  <data name="Cli2.RestoreNeedsPassword" xml:space="preserve"><value>Passwort nötig</value></data>
+  <data name="Cli2.RestoreReplaces" xml:space="preserve"><value>Dieser PC hat schon Konten. Die Wiederherstellung ersetzt sie (die alte settings.json bleibt als settings.json.bak).</value></data>
+  <data name="Cli2.RetentionLine" xml:space="preserve"><value>archivieren ab {0} Tagen, aus der Quelle löschen: {1}, nach {2} Tagen, endgültig: {3}</value></data>
+  <data name="Cli2.RunNumber" xml:space="preserve"><value>Die Laufnummer muss 1 oder höher sein (1 = der letzte).</value></data>
+  <data name="Cli2.ScheduleMode" xml:space="preserve"><value>Zeitplan: {0}</value></data>
+  <data name="Cli2.ScheduleNotApplied" xml:space="preserve"><value>Der Zeitplan ist gespeichert, aber die Windows-Aufgabe ließ sich nicht ändern: {0}</value></data>
+  <data name="Cli2.ScheduleSet" xml:space="preserve"><value>Zeitplan auf {0} gesetzt.</value></data>
+  <data name="Cli2.SetupExisting" xml:space="preserve"><value>Das Einrichten ändert die Speicherorte und fügt den vorhandenen Einstellungen ein Konto hinzu.</value></data>
+  <data name="Cli2.SetupNext" xml:space="preserve"><value>Als Nächstes: mailgrove run</value></data>
+  <data name="Cli2.SetupNothing" xml:space="preserve"><value>Nichts einzurichten. Gib --storage, --imap-host, --pst oder --schedule an, oder --accept-defaults.</value></data>
+  <data name="Cli2.SetupOneAccount" xml:space="preserve"><value>Das Einrichten fügt ein Konto auf einmal hinzu: nimm entweder --imap-host oder --pst.</value></data>
+  <data name="Cli2.SslConflict" xml:space="preserve"><value>Nimm entweder --ssl oder --no-ssl, nicht beides.</value></data>
+  <data name="Cli2.StdinEmpty" xml:space="preserve"><value>Die Standardeingabe ist leer. Leite das Passwort ein, eine Zeile.</value></data>
+  <data name="Cli2.StorageAdded" xml:space="preserve"><value>Speicherort „{0}“ hinzugefügt.</value></data>
+  <data name="Cli2.StorageChanged" xml:space="preserve"><value>Speicherort „{0}“ geändert.</value></data>
+  <data name="Cli2.StorageRefillHint" xml:space="preserve"><value>Er ist noch leer. Fülle ihn mit: mailgrove storage refill {0}</value></data>
+  <data name="Cli2.StorageRemoved" xml:space="preserve"><value>Speicherort „{0}“ aus den Einstellungen entfernt.</value></data>
+  <data name="Cli2.SuggestedPath" xml:space="preserve"><value>Vorgeschlagener Ordner: {0}</value></data>
+  <data name="Cli2.UnexpectedArgument" xml:space="preserve"><value>Unerwartetes Argument „{0}“.</value></data>
+  <data name="Cli2.UnknownCommand" xml:space="preserve"><value>Unbekannter Befehl „{0}“.</value></data>
+  <data name="Cli2.UnknownOption" xml:space="preserve"><value>Unbekannte Option „{0}“.</value></data>
+  <data name="Cli2.UpdateNotSupported" xml:space="preserve"><value>Diese Kopie von Mailgrove wurde nicht mit dem Setup installiert und kann sich deshalb nicht selbst aktualisieren. Lade die neueste Version von https://github.com/hugsystems/mailgrove/releases/latest herunter.</value></data>
+  <data name="Cli2.UpdateUpToDate" xml:space="preserve"><value>Mailgrove ist aktuell (Version {0}).</value></data>
+  <data name="Cli2.UpdateAvailable" xml:space="preserve"><value>Mailgrove {0} ist verfügbar. Du hast {1}.</value></data>
+  <data name="Cli2.UpdateHowToApply" xml:space="preserve"><value>Mit "mailgrove update apply" installierst du sie.</value></data>
+  <data name="Cli2.UpdateCheckFailed" xml:space="preserve"><value>Die Suche nach Updates ist fehlgeschlagen: {0}</value></data>
+  <data name="Cli2.UpdateRunActive" xml:space="preserve"><value>Gerade läuft ein Archivlauf. Versuche es noch einmal, wenn er fertig ist.</value></data>
+  <data name="Cli2.UpdateDownloading" xml:space="preserve"><value>Update wird geladen: {0} %</value></data>
+  <data name="Cli2.UpdateApplying" xml:space="preserve"><value>Version {0} ist geladen. Sie wird installiert, sobald dieser Befehl endet.</value></data>
+  <data name="Cli2.UpdateFailed" xml:space="preserve"><value>Das Update ist fehlgeschlagen: {0}</value></data>
+  <data name="Cli2.UserNeedsPassword" xml:space="preserve"><value>Es wurde ein Benutzername ohne Passwort angegeben. Das Passwort muss danach gesetzt werden.</value></data>
+  <data name="Cli2.OpenLaunched" xml:space="preserve"><value>Geöffnet: {0}</value></data>
+  <data name="Cli2.OpenWritten" xml:space="preserve"><value>Mail nach {0} geschrieben</value></data>
+  <data name="Cli2.OutlookFound" xml:space="preserve"><value>Das klassische Outlook ist installiert.</value></data>
+  <data name="Cli2.OutlookMissing" xml:space="preserve"><value>Das klassische Outlook ist nicht installiert.</value></data>
+  <data name="Cli2.PstAddedOnce" xml:space="preserve"><value>PST-Datei als Konto „{0}“ für einen einmaligen Import hinzugefügt.</value></data>
+  <data name="Cli2.SetupDone" xml:space="preserve"><value>Einrichtung abgeschlossen.</value></data>
+  <data name="Cli2.SetupDry" xml:space="preserve"><value>Probelauf: Das würde die Einrichtung schreiben.</value></data>
+  <data name="Cli2.CancelNothing" xml:space="preserve"><value>Es läuft nichts.</value></data>
+  <data name="Help.Title" xml:space="preserve"><value>mailgrove: Mails archivieren, durchsuchen und verwalten, von der Kommandozeile</value></data>
+  <data name="Help.UsageLine" xml:space="preserve"><value>Aufruf: mailgrove &lt;Nomen&gt; &lt;Verb&gt; [Argumente] [Optionen]</value></data>
+  <data name="Help.Commands" xml:space="preserve"><value>Befehle:</value></data>
+  <data name="Help.GlobalOptions" xml:space="preserve"><value>Optionen für jeden Befehl:</value></data>
+  <data name="Help.Options" xml:space="preserve"><value>Optionen:</value></data>
+  <data name="Help.Usage" xml:space="preserve"><value>Aufruf:</value></data>
+  <data name="Help.ExitCodes" xml:space="preserve"><value>Exit-Codes: 0 ok, 1 Fehler, 2 falsche Eingabe, 3 teilweise erledigt oder belegt, 4 Archiv nicht erreichbar, 130 abgebrochen.</value></data>
+  <data name="Help.MoreHelp" xml:space="preserve"><value>Details: mailgrove &lt;Befehl&gt; --help. Passwörter nur über --password-stdin oder --password-env.</value></data>
+  <data name="Help.GroupTitle" xml:space="preserve"><value>Befehle von „{0}“:</value></data>
+  <data name="Help.GroupMore" xml:space="preserve"><value>Details: mailgrove {0} &lt;Verb&gt; --help</value></data>
+  <data name="Help.Opt.json" xml:space="preserve"><value>Ein JSON-Objekt auf stdout statt Text</value></data>
+  <data name="Help.Opt.yes" xml:space="preserve"><value>Gefährliche Aktionen ohne Rückfrage bestätigen</value></data>
+  <data name="Help.Opt.help" xml:space="preserve"><value>Diese Hilfe zeigen</value></data>
+  <data name="Help.Opt.settings" xml:space="preserve"><value>Eine andere settings.json benutzen</value></data>
+  <data name="Help.Opt.lang" xml:space="preserve"><value>Sprache der Ausgabe</value></data>
+  <data name="Help.Opt.dry-run" xml:space="preserve"><value>Zeigen, was passieren würde, nichts ändern</value></data>
+  <data name="Help.Opt.dry-run-delete" xml:space="preserve"><value>Nur das Löschen durchspielen</value></data>
+  <data name="Help.Opt.account" xml:space="preserve"><value>Nur dieses Konto</value></data>
+  <data name="Help.Opt.scheduled" xml:space="preserve"><value>Wie die geplante Aufgabe laufen</value></data>
+  <data name="Help.Opt.deep" xml:space="preserve"><value>Jede Datei lesen und prüfen</value></data>
+  <data name="Help.Opt.sample" xml:space="preserve"><value>Stichprobe (Standard)</value></data>
+  <data name="Help.Opt.limit" xml:space="preserve"><value>Höchstzahl an Ergebnissen</value></data>
+  <data name="Help.Opt.folder" xml:space="preserve"><value>Ordnerpfad</value></data>
+  <data name="Help.Opt.from" xml:space="preserve"><value>Frühestes Datum</value></data>
+  <data name="Help.Opt.to" xml:space="preserve"><value>Spätestes Datum</value></data>
+  <data name="Help.Opt.out" xml:space="preserve"><value>Zieldatei</value></data>
+  <data name="Help.Opt.text-only" xml:space="preserve"><value>HTML weglassen</value></data>
+  <data name="Help.Opt.no-launch" xml:space="preserve"><value>Nur die Datei schreiben, nicht öffnen</value></data>
+  <data name="Help.Opt.host" xml:space="preserve"><value>Servername</value></data>
+  <data name="Help.Opt.port" xml:space="preserve"><value>Port</value></data>
+  <data name="Help.Opt.ssl" xml:space="preserve"><value>Verschlüsselte Verbindung</value></data>
+  <data name="Help.Opt.no-ssl" xml:space="preserve"><value>Unverschlüsselte Verbindung (nur für einen vertrauten Testserver)</value></data>
+  <data name="Help.Opt.name" xml:space="preserve"><value>Anzeigename</value></data>
+  <data name="Help.Opt.id" xml:space="preserve"><value>Kennung (Buchstaben, Ziffern, Bindestriche)</value></data>
+  <data name="Help.Opt.email" xml:space="preserve"><value>E-Mail-Adresse</value></data>
+  <data name="Help.Opt.user" xml:space="preserve"><value>Benutzername</value></data>
+  <data name="Help.Opt.password-stdin" xml:space="preserve"><value>Passwort von der Standardeingabe lesen (eine Zeile)</value></data>
+  <data name="Help.Opt.password-env" xml:space="preserve"><value>Passwort aus dieser Umgebungsvariablen lesen</value></data>
+  <data name="Help.Opt.once" xml:space="preserve"><value>Einmalig importieren, nie daraus löschen</value></data>
+  <data name="Help.Opt.enable" xml:space="preserve"><value>Einschalten</value></data>
+  <data name="Help.Opt.disable" xml:space="preserve"><value>Ausschalten</value></data>
+  <data name="Help.Opt.exclude-folder" xml:space="preserve"><value>Diesen Ordner auslassen (mehrfach möglich)</value></data>
+  <data name="Help.Opt.clear-excluded" xml:space="preserve"><value>Wieder alle Ordner archivieren</value></data>
+  <data name="Help.Opt.remove-credential" xml:space="preserve"><value>Auch das gespeicherte Passwort entfernen</value></data>
+  <data name="Help.Opt.store-id" xml:space="preserve"><value>Outlook-Speicher-Kennung (aus account discover)</value></data>
+  <data name="Help.Opt.store-path" xml:space="preserve"><value>Outlook-Speicherdatei</value></data>
+  <data name="Help.Opt.kind" xml:space="preserve"><value>local, smb oder imap</value></data>
+  <data name="Help.Opt.path" xml:space="preserve"><value>Ordner- oder Freigabepfad</value></data>
+  <data name="Help.Opt.optional" xml:space="preserve"><value>Nicht erforderlich für das Löschen</value></data>
+  <data name="Help.Opt.required" xml:space="preserve"><value>Erforderlich für das Löschen</value></data>
+  <data name="Help.Opt.base-folder" xml:space="preserve"><value>IMAP-Basisordner</value></data>
+  <data name="Help.Opt.size-mb" xml:space="preserve"><value>Größe der Testdatei in MB</value></data>
+  <data name="Help.Opt.at" xml:space="preserve"><value>Uhrzeit, HH:mm</value></data>
+  <data name="Help.Opt.archive-older-than" xml:space="preserve"><value>Nur Mails archivieren, die älter als so viele Tage sind</value></data>
+  <data name="Help.Opt.delete" xml:space="preserve"><value>Nach dem Archivieren aus der Quelle löschen</value></data>
+  <data name="Help.Opt.no-delete" xml:space="preserve"><value>Nicht aus der Quelle löschen</value></data>
+  <data name="Help.Opt.delete-older-than" xml:space="preserve"><value>Nur Mails löschen, die älter als so viele Tage sind (mindestens 1)</value></data>
+  <data name="Help.Opt.permanent" xml:space="preserve"><value>Endgültig löschen statt in Gelöschte Elemente zu verschieben</value></data>
+  <data name="Help.Opt.no-permanent" xml:space="preserve"><value>In Gelöschte Elemente verschieben</value></data>
+  <data name="Help.Opt.lines" xml:space="preserve"><value>Anzahl der Zeilen</value></data>
+  <data name="Help.Opt.licenses" xml:space="preserve"><value>Die Lizenztexte zeigen</value></data>
+  <data name="Help.Opt.storage" xml:space="preserve"><value>Speicherordner oder Freigabe</value></data>
+  <data name="Help.Opt.imap-host" xml:space="preserve"><value>IMAP-Server des ersten Kontos</value></data>
+  <data name="Help.Opt.imap-port" xml:space="preserve"><value>IMAP-Port</value></data>
+  <data name="Help.Opt.pst" xml:space="preserve"><value>PST-Datei zum Archivieren</value></data>
+  <data name="Help.Opt.pst-once" xml:space="preserve"><value>PST einmalig importieren</value></data>
+  <data name="Help.Opt.schedule" xml:space="preserve"><value>hourly, daily oder manual</value></data>
+  <data name="Help.Opt.accept-defaults" xml:space="preserve"><value>Nichts weiter setzen, Standardwerte nehmen</value></data>
+  <data name="Help.setup" xml:space="preserve"><value>Speicherort, ein Konto und den Zeitplan ohne Rückfragen einrichten</value></data>
+  <data name="Help.restore" xml:space="preserve"><value>Einstellungen und Index aus einem Archivordner wiederherstellen, nach dem Verlust des PCs</value></data>
+  <data name="Help.account.list" xml:space="preserve"><value>Die eingerichteten Konten auflisten</value></data>
+  <data name="Help.account.show" xml:space="preserve"><value>Ein Konto zeigen</value></data>
+  <data name="Help.account.add.imap" xml:space="preserve"><value>Ein IMAP-Konto hinzufügen</value></data>
+  <data name="Help.account.add.pst" xml:space="preserve"><value>Eine PST-Datei hinzufügen, laufend oder einmalig</value></data>
+  <data name="Help.account.add.outlook" xml:space="preserve"><value>Einen Outlook-Speicher hinzufügen</value></data>
+  <data name="Help.account.set" xml:space="preserve"><value>Ein Konto ändern</value></data>
+  <data name="Help.account.remove" xml:space="preserve"><value>Ein Konto aus den Einstellungen entfernen</value></data>
+  <data name="Help.account.test" xml:space="preserve"><value>Prüfen, ob ein Konto lesbar ist</value></data>
+  <data name="Help.account.discover" xml:space="preserve"><value>Die Konten des klassischen Outlook-Profils finden</value></data>
+  <data name="Help.account.group.merge" xml:space="preserve"><value>Konten als ein Konto zeigen</value></data>
+  <data name="Help.account.group.unmerge" xml:space="preserve"><value>Ein Konto aus seiner Gruppe nehmen</value></data>
+  <data name="Help.account.group.rename" xml:space="preserve"><value>Eine Kontogruppe umbenennen</value></data>
+  <data name="Help.storage.list" xml:space="preserve"><value>Die Speicherorte auflisten</value></data>
+  <data name="Help.storage.add" xml:space="preserve"><value>Einen Speicherort hinzufügen (Ordner, Freigabe oder IMAP)</value></data>
+  <data name="Help.storage.set" xml:space="preserve"><value>Einen Speicherort ändern</value></data>
+  <data name="Help.storage.remove" xml:space="preserve"><value>Einen Speicherort aus den Einstellungen entfernen</value></data>
+  <data name="Help.storage.test" xml:space="preserve"><value>Erreichbarkeit, Rechte und Tempo testen</value></data>
+  <data name="Help.storage.analyze" xml:space="preserve"><value>Einen Speicherort vor dem Hinzufügen ansehen</value></data>
+  <data name="Help.storage.refill" xml:space="preserve"><value>Fehlende Archivdateien auf einen Speicherort kopieren</value></data>
+  <data name="Help.storage.status" xml:space="preserve"><value>Zeigen, was jeder Speicherort hat und was ihm fehlt</value></data>
+  <data name="Help.schedule.show" xml:space="preserve"><value>Den Zeitplan zeigen</value></data>
+  <data name="Help.schedule.set" xml:space="preserve"><value>Den Zeitplan setzen: hourly, daily oder manual</value></data>
+  <data name="Help.retention.show" xml:space="preserve"><value>Die Aufbewahrungs-Einstellungen zeigen</value></data>
+  <data name="Help.retention.set" xml:space="preserve"><value>Archivierungsalter und das Löschen aus der Quelle ändern</value></data>
+  <data name="Help.config.show" xml:space="preserve"><value>Alle Einstellungen zeigen</value></data>
+  <data name="Help.config.get" xml:space="preserve"><value>Eine Einstellung zeigen</value></data>
+  <data name="Help.config.set" xml:space="preserve"><value>Eine einfache Einstellung ändern</value></data>
+  <data name="Help.config.export" xml:space="preserve"><value>Die Einstellungen in eine Datei schreiben</value></data>
+  <data name="Help.config.import" xml:space="preserve"><value>Die Einstellungen durch eine Datei ersetzen</value></data>
+  <data name="Help.config.validate" xml:space="preserve"><value>Die Einstellungen oder eine Einstellungsdatei prüfen</value></data>
+  <data name="Help.credential.set" xml:space="preserve"><value>Ein Passwort im Windows-Anmeldeinformationsspeicher ablegen</value></data>
+  <data name="Help.credential.remove" xml:space="preserve"><value>Ein gespeichertes Passwort entfernen</value></data>
+  <data name="Help.credential.test" xml:space="preserve"><value>Mit dem gespeicherten Passwort anmelden</value></data>
+  <data name="Help.run" xml:space="preserve"><value>Jetzt archivieren</value></data>
+  <data name="Help.cancel" xml:space="preserve"><value>Einen laufenden Befehl bitten, anzuhalten</value></data>
+  <data name="Help.status" xml:space="preserve"><value>Den letzten Lauf, die Speicherorte und die letzten Läufe zeigen</value></data>
+  <data name="Help.runs.list" xml:space="preserve"><value>Die letzten Läufe auflisten</value></data>
+  <data name="Help.runs.show" xml:space="preserve"><value>Einen Lauf mit seinen Fehlern zeigen</value></data>
+  <data name="Help.log.tail" xml:space="preserve"><value>Das Ende des neuesten Protokolls zeigen</value></data>
+  <data name="Help.search" xml:space="preserve"><value>Das Archiv durchsuchen</value></data>
+  <data name="Help.preview" xml:space="preserve"><value>Eine archivierte Mail zeigen</value></data>
+  <data name="Help.extract" xml:space="preserve"><value>Eine archivierte Mail in eine Datei speichern</value></data>
+  <data name="Help.open" xml:space="preserve"><value>Eine archivierte Mail in Outlook oder der Mail-App öffnen</value></data>
+  <data name="Help.verify" xml:space="preserve"><value>Das Archiv prüfen</value></data>
+  <data name="Help.index.rebuild" xml:space="preserve"><value>Den Suchindex aus dem Archiv neu aufbauen</value></data>
+  <data name="Help.index.status" xml:space="preserve"><value>Den Zustand des Suchindex zeigen</value></data>
+  <data name="Help.addin.status" xml:space="preserve"><value>Die Registrierung des Outlook-Add-ins zeigen</value></data>
+  <data name="Help.addin.enable" xml:space="preserve"><value>Das Outlook-Add-in registrieren</value></data>
+  <data name="Help.addin.disable" xml:space="preserve"><value>Das Outlook-Add-in entfernen</value></data>
+  <data name="Help.addin.register" xml:space="preserve"><value>Das Outlook-Add-in und das Link-Protokoll registrieren</value></data>
+  <data name="Help.addin.unregister" xml:space="preserve"><value>Das Outlook-Add-in und das Link-Protokoll entfernen</value></data>
+  <data name="Help.autostart.on" xml:space="preserve"><value>Mailgrove mit Windows starten</value></data>
+  <data name="Help.autostart.off" xml:space="preserve"><value>Mailgrove nicht mit Windows starten</value></data>
+  <data name="Help.hotkey.set" xml:space="preserve"><value>Das Tastenkürzel der Schnellsuche setzen</value></data>
+  <data name="Help.language.set" xml:space="preserve"><value>Die Sprache setzen: system, en oder de</value></data>
+  <data name="Help.update.check" xml:space="preserve"><value>Nach einer neuen Version suchen</value></data>
+  <data name="Help.update.apply" xml:space="preserve"><value>Eine neue Version installieren</value></data>
+  <data name="Help.version" xml:space="preserve"><value>Die Version zeigen</value></data>
+  <data name="Help.about" xml:space="preserve"><value>Über Mailgrove</value></data>
+</root>

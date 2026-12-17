@@ -1,0 +1,117 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Mailgrove.App.Helpers;
+using Mailgrove.App.Services;
+
+namespace Mailgrove.App.ViewModels;
+
+/// <summary>Shell state: status bar and tray text.</summary>
+public sealed partial class MainViewModel : ObservableObject
+{
+    private readonly IRunService _run;
+    private readonly ISettingsService _settings;
+    private readonly IStorageService _storage;
+    private readonly UiContext _ui = new();
+    private readonly System.Threading.Timer _storageTimer;
+    private bool _storageKnown;
+
+    public MainViewModel(IRunService run, ArchiveViewModel archive, ISettingsService settings, IStorageService storage)
+    {
+        _run = run;
+        _settings = settings;
+        _storage = storage;
+        Archive = archive;
+        _run.StatusChanged += (_, s) => _ui.Post(() => Apply(s));
+        _settings.Changed += (_, _) => _ = RefreshStorageAsync();
+        Apply(_run.Status);
+        // Reachability of the storage targets: now, after every settings change and then once a minute.
+        _storageTimer = new System.Threading.Timer(_ => _ = RefreshStorageAsync(), null, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+    }
+
+    public void StopStorageChecks() => _storageTimer.Dispose();
+
+    /// <summary>"2/2 storage locations reachable" (or "1/2 …"); a missing required target turns the status bar icon red.</summary>
+    private async Task RefreshStorageAsync()
+    {
+        try
+        {
+            var settings = _settings.Current;
+            var statuses = await _storage.GetStatusAsync(settings, CancellationToken.None);
+            var enabled = statuses.Where(s => s.Target.Enabled).ToList();
+            var reachable = enabled.Count(s => s.Reachable);
+            var disabled = statuses.Count - enabled.Count;
+            _ui.Post(() =>
+            {
+                _storageKnown = true;
+                ShareReachable = enabled.Count > 0 && reachable == enabled.Count;
+                ShareText = Formatting.StorageText(reachable, enabled.Count, disabled);
+                StatusText = ComposeStatus();
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ui.Post(() => { _storageKnown = true; ShareReachable = false; ShareText = L10n.Get("Main.StorageUnknown"); StatusText = ComposeStatus(); });
+        }
+    }
+
+    /// <summary>The run phases of the engine ("Enumerate", "Flush", "Delete") in words.</summary>
+    internal static string PhaseText(string phase) => phase switch
+    {
+        "Enumerate" => L10n.Get("Phase.Enumerate"), "Flush" => L10n.Get("Phase.Flush"), "Delete" => L10n.Get("Phase.Delete"), _ => phase,
+    };
+
+    private string ComposeStatus() => string.Join(" · ", new[] { LastRunText, NewMailsText, ShareText }.Where(x => x.Length > 0));
+
+    public ArchiveViewModel Archive { get; }
+
+    [ObservableProperty] private string _statusText = "";
+    [ObservableProperty] private bool _isRunning;
+    [ObservableProperty] private bool _isProgressIndeterminate;
+    [ObservableProperty] private double _progressValue;
+    [ObservableProperty] private string _progressText = "";
+    [ObservableProperty] private bool _shareReachable = true;
+    [ObservableProperty] private string _shareText = "";
+    [ObservableProperty] private string _newMailsText = "";
+    [ObservableProperty] private string _lastRunText = "";
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(StartRunCommand))] private bool _canStart = true;
+
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private Task StartRunAsync() => _run.StartAsync(CancellationToken.None);
+
+    [RelayCommand]
+    private void CancelRun() => _run.Cancel();
+
+    private bool _wasRunning;
+
+    private void Apply(RunStatus s)
+    {
+        // The agent changed the index while running: reload folder tree and hit list when a run (also a scheduled one) ends.
+        if (_wasRunning && !s.IsRunning) { _ = Archive.InitializeAsync(); _ = RefreshStorageAsync(); }
+        _wasRunning = s.IsRunning;
+        IsRunning = s.IsRunning;
+        CanStart = !s.IsRunning;
+        // Until the storage check has answered, the last run's view of the share is shown.
+        if (!_storageKnown)
+        {
+            ShareReachable = s.ShareReachable;
+            ShareText = s.ShareReachable ? L10n.Get("Main.Reachable") : L10n.Get("Main.NotReachable");
+        }
+        LastRunText = s.LastRun is null ? L10n.Get("Main.NoRun") : L10n.Format("Main.LastRun", Formatting.RelativeDay(s.LastRun.Finished));
+        NewMailsText = s.LastRun is null ? "" : L10n.Format("Main.NewCount", Formatting.Count(s.LastRun.Added));
+        if (s.IsRunning && s.Progress is { } p)
+        {
+            IsProgressIndeterminate = p.Total is null or 0;
+            ProgressValue = p.Total is > 0 ? 100.0 * p.Processed / p.Total.Value : 0;
+            // A sync reports bytes: "Sync → Office NAS: 38 %".
+            ProgressText = p.Phase == "sync"
+                ? L10n.Format("Main.SyncTo", p.AccountId) + (p.Total is > 0 ? $": {(100.0 * p.Processed / p.Total.Value).ToString("0", Mailgrove.Localization.Loc.Culture)} %" : "")
+                : $"{p.AccountId}: {PhaseText(p.Phase)} {Formatting.Count(p.Processed)}" + (p.Total is { } t ? " " + L10n.Format("Main.OfTotal", Formatting.Count(t)) : "");
+        }
+        else if (s.IsRunning)
+        {
+            IsProgressIndeterminate = true;
+            ProgressText = L10n.Get("Main.Starting");
+        }
+        StatusText = ComposeStatus();
+    }
+}

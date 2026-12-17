@@ -1,0 +1,110 @@
+<UserControl
+    x:Class="Mailgrove.App.Views.ReadingPane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Mailgrove.App.ViewModels"
+    xmlns:helpers="using:Mailgrove.App.Helpers"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    Loaded="OnLoaded" ActualThemeChanged="OnThemeChanged">
+
+  <Grid>
+    <!-- Empty state -->
+    <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+      <FontIcon Glyph="&#xE715;" FontSize="40" Foreground="{ThemeResource TextFillColorDisabledBrush}" />
+      <TextBlock x:Uid="Reading_NoMessageSelected"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+    </StackPanel>
+
+    <Grid x:Uid="Reading_MessageRegion" x:Name="MessageGrid" Visibility="Collapsed">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <CommandBar Grid.Row="0" DefaultLabelPosition="Right" Background="Transparent" IsOpen="False" HorizontalAlignment="Left">
+        <AppBarButton x:Uid="Reading_OpenInOutlook" x:Name="OpenOutlookButton"  Click="OpenOutlook_Click">
+          <AppBarButton.Icon><FontIcon Glyph="&#xE8A7;" /></AppBarButton.Icon>
+        </AppBarButton>
+        <AppBarButton x:Uid="Reading_SaveAttachment" x:Name="SaveAttachmentButton"  Click="SaveAttachment_Click"
+                      IsEnabled="{x:Bind ViewModel.HasAttachments, Mode=OneWay}">
+          <AppBarButton.Icon><FontIcon Glyph="&#xE74E;" /></AppBarButton.Icon>
+        </AppBarButton>
+        <AppBarButton x:Uid="Reading_ExportAsFile"  Click="Export_Click">
+          <AppBarButton.Icon><FontIcon Glyph="&#xE78C;" /></AppBarButton.Icon>
+        </AppBarButton>
+      </CommandBar>
+
+      <!-- Header -->
+      <StackPanel Grid.Row="1" Padding="16,0,16,10" Spacing="4">
+        <TextBlock helpers:HighlightedText.Markup="{x:Bind ViewModel.SubjectMarkup, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"
+                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+        <Grid ColumnSpacing="8" RowSpacing="2">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="48" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+          <TextBlock x:Uid="Reading_From"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBlock x:Uid="Reading_FromValue" Grid.Column="1" Text="{x:Bind ViewModel.From, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+          <TextBlock x:Uid="Reading_On" Grid.Row="1"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBlock x:Uid="Reading_ToValue" Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.To, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+          <TextBlock x:Uid="Reading_Date" Grid.Row="2"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBlock x:Uid="Reading_DateValue" Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.DateText, Mode=OneWay}" />
+        </Grid>
+        <ItemsRepeater x:Name="AttachmentRepeater" ItemsSource="{x:Bind ViewModel.Attachments}" Margin="0,6,0,0"
+                       Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasAttachments), Mode=OneWay}">
+          <ItemsRepeater.Layout>
+            <controls:UniformGridLayout MinItemWidth="300" MinColumnSpacing="8" MinRowSpacing="6" ItemsStretch="None" />
+          </ItemsRepeater.Layout>
+          <ItemsRepeater.ItemTemplate>
+            <DataTemplate x:DataType="vm:AttachmentItem">
+              <Button x:Uid="Reading_SaveAttachment2" Click="AttachmentChip_Click" Tag="{x:Bind}" CornerRadius="14" Padding="10,4"
+                      >
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon Glyph="&#xE723;" FontSize="13" />
+                  <TextBlock Text="{x:Bind Display}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsRepeater.ItemTemplate>
+        </ItemsRepeater>
+      </StackPanel>
+
+      <InfoBar x:Uid="Reading_ExternalContentBlocked" Grid.Row="2" x:Name="RemoteBar" Severity="Informational"
+                IsClosable="False" Margin="12,0,12,6"
+               IsOpen="{x:Bind ViewModel.ShowRemoteBlockedInfo, Mode=OneWay}"
+               Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowRemoteBlockedInfo), Mode=OneWay}">
+        <InfoBar.ActionButton>
+          <Button x:Uid="Reading_Load"  Click="LoadRemote_Click" />
+        </InfoBar.ActionButton>
+      </InfoBar>
+
+      <InfoBar Grid.Row="3" Severity="{x:Bind helpers:Vis.Severity(ViewModel.NoticeIsError), Mode=OneWay}"
+               Message="{x:Bind ViewModel.Notice, Mode=OneWay}" Margin="12,0,12,6"
+               IsOpen="{x:Bind helpers:Vis.HasText(ViewModel.Notice), Mode=OneWay}"
+               Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.Notice), Mode=OneWay}" />
+
+      <Grid Grid.Row="4" Margin="12,0,12,12">
+        <Border x:Name="WebFrame" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="White">
+          <WebView2 x:Name="Web" />
+        </Border>
+        <!-- No WebView2 runtime (or it failed to start): plain text view (C-01). -->
+        <Grid x:Name="TextFallback" Visibility="Collapsed" RowSpacing="8">
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+          <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
+                   Message="{x:Bind ViewModel.TextOnlyNotice, Mode=OneWay}">
+            <InfoBar.ActionButton>
+              <Button x:Uid="Reading_OpenInDefaultApp" Click="OpenDefaultApp_Click" />
+            </InfoBar.ActionButton>
+          </InfoBar>
+          <TextBox x:Uid="Reading_PlainTextBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                   Text="{x:Bind ViewModel.PlainText, Mode=OneWay}" />
+        </Grid>
+        <ProgressRing IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" Width="32" Height="32"
+                      Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsLoading), Mode=OneWay}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <TextBlock Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                   Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.ErrorText), Mode=OneWay}" Margin="12" TextWrapping="Wrap" />
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>
