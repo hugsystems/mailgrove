@@ -206,10 +206,11 @@ public sealed partial class ImportViewModel : ObservableObject
 
     private void Report(RunProgress p)
     {
-        Done = p.Processed;
+        // The start point first: whoever sees the new Done (the view, a test) must find the time of the first report already set.
+        _firstReport ??= (p.Processed, _clock.GetUtcNow());
         Total = p.Total ?? Analysis?.MailCount ?? 0;
         _lastTotal = Total;
-        _firstReport ??= (Done, _clock.GetUtcNow());
+        Done = p.Processed;
         Percent = Total > 0 ? Math.Clamp(100.0 * Done / Total, 0, 100) : 0;
         Tick();
     }
