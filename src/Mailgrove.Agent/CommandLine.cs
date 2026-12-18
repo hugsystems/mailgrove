@@ -16,7 +16,7 @@ public static class CommandLine
     {
         ["run"] = new(["account"], ["scheduled", "dry-run-delete"], false, false, []),
         ["import-pst"] = new(["account", "address"], ["analyze", "json"], true, true, []),
-        ["verify"] = new([], ["deep"], false, false, []),
+        ["verify"] = new([], ["deep", "full", "sample", "dry-run", "estimate"], false, false, []),
         ["rebuild-index"] = new([], [], false, false, []),
         ["search"] = new(["limit", "account", "folder", "from", "to"], ["json"], true, true, []),
         ["extract"] = new(["out"], [], true, true, ["out"]),
@@ -35,7 +35,8 @@ public static class CommandLine
           run [--account <id>] [--scheduled] [--dry-run-delete]   Archive run (--dry-run-delete: rehearse the deleting only)
           import-pst <path> [--address <email>] [--analyze]       One-time PST import as an import entry (not an account);
                                                                   the same file again continues. --analyze: mails, size, folders, time.
-          verify [--deep]                                         Check the archive; one line per storage location
+          verify [--deep|--full] [--dry-run --estimate]           Check the archive; one line per storage location.
+                                                                  --full --dry-run --estimate: read 1 % and say how long a full check takes
           rebuild-index                                           Rebuild the search index from the archive
           search [--json] [--limit <n>] [--account <id>] [--folder <path>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] "<query>"
                                                                   Search the index. --json: one JSON object (schema 1) on stdout,

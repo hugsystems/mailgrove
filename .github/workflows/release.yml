@@ -148,7 +148,7 @@ jobs:
           # The agent first: the app build copies its output next to the app (see README). The version goes into all assemblies.
           dotnet build src/Mailgrove.Agent -c Release -p:Platform=x64 -p:Version="$VERSION"
           dotnet publish src/Mailgrove.App -c Release -p:Platform=x64 -r win-x64 -p:Version="$VERSION" -o publish
-          test -f publish/Mailgrove.App.exe -a -f publish/Mailgrove.Agent.exe -a -f publish/mailgrove.exe \
+          test -f publish/Mailgrove.exe -a -f publish/Mailgrove.com -a -f publish/Mailgrove.Agent.exe \
                -a -f publish/outlook-addin/Mailgrove.OutlookAddin.dll
 
       - name: Check signing secrets
@@ -189,7 +189,9 @@ jobs:
         if: steps.signing.outputs.enabled == 'true'
         run: |
           set -euo pipefail
-          test -f signed/Mailgrove.App.exe
+          test -f signed/Mailgrove.exe
+          # SignPath signs what its artifact configuration lists: fail if a shipped program came back unsigned.
+          pwsh -NoProfile -Command "\$bad = Get-AuthenticodeSignature signed/Mailgrove.exe, signed/Mailgrove.com, signed/Mailgrove.Agent.exe | Where-Object Status -ne 'Valid'; if (\$bad) { \$bad | Format-Table Path, Status; exit 1 }"
           rm -rf publish
           mv signed publish
 
@@ -205,13 +207,27 @@ jobs:
           vpk download github --repoUrl "https://github.com/$GITHUB_REPOSITORY" -o Releases || echo "No earlier release to download."
           # The pack id is the install folder name (%LOCALAPPDATA%\Mailgrove.App). It must not be "Mailgrove": that folder holds the
           # user's settings and archive index, and the uninstaller deletes the whole install folder.
-          vpk pack --packId Mailgrove.App --packVersion "$VERSION" --packDir publish --mainExe Mailgrove.App.exe \
+          # Velopack's delta patch (Update.exe 1.2.161, already on every client) compares file names case-sensitively: a file renamed only
+          # in case (1.1.0 "mailgrove.exe" -> 1.2.0 "Mailgrove.exe") is overwritten and then deleted as "removed", and the rebuilt package
+          # is not checksummed. Such a release ships without a delta; clients then download the full package, which is checksummed.
+          delta=BestSpeed
+          prev="$(ls -1 Releases/Mailgrove.App-*-full.nupkg 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$prev" ]; then
+            old_names="$(unzip -Z1 "$prev" | grep '^lib/app/' | sed 's#^lib/app/##' | sort -u)"
+            new_names="$(cd publish && find . -type f | sed 's#^\./##' | sort -u)"
+            clash="$(comm -3 <(echo "$old_names") <(echo "$new_names") | tr -d '\t' | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
+            if [ -n "$clash" ]; then
+              echo "::warning::Files renamed only in case since $(basename "$prev"): $clash. Packing without a delta."
+              delta=None
+            fi
+          fi
+          vpk pack --packId Mailgrove.App --packVersion "$VERSION" --packDir publish --mainExe Mailgrove.exe \
             --packTitle Mailgrove --packAuthors "Hug Systems" --icon src/Mailgrove.App/Assets/mailgrove.ico \
-            --releaseNotes notes.md --msi --instLocation Either -o Releases
+            --releaseNotes notes.md --msi --instLocation Either --delta "$delta" -o Releases
           # Names for people: the files that are not part of the update feed get the product name.
-          mv Releases/Mailgrove.App-win-Setup.exe Releases/Mailgrove-win-Setup.exe
-          mv Releases/Mailgrove.App-win-Portable.zip Releases/Mailgrove-win-Portable.zip
-          mv Releases/Mailgrove.App-win.msi Releases/Mailgrove-win-Setup.msi
+          mv Releases/Mailgrove.App-win-Setup.exe Releases/Mailgrove-Setup.exe
+          mv Releases/Mailgrove.App-win-Portable.zip Releases/Mailgrove-Portable.zip
+          mv Releases/Mailgrove.App-win.msi Releases/Mailgrove-Setup.msi
           ls -l Releases
 
       - name: Upload, check and publish
@@ -229,14 +245,14 @@ jobs:
           for f in Releases/*; do
             name="$(basename "$f")"
             case "$name" in
-              Mailgrove.App-"$VERSION"-*.nupkg|releases.win.json|assets.win.json|RELEASES|Mailgrove-win-*) ;;
+              Mailgrove.App-"$VERSION"-*.nupkg|releases.win.json|assets.win.json|RELEASES|Mailgrove-Setup.exe|Mailgrove-Setup.msi|Mailgrove-Portable.zip) ;;
               *) continue ;;
             esac
             gh api -X POST "https://uploads.github.com/$api/$id/assets?name=$name" -H 'Content-Type: application/octet-stream' --input "$f" --silent
           done
           have="$(gh api "$api/$id" --jq '.assets[].name')"
           echo "$have"
-          for name in Mailgrove-win-Setup.exe Mailgrove-win-Portable.zip Mailgrove-win-Setup.msi releases.win.json "Mailgrove.App-$VERSION-full.nupkg"; do
+          for name in Mailgrove-Setup.exe Mailgrove-Portable.zip Mailgrove-Setup.msi releases.win.json "Mailgrove.App-$VERSION-full.nupkg"; do
             grep -Fxq "$name" <<< "$have" || { echo "::error::Missing release asset $name"; exit 1; }
           done
           gh api -X PATCH "$api/$id" -F draft=false -f make_latest=true --silent
@@ -263,8 +279,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir dl
-          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern Mailgrove-win-Setup.exe --dir dl
-          python Scripts/winget/make_manifest.py "$VERSION" dl/Mailgrove-win-Setup.exe winget "$(date -u +%F)"
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern Mailgrove-Setup.exe --dir dl
+          python Scripts/winget/make_manifest.py "$VERSION" dl/Mailgrove-Setup.exe winget "$(date -u +%F)"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

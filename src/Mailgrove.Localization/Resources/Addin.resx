@@ -95,6 +95,5 @@
   <data name="Save.FilterEml" xml:space="preserve"><value>Email (*.eml)|*.eml|All files (*.*)|*.*</value></data>
   <data name="Save.FilterMsg" xml:space="preserve"><value>Outlook message (*.msg)|*.msg|All files (*.*)|*.*</value></data>
   <data name="Save.Title" xml:space="preserve"><value>Save email as file</value></data>
-  <data name="Pane.InOutlook" xml:space="preserve"><value>Selected in Outlook. Outlook's reading pane shows this email.</value></data>
-  <data name="Pane.BackToOrigin" xml:space="preserve"><value>Back to where I was</value></data>
+  <data name="Pane.OutlookFailed" xml:space="preserve"><value>Outlook couldn't show this email. Double-click to open the archived copy.</value></data>
 </root>

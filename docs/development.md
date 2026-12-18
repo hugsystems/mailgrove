@@ -50,7 +50,9 @@ Publish (self-contained, win-x64):
 dotnet publish src/Mailgrove.App -c Release -p:Platform=x64 -r win-x64 -o publish
 ```
 
-The `publish` folder holds the app, the agent (`Mailgrove.Agent.exe`, plus `mailgrove.exe` as the command line name), the Outlook add-in in `outlook-addin\`, and `LICENSE.txt` and `THIRD-PARTY-NOTICES.md`. Settings › About links both license files.
+The `publish` folder holds the app (`Mailgrove.exe`, window and command line), `Mailgrove.com` (the console program a terminal starts for `mailgrove`), the internal agent (`Mailgrove.Agent.exe`), the Outlook add-in in `outlook-addin\`, and `LICENSE.txt` and `THIRD-PARTY-NOTICES.md`. Settings › About links both license files.
+
+**Why there is also `Mailgrove.com`.** `Mailgrove.exe` is a window program, and a terminal does not wait for those, so `mailgrove status` would return the prompt at once and the output would arrive late. `Mailgrove.com` is a small console program with the same name (like Visual Studio's `devenv.com`). A terminal looks for `.com` before `.exe`, so `mailgrove` finds it and waits for it, and `mailgrove status --json > x.json` or `mailgrove status | findstr ok` work like for any console program. If you start `Mailgrove.exe` itself from a terminal, it attaches to that terminal's console and keeps redirected output as it is, but a `cmd` prompt still does not wait for it (use `start /wait Mailgrove.exe status`).
 
 Contributing, code style and the CI checks: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -66,7 +68,7 @@ Contributing, code style and the CI checks: [CONTRIBUTING.md](../CONTRIBUTING.md
 
 ## Run
 
-App: `src\Mailgrove.App\bin\x64\Debug\net8.0-windows10.0.19041.0\win-x64\Mailgrove.App.exe`
+App: `src\Mailgrove.App\bin\x64\Debug\net8.0-windows10.0.19041.0\win-x64\Mailgrove.exe`
 
 App options:
 
@@ -195,6 +197,45 @@ mailgrove retention set --delete --yes          # deleting always needs --yes wi
 - **Passwords** never go on the command line: `--password-stdin` or `--password-env NAME`. They are kept in the Windows Credential Manager and never appear in `settings.json`, output or logs.
 - **Dangerous actions** (turning on deleting, config import, removing accounts or storage locations, restore over existing settings) need `--yes` without a terminal and refuse with exit code 2 otherwise. The safety rules are those of the window.
 - **Reference:** [docs/cli.md](cli.md) (all commands, JSON output, "GUI action → CLI command" table), [docs/deployment.md](deployment.md) (unattended setup and silent install).
+
+## Archive check (hash check)
+
+- **Scheduled:** after a scheduled archive run, in the same process and under the same run lock (never together with an archive run), `VerificationPlanner` decides per pack target: *full* (never checked, every `FullEveryDays`, after a failure, or while a cursor is open), *sample* (every `SampleEveryDays`: all packs of the last `SampleRecentDays` plus `SamplePercent` % random older ones) or nothing. Checks read and hash every entry (`deep`). An unreachable target is postponed; it is not a failed check.
+- **State:** `verify-state.json` in the local data folder (per target: last sample, last full, last result, first problem, cursor). It is shown in Settings › Maintenance and in `mailgrove status` (text and `verification` in `--json`): last check, result, next due date.
+- **Gentle:** background priority (CPU and disk, `PROCESS_MODE_BACKGROUND_BEGIN`) for the check phase, read throttle `MaxMegabytesPerSecond` (default 40 MB/s, 0 = unlimited), cancellable with the run (Ctrl+C / Cancel). One run checks for at most `MaxMinutesPerRun` (default 20); a full check that is not finished continues after its **cursor** (last pack id) in the next run. The budget is checked between packs, so a started pack is always finished.
+- **Failure:** the run ends with an error (`Archive check failed on …`), the status bar and tray text show a warning, and **deleting from the sources is paused** (`allowDelete = false`, with a notice in the run) until a check passes. A failed target is read completely again by the next scheduled run; a manual `verify --deep` / Settings › "Check archive now" with *thorough* that passes also lifts the pause. A target that is no longer configured does not block.
+- **Chain check:** every verify also calls the GoBD chain check (`GobdChainCheck`) per reachable pack target; it does nothing where GoBD was never used.
+- **Estimate:** `mailgrove verify --full --dry-run --estimate` reads about 1 % of the bytes of each pack target (random packs, at least one), hashes them like a full check and extrapolates. It writes nothing.
+
+### Measurements (W4 P3, scratch data only)
+
+Generated archive: 9 899 mails (7.9 GB raw, 60 % text that compresses, 40 % random bytes), 16 packs, **5 056 MB on disk**, deflate "fastest" as in a real archive. PC: i5-13600K, Samsung 990 PRO NVMe, Windows 11. Speeds are MB per second of pack file read, deep check (read, inflate, SHA-256 of every mail). The check is **CPU bound** (inflate + SHA-256, one thread) on this PC, not disk bound.
+
+| Case | Full check of 5 056 MB | MB/s | 1 % estimate said |
+| --- | --- | --- | --- |
+| Local NVMe, file cache warm | 26.3 s | 192 | 29 s |
+| Local NVMe, cold (cache flushed by writing 50 GB) | 35.7 s | 141 | 36 s |
+| SMB loopback `\\localhost\c$\…`, cold | 36.9 s | 137 | 43 s |
+| SMB loopback, warm | 34.3 s | 147 | – |
+| Demo-sized archive (98 MB, 1 pack) | 0.5 s | 197 | 1 s |
+
+The flat check (ZIP directory and journal only) of the 5 GB archive takes 0.1 s local and 0.3 s over SMB.
+
+**SMB loopback is not a NAS.** It goes through the Windows SMB stack but has no network wire and no NAS disk, so it only shows that the SMB layer costs little. No real network share was measured (no NAS on this PC that may be used; creating a share needs admin). The NAS rows below are **calculated, not measured**, from assumed link speeds.
+
+Time for a full check, `size / speed`:
+
+| Speed | 1 GB | 10 GB | 50 GB | Source of the speed |
+| --- | --- | --- | --- | --- |
+| 141 MB/s | 7 s | 1 min 13 s | 6 min 3 s | measured, local NVMe cold |
+| 40 MB/s | 26 s | 4 min 16 s | 21 min 20 s | the default throttle (what the scheduled check really does) |
+| 100 MB/s | 10 s | 1 min 42 s | 8 min 32 s | assumed: NAS on Gigabit Ethernet |
+| 50 MB/s | 20 s | 3 min 25 s | 17 min 4 s | assumed: slow NAS or loaded network |
+| 20 MB/s | 51 s | 8 min 32 s | 42 min 40 s | assumed: Wi-Fi or VPN |
+
+Even 10 GB on a slow link stays under the 20 minutes of the brief, so a single run would do. The cursor is built in anyway because 50 GB at the default throttle needs 21 minutes: it is then done in two runs. On a spinning-disk PC the local numbers will be lower; run `verify --full --dry-run --estimate` to get the figure for your own storage.
+
+How to repeat: fill a scratch folder with `PackArchiveStore.PutAsync` (generated mail), read it back with `PackArchiveStore.VerifyPacksAsync(new PackVerifyOptions { Deep = true })`. The unit tests cover the throttle, the slice with cursor and the estimate maths (`PackVerifyTests`, `ScheduledVerificationTests`).
 
 ## Tests
 

@@ -53,7 +53,7 @@ Empty state: logo and *Type to search your Mailgrove archive*, below it a hint o
 ### Use
 
 - Open: the toggle *Mailgrove search* (tab *Mailgrove* and tab *Home*) and the three context menu entries. Each Explorer window has its own pane (key: IUnknown of the Explorer; the pane of a closed window is recognised at the next call and created again). *Open Mailgrove* starts the app.
-- **Width remembered**: if the user changes the width, the service writes it after 600 ms of rest (and when hiding and quitting) to `%LOCALAPPDATA%\Mailgrove\outlook-pane.txt` (`width=NNN`, 300 to 1000, default 420) and uses it for every new pane. Outlook does not remember the width of an add-in pane itself.
+- **Width remembered**: if the user changes the width, the service writes it after 600 ms of rest (and when hiding and quitting) to `%LOCALAPPDATA%\Mailgrove\outlook-pane.txt` (`width2=NNN`, 300 to 1000, default 420; the old key `width=` is ignored since W4) and uses it for every new pane. Outlook does not remember the width of an add-in pane itself.
 - Search box: live search with **250 ms** debounce, Enter searches at once, Down jumps into the list, Esc clears, the clear icon clears. A new input cancels the running search. At most the 200 newest results are shown.
 - Result list: double-click or Enter opens the email as an Outlook inspector (reply and forward work). Context menu: *Open*, *Show in Mailgrove* (link with search text and message ID to the app), *Save as file…* (`.msg`/`.eml`, unchanged).
 - Look: Mailgrove green `#078468` (dark `#37DFAC`), Segoe UI Variable Text (otherwise Segoe UI), 4 pixel grid, custom drawing for list and chips (the standard combo box ignores dark colors). Light/dark follows the Office theme (`HKCU\Software\Microsoft\Office\16.0\Common\UI Theme`: 3 and 4 dark, 0 and 5 light, otherwise the Windows setting *Apps*); read again at every show. **High contrast** (`SystemInformation.HighContrast`): system colors only (`PaneTheme.FromSystemColors`), no tints.
@@ -151,12 +151,21 @@ Outlook does not let an add-in replace the central reading pane. The pane theref
 | IMAP source | `Message-ID` (DASL `PR_INTERNET_MESSAGE_ID`) in the **same folder** of an Outlook store with the **same address** (`accounts --json`: `address`, `kind`, `storeId`). `INBOX` is the default Inbox of that store | archive preview |
 | PST file source (read directly) | none: not in Outlook | archive preview |
 
-- **Read-only.** The code only looks mails up and changes folder and selection of the active window. It moves, flags and edits nothing. Whether Outlook marks the mail as read after the selection depends on the user's Outlook setting *Reading pane › Mark items as read when selection changes*; the add-in cannot prevent that.
-- **Archive-only mails** (gone from Outlook, other address, PST) show the preview in the pane, as before. The pane says *Selected in Outlook …* when Outlook shows the mail.
-- **Back to where I was.** The first jump remembers the folder and selected mail of the active window; a link in the status line goes back (and forgets the place). Further jumps keep the first place.
-- **Layout.** From a pane width of 640 px the preview sits to the right of the result list, narrower it stays below. The width is taken at 96 dpi and follows scaling.
-- **Limits.** The lookup by Message-ID looks only in the folder with the archived path (no search through a whole store; IMAP folders that Outlook names differently, such as a localized Inbox, are handled only for `INBOX`). An Outlook account configured by file path only (no store id) cannot be found. The active Explorer is used, which is not always the window of the pane. A view that hides the mail (filter) refuses the selection: the pane then shows the archive preview.
-- **Tested** with a fake Outlook (decision, return, layout). The COM side (`ComOutlookExplorer`) has **not** been run against a real Outlook in this brief: the live test needs the add-in registered in the user's Outlook and moves the window of their running session.
+- **Read-only.** The code only looks mails up and changes folder and selection of the active window. It moves, flags and edits nothing. Whether Outlook marks the mail as read after the selection depends on the user's Outlook setting *Reading pane › Mark items as read when selection changes*; the add-in cannot prevent that. The same applies to the own window (`Display`): Outlook marks the mail as read, and for IMAP accounts that flag is synced to the server.
+- **Archive-only mails** (gone from Outlook, other address, PST) show the preview in the pane, as before.
+- **Back to where I was.** The first jump remembers the folder and selected mail of the active window; the button *Back to where I was* goes back (and forgets the place). Further jumps keep the first place.
+- **Sequence (W4 P1).** (1) Switch the folder: set `CurrentFolder` and wait, without blocking, until the explorer really shows the mail's folder (a UI-thread timer polls every 100 ms, at most 15 times = 1.5 s). (2) Only then `IsItemSelectableInView`, `ClearSelection`, `AddToSelection`; if the view is not ready or does not contain the mail, retry on the next poll. (3) Read `Explorer.Selection[1].EntryID`; only when it equals the mail's EntryID the pane says *Selected in Outlook …*. (4) After 1.5 s without success (list filter, grouped view, Outlook refuses) the mail is opened in **its own inspector window** (`MailItem.Display(false)`, read-only) and the pane says so (*Opened in its own Outlook window …*). If even that fails: *Could not show this email in Outlook.* The add-in never clears or changes a view filter.
+- **Layout (W4 P1).** Mails that are in Outlook have **no preview area** in the pane: the hit list gets the whole width and one line under the buttons says what happened. Only mails that exist in the archive alone show the preview, always **below** the list (never beside it), with a *Hide preview / Show preview* bar. *Open in Mailgrove* and *Back to where I was* are real buttons (at least 32 px high) on their own row under the status line. The search box is 32+ px high. The filters wrap onto a second row when the pane is narrow. A hit shows its account only when the results span more than one account. The stored pane width is `width2=` (default 420 px); an old `width=` value (for example 864 from the side-by-side layout) is ignored.
+- **Limits.** The lookup by Message-ID looks only in the folder with the archived path (no search through a whole store; IMAP folders that Outlook names differently, such as a localized Inbox, are handled only for `INBOX`). An Outlook account configured by file path only (no store id) cannot be found. The active Explorer is used, which is not always the window of the pane.
+- **Manual acceptance test (W4 P1, classic Outlook, add-in rebuilt, Outlook restarted by the user).**
+  1. In Outlook open a folder with an active list filter (status bar *Filter applied*), for example Archive. Open the Mailgrove pane (width should be 420 px).
+  2. Search a word that has hits in other folders. Click a hit. Expected: Outlook's middle switches to that mail's folder and the mail is selected and shown in Outlook's reading pane; the pane list is full width, no preview area, the line under the buttons says *Selected in Outlook …*; *Back to where I was* is a button.
+  3. If the folder's own filter hides the mail: Outlook opens the mail in its own window, the pane says *Opened in its own Outlook window …* (never *Selected in Outlook*). Close that window.
+  4. Click *Back to where I was*: Outlook returns to the first folder and mail.
+  5. Click a hit that exists only in the archive (a deleted mail or a PST source): the preview is shown below the list; *Hide preview* collapses it.
+  6. Narrow the pane to 320 px: the three filters wrap onto a second row, nothing is cut off. With hits from one account only, no account name is shown in the hits.
+  7. Check `%LOCALAPPDATA%\Mailgrove\logs\outlook-addin.log` (for the preview build: the `MailgrovePreview` data folder instead): `Jump: mail selected in Outlook and verified.` or `... opened the mail in its own window.`
+- **Tested** with a fake Outlook (decision, polling, verification, window fallback, return, layout). The COM side (`ComOutlookExplorer`) has **not** been run against a real Outlook in this brief: the live test needs the add-in registered in the user's Outlook and moves the window of their running session.
 
 ### Limits and good to know
 
@@ -231,7 +240,7 @@ If Outlook disabled the add-in, it is listed under *File → Options → Add-ins
 **State (brief O2): built in.** The rest of this section describes the design; what is actually implemented:
 
 - Solution: `Links`, `OutlookAddin`, `Register` and both test projects are in `Mailgrove.sln` (net48 projects: `Any CPU`, also with `-p:Platform=x64`).
-- Build: `Mailgrove.OutlookAddin.Register.exe`, `Mailgrove.OutlookAddin.dll` and dependencies are in `outlook-addin\` next to `Mailgrove.App.exe` after the app build.
+- Build: `Mailgrove.OutlookAddin.Register.exe`, `Mailgrove.OutlookAddin.dll` and dependencies are in `outlook-addin\` next to `Mailgrove.exe` after the app build.
 - Protocol: `ProtocolRegistration.EnsureCurrent` at app start (setting `integration.registerProtocolOnStart`, default on; not in demo mode and not with `MAILGROVE_DATA_DIR`).
 - Single instance: own `Program.Main` (`DISABLE_XAML_GENERATED_MAIN`), `AppInstance.FindOrRegisterForKey`, redirect from a background thread. Key `mailgrove-main`, demo `mailgrove-demo`, with data folder `mailgrove-data-<hash>`. For redirected starts, `ILaunchActivatedEventArgs.Arguments` returns the **whole command line including the exe path** (measured); `ActivationRequest.ParseCommandLine` copes with that. With `MAILGROVE_LOG_ACTIVATION=<file>` the app writes the arriving arguments to a file (diagnostics, only on request). After a language switch the app restarts with `--wait-for-pid <id>` so that the old instance releases the key first.
 - Account filter: `ArchiveViewModel.ApplyLinkAsync`. `account` is found as account ID or display name; an unknown account gives 0 results and is named in the result line. `messageId` selects, among the loaded results, the one with this message ID (the index has no message ID field, so no search of its own for it).
@@ -252,7 +261,7 @@ At app start, when the path has changed (idempotent, without admin):
 ```csharp
 var reg = ProtocolRegistration.ForCurrentUser();
 var status = reg.GetStatus();
-var exe = Environment.ProcessPath!;               // Mailgrove.App.exe
+var exe = Environment.ProcessPath!;               // Mailgrove.exe
 if (!status.IsRegistered || !string.Equals(status.ExecutablePath, exe, StringComparison.OrdinalIgnoreCase))
     reg.Register(exe);
 ```
@@ -261,7 +270,7 @@ Not in `--demo` mode and not when `MAILGROVE_DATA_DIR` is set (tests/screenshots
 
 ### 3. Single instance and redirecting the activation (Windows App SDK)
 
-A link starts `Mailgrove.App.exe "mailgrove://search?q=..."`. If the app is already running, the link should go into the running window. In an own `Program.Main` (set `DISABLE_XAML_GENERATED_MAIN` in the project):
+A link starts `Mailgrove.exe "mailgrove://search?q=..."`. If the app is already running, the link should go into the running window. In an own `Program.Main` (set `DISABLE_XAML_GENERATED_MAIN` in the project):
 
 ```csharp
 [STAThread]
@@ -333,7 +342,7 @@ Prerequisites: Windows 10/11, classic Outlook (Microsoft 365 Apps or Office 2016
 
 1. [ ] Build: `dotnet build src\Mailgrove.OutlookAddin\Register\Mailgrove.OutlookAddin.Register.csproj -c Release`. The folder `src\Mailgrove.OutlookAddin\Register\bin\Release\net48\` contains the exe, `Mailgrove.OutlookAddin.dll`, `Mailgrove.Links.dll`.
 2. [ ] `Mailgrove.OutlookAddin.Register.exe status`: "not registered".
-3. [ ] Check the protocol: Outlook closed. `install --app "<path>\Mailgrove.App.exe"`. Then enter `mailgrove://open` in the Run dialog (Win+R): the app opens.
+3. [ ] Check the protocol: Outlook closed. `install --app "<path>\Mailgrove.exe"`. Then enter `mailgrove://open` in the Run dialog (Win+R): the app opens.
 4. [ ] `mailgrove://search?q=test` in the Run dialog: the app opens (with a running app: no second window) and shows `test` in the search box.
 5. [ ] Start Outlook. The start does not take noticeably longer than before.
 6. [ ] *File → Options → Add-ins*: "Mailgrove" is listed under "Active Application Add-ins" (not under "Disabled").

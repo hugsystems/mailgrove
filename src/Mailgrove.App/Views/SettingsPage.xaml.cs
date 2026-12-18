@@ -1,4 +1,4 @@
-using Mailgrove.Localization;
+﻿using Mailgrove.Localization;
 using Mailgrove.App.Helpers;
 using Mailgrove.App.Services;
 using Mailgrove.App.Services.Integration;
@@ -21,6 +21,8 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
         PstImportHint.Text = SettingsViewModel.PstImportHint;
         OutlookHint.Text = SettingsViewModel.OutlookHint;
+        ViewModel.Gobd.ConfirmTurnOn = async text =>
+            await ConfirmAsync(ViewModel.Gobd.Title, text, ViewModel.Gobd.TurnOnText, danger: true) == ContentDialogResult.Primary;
         Loaded += (_, _) =>
         {
             LoadUpdateSettings();

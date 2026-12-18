@@ -60,7 +60,14 @@ public sealed partial class MainViewModel : ObservableObject
         "Enumerate" => L10n.Get("Phase.Enumerate"), "Flush" => L10n.Get("Phase.Flush"), "Delete" => L10n.Get("Phase.Delete"), _ => phase,
     };
 
-    private string ComposeStatus() => string.Join(" · ", new[] { LastRunText, NewMailsText, ShareText }.Where(x => x.Length > 0));
+    private string ComposeStatus() => string.Join(" · ", new[] { LastRunText, NewMailsText, ShareText, CheckWarning() }.Where(x => x.Length > 0));
+
+    /// <summary>W4 P3: a failed archive check is a warning in the status bar and the tray (deleting from the sources is paused until a check passes).</summary>
+    private string CheckWarning()
+    {
+        try { return Mailgrove.Engine.VerificationGate.DeleteBlockedReason(_settings.Current) is not null ? L10n.Get("Main.CheckFailed") : ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+    }
 
     public ArchiveViewModel Archive { get; }
 

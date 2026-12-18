@@ -4,7 +4,8 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>Mailgrove.App</RootNamespace>
-    <AssemblyName>Mailgrove.App</AssemblyName>
+    <!-- The program is called Mailgrove.exe (window and command line). The project, the pack id (Mailgrove.App) and the install folder keep the old name. -->
+    <AssemblyName>Mailgrove</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\mailgrove.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
@@ -60,8 +61,9 @@
     <ProjectReference Include="..\Mailgrove.Contracts\Mailgrove.Contracts.csproj" />
     <ProjectReference Include="..\Mailgrove.Engine\Mailgrove.Engine.csproj" />
     <ProjectReference Include="..\Mailgrove.Composition\Mailgrove.Composition.csproj" />
-    <!-- The agent is built before the app and copied next to it: the app starts runs as a separate process. -->
-    <ProjectReference Include="..\Mailgrove.Agent\Mailgrove.Agent.csproj" ReferenceOutputAssembly="false" />
+    <!-- The command line (Mailgrove.exe status ...) runs in this process, so the agent assembly is referenced. Its files (Mailgrove.Agent.exe for the
+         scheduled task, the app's runs and the add-in; Mailgrove.com for terminals) are also copied next to the app, see below. -->
+    <ProjectReference Include="..\Mailgrove.Agent\Mailgrove.Agent.csproj" />
     <ProjectReference Include="..\Mailgrove.Links\Mailgrove.Links.csproj" />
     <ProjectReference Include="..\Mailgrove.Updates\Mailgrove.Updates.csproj" />
     <ProjectReference Include="..\Mailgrove.Localization\Mailgrove.Localization.csproj" />

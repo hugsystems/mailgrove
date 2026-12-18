@@ -31,6 +31,8 @@ One word per thing, in the UI, the CLI, the logs and the docs. The English colum
 | quick search | Schnellsuche | The small global search window (shortcut). |
 | search | Suche | The search in the app and the pane in Outlook. |
 | checksum check | Prüfsummenprüfung | Checking archive files against their checksum. Button *Check archive now* / *Archiv jetzt prüfen*. The UI says *checksum*, the logs may say *hash*. |
+| GoBD log | GoBD-Protokoll | The tamper-evident log of GoBD mode (`audit.jsonl` on disk). Filter *GoBD log* / *GoBD-Protokoll* on the Runs page. Not "audit log" or *Prüfprotokoll* in the UI. |
+| email date / mail date | Mail-Datum | The date of the email itself (its date header), from which the retention period is counted. English running text says *email date*, never "received date". |
 | password | Passwort | Never *Kennwort*. |
 | setup / setup wizard | Einrichtung / Einrichtungsassistent | The first-start wizard. |
 | settings | Einstellungen | |
@@ -49,6 +51,7 @@ One word per thing, in the UI, the CLI, the logs and the docs. The English colum
 | sync, synchronize | refill |
 | share (for any location) | storage location (network share only for SMB) |
 | message | email |
+| audit log, Prüfprotokoll | GoBD log, GoBD-Protokoll |
 | Kennwort, Kennungen | Passwort, Anmeldedaten (sign-in details) |
 | hash, UIDVALIDITY, journal, cursor, flush, archiveId, store ID | nothing: these belong to the logs and to FORMAT.md |
 | "(s)", "(e)" for plural | plural keys with `.One` and `.Other` |

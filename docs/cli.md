@@ -2,7 +2,11 @@
 
 Everything the window does, the command line does too. Scripts can run Mailgrove without the GUI. There is no network interface: no listener, no open port.
 
-`mailgrove.exe` is the same program as `Mailgrove.Agent.exe`. The agent name stays for the scheduled task, the app and the Outlook add-in. The installer puts `mailgrove.exe` on your PATH (open a new terminal). A build from source needs its full path.
+You type `mailgrove`. There is one program for the window and the command line, `Mailgrove.exe`: no arguments, a `mailgrove://` link or `--search` open the window; a command word (`status`, `search`, `run`, `help`, ...) runs the command line and never opens a window. The installer puts its folder on your PATH (open a new terminal). A build from source needs the full path.
+
+`mailgrove` in a terminal runs `Mailgrove.com`, a small console program next to `Mailgrove.exe` that waits for the command and keeps redirected output intact (details in `development.md`).
+
+**`Mailgrove.Agent.exe`** is internal. The scheduled task, the app's own runs (archive, sync, import) and the Outlook add-in start it. It runs the same commands. `Mailgrove.exe agent <command>` is the same as `Mailgrove.exe <command>`. You do not need it.
 
 ## Grammar
 
@@ -56,6 +60,10 @@ Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields ar
 | `schedule show` | `schedule`: `mode`, `dailyAt`, `active`, `runAtLogon`, `runOnIdle`, `catchUpMissedRuns`, `nextRunAt` |
 | `retention show` | `accounts[]`: `id`, `name`, `retention`; `requiredCopies`, `deletePaused`, `deletePausedReason` |
 | `retention set` | `accounts[]`: `id`, `retention`; `warnings[]` (only when there are warnings), `dryRun` |
+| `gobd on` / `gobd off` | `gobd`: `enabled`, `retentionYears`, `enabledAt`, `disabledAt`, `locksActive`; `on`: `anchored[]`, `notAnchoredYet[]`; `off`: `changed`; `dryRun` |
+| `gobd status` | `gobd` (as above), `earliestUnlock`, `locations[]`: `path`, `chainChecked`, `ok`, `journalLines`, `auditEntries`, `problems[]` (`kind`, `file`, `line`, `message`), `notes[]`, `storage` (only with `--probe`) |
+| `gobd export` | `ok`, `folder`, `mails`, `chainOk`, `problems[]` |
+| `gobd procedure-doc` | `file`, `language`, `placeholders` |
 | `config show` | `path`, `settings` (the whole `settings.json`, never a password) |
 | `config validate` | `valid`, `problems[]` |
 | `status` | `run`, `storages[]`, `lastRuns[]`, `deletePaused` |
@@ -64,7 +72,7 @@ Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields ar
 | `search` | `total`, `shown`, `elapsedMs`, `hits[]`: `sha256`, `accountId`, `folder`, `date`, `from`, `subject`, `snippet`, `format`, `hasAttachments`, `messageId` |
 | `preview <sha256>` | `sha256`, `format`, `date`, `from`, `to[]`, `cc[]`, `subject`, `text`, `html`, `htmlOmitted`, `textTruncated`, `blockedRemote`, `attachments[]` |
 | `extract <sha256>` | `path`, `format`, `size`, `sha256` |
-| `verify` | `ok`, `deep`, `uniqueMessages`, `targets[]`: `id`, `name`, `reachable`, `packs`, `messages`, `problems[]` |
+| `verify` | `ok`, `deep`, `uniqueMessages`, `targets[]`: `id`, `name`, `reachable`, `packs`, `messages`, `problems[]` (with `--estimate`: `estimate`, `targets[]`: `packs`, `totalBytes`, `sampledBytes`, `megabytesPerSecond`, `estimatedSeconds`) |
 | `index status` | `exists`, `path`, `messages`, `accounts`, `sizeBytes` |
 | `log tail` | `file`, `lines[]` |
 | `restore` | `outcome`, `ok`, `message`, `deletePaused`, `indexedMessages`, `located`, `tombstoned`, `errors[]`, `plan` |
@@ -130,6 +138,9 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `schedule show` / `schedule set <hourly\|daily\|manual>` | `set`: `--at HH:mm` `--dry-run` |
 | `retention show [<account-id>]` | |
 | `retention set [<account-id>...]` | `--archive-older-than <days>` `--delete` `--no-delete` `--delete-older-than <days>` `--permanent` `--no-permanent` `--dry-run` (no account = all accounts) |
+| `gobd on` / `gobd off` / `gobd status` | `on`: `--years 6\|8\|10` (default 10; asked at a terminal) `--dry-run`. `off`: `--dry-run`. `status`: `--probe` (also tests what the storage location allows). Details: [gobd.md](gobd.md) |
+| `gobd export <folder>` | `--from YYYY-MM-DD` `--to YYYY-MM-DD`; the folder must be new or empty |
+| `gobd procedure-doc <file.md>` | Follows `--lang`; an existing file needs `--yes` |
 | `config show` / `config get <key>` / `config set <key> <value>` | `set` takes plain values only (`schedule.runAtLogon`, ...); accounts and storage locations have their own commands |
 | `config export` | `--out <file>` |
 | `config import <file>` | `--dry-run` |
@@ -144,7 +155,7 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `preview <sha256>` | `--text-only` |
 | `extract <sha256>` | `--out <file>` |
 | `open <sha256>` | `--no-launch` |
-| `verify` | `--deep` `--sample` |
+| `verify` | `--deep` (`--full`) `--sample`; `--full --dry-run --estimate`: read about 1 % and say how long a full check takes |
 | `index rebuild` / `index status` | |
 | `addin status\|enable\|disable\|register\|unregister` | |
 | `autostart on\|off` | |
@@ -171,6 +182,8 @@ This table is `ParityMap` in `Mailgrove.Composition`. `ParityTests` fails when a
 | CancelStorageTest | `Ctrl+C` | A running command is cancelled with Ctrl+C or by 'mailgrove cancel'. |
 | UseSuggestedHotkey | `mailgrove hotkey set <keys>` |  |
 | ResetHotkey | `mailgrove hotkey set Win+Shift+F` |  |
+| TurnOn | `mailgrove gobd on [--years 6\|8\|10]` | GoBD mode (Settings). Asks for the retention period. |
+| TurnOff | `mailgrove gobd off` | GoBD mode. Only stops new protection; existing locks stay. |
 | Setup assistant | `mailgrove setup` |  |
 | Restore after losing the PC | `mailgrove restore <path>` |  |
 | Search | `mailgrove search` |  |
@@ -202,6 +215,10 @@ This table is `ParityMap` in `Mailgrove.Composition`. `ParityTests` fails when a
 | Change schedule | `mailgrove schedule set` |  |
 | Show retention | `mailgrove retention show` |  |
 | Change retention | `mailgrove retention set` |  |
+| Show GoBD status | `mailgrove gobd status` | Mode, earliest unlock day, chain check per storage location. |
+| Export for a tax audit (GoBD) | `mailgrove gobd export <folder>` | --from and --to filter by mail date. |
+| Procedure documentation template (GoBD) | `mailgrove gobd procedure-doc <file.md>` | Filled with the real settings, English or German (--lang). |
+| Audit log (Runs page, filter Audit) | `mailgrove gobd status` | The window shows audit.jsonl; the export holds the file. |
 | Show or edit settings | `mailgrove config show\|get\|set` |  |
 | Export or import settings | `mailgrove config export\|import\|validate` |  |
 | Store or remove a password | `mailgrove credential set\|remove\|test` |  |

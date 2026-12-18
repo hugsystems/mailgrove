@@ -388,6 +388,29 @@
         </StackPanel>
       </Border>
 
+      <!-- GoBD mode (W4/P4): opt-in; not certified -->
+      <Border Style="{StaticResource CardStyle}" AutomationProperties.AutomationId="GobdCard">
+        <StackPanel Spacing="12">
+          <TextBlock Text="{x:Bind ViewModel.Gobd.Title}" Style="{StaticResource SubtitleTextBlockStyle}" />
+          <TextBlock Text="{x:Bind ViewModel.Gobd.Info}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBlock Text="{x:Bind ViewModel.Gobd.StatusText, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="GobdStatus" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <ComboBox Header="{x:Bind ViewModel.Gobd.YearsLabel}" ItemsSource="{x:Bind ViewModel.Gobd.YearsChoices}" Width="200"
+                      SelectedIndex="{x:Bind ViewModel.Gobd.YearsIndex, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.Gobd.CanChooseYears, Mode=OneWay}"
+                      AutomationProperties.AutomationId="GobdYears" />
+            <Button Content="{x:Bind ViewModel.Gobd.TurnOnText}" Command="{x:Bind ViewModel.Gobd.TurnOnCommand}" VerticalAlignment="Bottom"
+                    Visibility="{x:Bind helpers:Vis.Hide(ViewModel.Gobd.IsOn), Mode=OneWay}" AutomationProperties.AutomationId="GobdTurnOn" />
+            <Button Content="{x:Bind ViewModel.Gobd.TurnOffText}" Command="{x:Bind ViewModel.Gobd.TurnOffCommand}" VerticalAlignment="Bottom"
+                    Visibility="{x:Bind helpers:Vis.Show(ViewModel.Gobd.IsOn), Mode=OneWay}" AutomationProperties.AutomationId="GobdTurnOff" />
+          </StackPanel>
+          <InfoBar IsClosable="False" Severity="Error" Message="{x:Bind ViewModel.Gobd.ErrorText, Mode=OneWay}"
+                   IsOpen="{x:Bind ViewModel.Gobd.HasError, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.Gobd.HasError), Mode=OneWay}" />
+          <TextBlock Text="{x:Bind ViewModel.Gobd.Notice}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="GobdNotice" />
+        </StackPanel>
+      </Border>
+
       <!-- Wartung -->
       <Border Style="{StaticResource CardStyle}">
         <StackPanel Spacing="12">
@@ -398,6 +421,10 @@
             <CheckBox x:Uid="Settings_ThoroughHashesOfAllMessages"  IsChecked="{x:Bind ViewModel.DeepVerify, Mode=TwoWay}" VerticalAlignment="Center" />
             <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsBusy), Mode=OneWay}" />
           </StackPanel>
+          <InfoBar IsClosable="False" Severity="{x:Bind helpers:Vis.CheckSeverity(ViewModel.CheckStatusIsError, ViewModel.CheckStatusNoResult), Mode=OneWay}"
+                   Message="{x:Bind ViewModel.CheckStatusText, Mode=OneWay}"
+                   IsOpen="{x:Bind helpers:Vis.HasText(ViewModel.CheckStatusText), Mode=OneWay}"
+                   Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.CheckStatusText), Mode=OneWay}" />
           <InfoBar IsClosable="False" Severity="{x:Bind helpers:Vis.Severity(ViewModel.MaintenanceIsError), Mode=OneWay}"
                    Message="{x:Bind ViewModel.MaintenanceText, Mode=OneWay}"
                    IsOpen="{x:Bind helpers:Vis.HasText(ViewModel.MaintenanceText), Mode=OneWay}"

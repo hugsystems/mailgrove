@@ -193,6 +193,69 @@ public sealed class InstallHooksTests : IDisposable
         Assert.Contains(withSettings.Calls, c => c.Args[0] == "/Create");
     }
 
+    /// <summary>The state 1.1.0 leaves behind: protocol, autostart, PATH and add-in point to Mailgrove.App.exe; a task runs Mailgrove.Agent.exe.</summary>
+    private async Task<(InstallLayout Layout, FakeRunner Scheduler)> UpdateFrom110Async()
+    {
+        var layout = Layout();
+        File.WriteAllText(Path.Combine(layout.CurrentDir, InstallLayout.LegacyAppExeName), "x");
+        File.WriteAllText(Path.Combine(layout.CurrentDir, InstallLayout.LegacyCliExeName), "x");
+        File.WriteAllText(layout.AgentExe, "x");
+        var oldApp = Path.Combine(layout.CurrentDir, InstallLayout.LegacyAppExeName);
+        var software = _reg.Root.CreateSubKey("Software")!;
+        new ProtocolRegistration(software).Register(oldApp);
+        new AutostartRegistration(software).Enable(oldApp);
+        using (var env = _reg.Root.CreateSubKey("Environment")) env.SetValue("Path", @"C:\Tools;" + layout.CurrentDir, RegistryValueKind.ExpandString);
+
+        var scheduler = new FakeRunner
+        {
+            Answer = (_, args) => args[0] == "status" ? new ProcessResult(0, "Outlook add-in: registered") : new ProcessResult(0, "<Task/>"),
+        };
+        await new InstallHooks(_reg.Root, scheduler, _stopper, layout, () => new ScheduleSettings(), () => false, () => _broadcasts++, _log.Add,
+            registryRootArgument: _reg.Path).AfterInstallOrUpdateAsync("1.2.0");
+        return (layout, scheduler);
+    }
+
+    [Fact]
+    public async Task Update_from_1_1_0_moves_protocol_autostart_and_addin_to_Mailgrove_exe()
+    {
+        var (layout, scheduler) = await UpdateFrom110Async();
+
+        Assert.EndsWith(@"\Mailgrove.exe", layout.AppExe);
+        Assert.Equal(layout.AppExe, new ProtocolRegistration(_reg.Root.CreateSubKey("Software")!).GetStatus().ExecutablePath);
+        Assert.Equal(AutostartRegistration.BuildCommand(layout.AppExe), RunValue());
+        var install = scheduler.Calls.Single(c => c.Args[0] == "install");
+        Assert.Contains(layout.AppExe, install.Args);   // the add-in's link starts Mailgrove.exe
+    }
+
+    [Fact]
+    public async Task Update_from_1_1_0_keeps_the_scheduled_task_on_the_internal_agent_exe()
+    {
+        var (layout, scheduler) = await UpdateFrom110Async();
+
+        var create = scheduler.Calls.Single(c => c.Args[0] == "/Create");
+        Assert.Equal("schtasks.exe", create.File);
+        Assert.EndsWith(@"\Mailgrove.Agent.exe", layout.AgentExe);
+        var xmlFile = create.Args[Array.IndexOf(create.Args, "/XML") + 1];
+        Assert.NotNull(xmlFile);
+        // The task XML names the agent exe (the same path 1.1.0 used), never the window program.
+        Assert.Contains(layout.AgentExe, SchedulerService.BuildTaskXml(new ScheduleSettings(), layout.AgentExe));
+    }
+
+    [Fact]
+    public async Task Update_from_1_1_0_keeps_the_path_entry_once_and_removes_the_old_program_names()
+    {
+        var (layout, _) = await UpdateFrom110Async();
+
+        using var env = _reg.Root.OpenSubKey("Environment")!;
+        Assert.Equal(@"C:\Tools;" + layout.CurrentDir, env.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames));
+        Assert.False(File.Exists(Path.Combine(layout.CurrentDir, InstallLayout.LegacyAppExeName)));
+        // On the case-insensitive file system "mailgrove.exe" and "Mailgrove.exe" are one name: the hook must not delete the new program.
+        File.WriteAllText(layout.AppExe, "new");
+        await Hooks(layout).AfterInstallOrUpdateAsync("1.2.1");
+        Assert.True(File.Exists(layout.AppExe));
+        Assert.False(File.Exists(Path.Combine(layout.CurrentDir, InstallLayout.LegacyAppExeName)));
+    }
+
     [Fact]
     public async Task Isolated_runs_never_use_the_task_scheduler()
     {
@@ -255,7 +318,7 @@ public sealed class InstallLayoutTests
     {
         var layout = InstallLayout.FromBaseDirectory(@"C:\Users\Example\AppData\Local\Mailgrove.App\current\");
         Assert.Equal(@"C:\Users\Example\AppData\Local\Mailgrove.App", layout.RootDir);
-        Assert.Equal(@"C:\Users\Example\AppData\Local\Mailgrove.App\current\Mailgrove.App.exe", layout.AppExe);
+        Assert.Equal(@"C:\Users\Example\AppData\Local\Mailgrove.App\current\Mailgrove.exe", layout.AppExe);
         Assert.Equal(@"C:\Users\Example\AppData\Local\Mailgrove.App\current\Mailgrove.Agent.exe", layout.AgentExe);
         Assert.Equal(@"C:\Users\Example\AppData\Local\Mailgrove.App\addin\1.2.3", layout.AddinDirFor("1.2.3"));
     }

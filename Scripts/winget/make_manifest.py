@@ -22,7 +22,7 @@ def sha256(path):
 
 
 def manifests(version, setup, date):
-    url = f"{REPOSITORY}/releases/download/v{version}/Mailgrove-win-Setup.exe"
+    url = f"{REPOSITORY}/releases/download/v{version}/Mailgrove-Setup.exe"
     header = "# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.{schema}.schema.json\n"
     version_file = header.format(kind="version", schema=SCHEMA) + f"""PackageIdentifier: {IDENTIFIER}
 PackageVersion: {version}

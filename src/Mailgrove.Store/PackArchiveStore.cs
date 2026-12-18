@@ -1,4 +1,5 @@
 using Mailgrove.Localization;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
@@ -102,6 +103,15 @@ public sealed class PackArchiveStore : IArchiveStore
     }
 
     private readonly string _localDataDir;
+
+    /// <summary>GoBD mode hook (hash chain in the journal, read-only attribute on finished files). Null = format version 1 as before.</summary>
+    public IJournalChain? JournalChain { get; set; }
+
+    private static void TrySetReadOnly(string path)
+    {
+        try { File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { /* best effort: some shares refuse attributes */ }
+    }
 
     /// <summary>
     /// Read-only view of one target (copy status, sync planning) that never touches the staging of a running agent: no staging
@@ -931,6 +941,7 @@ public sealed class PackArchiveStore : IArchiveStore
         try
         {
             EnsureInit();
+            JournalChain?.BeforeTombstone(_share, key.ToHex());   // GoBD mode: refuses before received + retention period
             AppendPendingEvent(new JournalEvent
             {
                 Type = JournalEventType.Tombstoned,
@@ -1012,8 +1023,17 @@ public sealed class PackArchiveStore : IArchiveStore
 
     // --------------------------------------------------------------- Verify
 
-    public async Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct)
+    public async Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct) =>
+        (await VerifyPacksAsync(new PackVerifyOptions { Deep = deep }, ct).ConfigureAwait(false)).Report;
+
+    /// <summary>
+    /// Check of all or some packs (W4 P3): a sample, a slice after a cursor, with a time or byte budget and a read throttle.
+    /// Without options it is the same check as <see cref="VerifyAsync"/>.
+    /// </summary>
+    public async Task<PackVerifyResult> VerifyPacksAsync(PackVerifyOptions options, CancellationToken ct)
     {
+        var deep = options.Deep;
+        var clock = Stopwatch.StartNew();
         var problems = new List<string>();
         var expectedByPack = new Dictionary<string, HashSet<Sha256Key>>(StringComparer.Ordinal); // packId -> hashes the journal says are in it
         var found = new SortedDictionary<string, string>(StringComparer.Ordinal);                  // packId -> path
@@ -1025,12 +1045,12 @@ public sealed class PackArchiveStore : IArchiveStore
         {
             EnsureInit();
             if (!Directory.Exists(_share))
-                return new VerifyReport(0, 0, [Loc.Format("Store.TargetUnreachable", _share)]);
+                return PackVerifyResult.Failed([Loc.Format("Store.TargetUnreachable", _share)]);
 
             try { SyncJournalCore(null, ct); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                return new VerifyReport(0, 0, [Loc.Format("Store.JournalUnreadable", ex.Message)]);
+                return PackVerifyResult.Failed([Loc.Format("Store.JournalUnreadable", ex.Message)]);
             }
 
             foreach (var (k, idx) in _known)
@@ -1061,20 +1081,64 @@ public sealed class PackArchiveStore : IArchiveStore
 
         var packs = 0;
         var messages = 0;
-        foreach (var (packId, path) in found)
+        long bytesRead = 0, bytesTotal = 0;
+        string? lastPackId = null;
+        var completed = true;
+        var throttle = options.BytesPerSecond is > 0 ? new ReadThrottle(options.BytesPerSecond.Value) : null;
+        var selected = found.Where(kv => (options.OnlyPackIds is null || options.OnlyPackIds.Contains(kv.Key))
+                                         && (options.AfterPackId is null || string.CompareOrdinal(kv.Key, options.AfterPackId) > 0)).ToList();
+        foreach (var (_, p) in selected) bytesTotal += SafeLength(p);
+        foreach (var (packId, path) in selected)
         {
             ct.ThrowIfCancellationRequested();
+            // The budget is checked between packs, so a pack that was started is always finished (a cursor never points into a pack).
+            if (packs > 0 && (options.Budget is { } budget && clock.Elapsed >= budget || options.MaxBytes is { } max && bytesRead >= max))
+            {
+                completed = false;
+                break;
+            }
             packs++;
             FaultHook?.Invoke(StoreStage.VerifyingPack, path);
             HashSet<Sha256Key>? expected = null;
             if (expectedByPack.TryGetValue(packId, out var set)) expected = set;
             else problems.Add(Loc.Format("Store.PackNotInJournal", packId));
-            messages += await VerifyPackFileAsync(path, packId, expected, exact: false, deep, problems, ct).ConfigureAwait(false);
+            var before = bytesRead;
+            messages += await VerifyPackFileAsync(path, packId, expected, exact: false, deep, problems, ct, throttle, n => bytesRead += n).ConfigureAwait(false);
+            lastPackId = packId;
+            options.Progress?.Report(new PackVerifyProgress(packs, selected.Count, bytesRead, bytesTotal, packId));
         }
 
         var report = new VerifyReport(packs, messages, problems);
-        TryWriteVerifyFile(report, deep);
-        return report;
+        // A slice or sample is not "the" check of the share: the status file on the share is only written for a complete check.
+        if (options.WriteStatusFile && options.OnlyPackIds is null && options.AfterPackId is null && completed) TryWriteVerifyFile(report, deep);
+        return new PackVerifyResult(report, bytesRead, clock.Elapsed, selected.Count, bytesTotal, lastPackId, completed);
+    }
+
+    private static long SafeLength(string path)
+    {
+        try { return new FileInfo(path).Length; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    /// <summary>The packs of this location (id, creation day from the id, size). Cheap: one directory listing, no pack is opened.</summary>
+    public Task<IReadOnlyList<PackFileInfo>> ListPacksAsync(CancellationToken ct)
+    {
+        var list = new List<PackFileInfo>();
+        var packsRoot = Path.Combine(_share, "packs");
+        if (Directory.Exists(packsRoot))
+            foreach (var f in Directory.EnumerateFiles(packsRoot, "*", SearchOption.AllDirectories))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+                var id = Path.GetFileNameWithoutExtension(f);
+                if (!PackIdPattern.IsMatch(id)) continue;
+                var created = DateTime.TryParseExact(id.AsSpan(5, 8), "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var day)
+                    ? new DateTimeOffset(day, TimeSpan.Zero) : DateTimeOffset.MinValue;
+                list.Add(new PackFileInfo(id, created, SafeLength(f)));
+            }
+        list.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+        return Task.FromResult<IReadOnlyList<PackFileInfo>>(list);
     }
 
     // -------------------------------------------------------------- Dispose
@@ -1565,9 +1629,41 @@ public sealed class PackArchiveStore : IArchiveStore
         return stamp + "|" + name;
     }
 
-    private string WriteJournal(IReadOnlyList<JournalEvent> events)
+    /// <summary>
+    /// Time stamp of the next journal file: <c>max(now, newest stamp in the journal + 1 s)</c>. A clock that was set back (or a second PC with a
+    /// slow clock) must never sort a new file before the one it chains to: that would look like a broken chain although nobody tampered.
+    /// </summary>
+    internal static DateTimeOffset NextJournalTime(string share)
     {
         var now = DateTimeOffset.UtcNow;
+        now = new DateTimeOffset(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond, TimeSpan.Zero);
+        var tail = NewestJournalStamp(share);
+        return tail is { } t && t.AddSeconds(1) > now ? t.AddSeconds(1) : now;
+    }
+
+    private static DateTimeOffset? NewestJournalStamp(string share)
+    {
+        var root = Path.Combine(share, "journal");
+        if (!Directory.Exists(root)) return null;
+        // Month folders sort by name; the newest stamp is in the newest folder that holds a file (a stamp is also sortable as text).
+        foreach (var dir in Directory.EnumerateDirectories(root).OrderByDescending(d => Path.GetFileName(d), StringComparer.Ordinal))
+        {
+            string? best = null;
+            foreach (var f in Directory.EnumerateFiles(dir, "*.jsonl"))
+            {
+                var key = JournalOrderKey(f);
+                var stamp = key[..key.IndexOf('|')];
+                if (stamp.Length > 0 && (best is null || string.CompareOrdinal(stamp, best) > 0)) best = stamp;
+            }
+            if (best is not null && DateTimeOffset.TryParseExact(best, "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)) return parsed;
+        }
+        return null;
+    }
+
+    private string WriteJournal(IReadOnlyList<JournalEvent> events)
+    {
+        var now = NextJournalTime(_share);
         var month = now.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         var dir = Path.Combine(_share, "journal", month);
         Directory.CreateDirectory(dir);
@@ -1586,12 +1682,20 @@ public sealed class PackArchiveStore : IArchiveStore
         {
             using (var sw = new StreamWriter(fs, Utf8NoBom, BufferSize, leaveOpen: true) { NewLine = "\n" })
             {
-                foreach (var ev in events) sw.WriteLine(JsonSerializer.Serialize(ev, StoreJson.Options));
+                // GoBD mode: every line carries the hash of the previous line (see docs/FORMAT.md, "Hash chain").
+                var prev = JournalChain?.NextPrev(_share);
+                foreach (var ev in events)
+                {
+                    var line = JsonSerializer.Serialize(prev is null ? ev : ev with { Prev = prev }, StoreJson.Options);
+                    sw.WriteLine(line);
+                    if (prev is not null) prev = JournalChainHash.OfLine(line);
+                }
             }
             fs.Flush(true);
         }
         FaultHook?.Invoke(StoreStage.BeforeJournalRename, tmp);
         File.Move(tmp, final);
+        if (JournalChain is { ProtectFinishedFiles: true }) TrySetReadOnly(final);
         return month + "/" + name;
     }
 
@@ -1662,6 +1766,7 @@ public sealed class PackArchiveStore : IArchiveStore
             throw;
         }
         File.Move(tmp, final); // atomic, fails if the name exists
+        if (JournalChain is { ProtectFinishedFiles: true }) TrySetReadOnly(final);
         if (markerPath is not null) File.WriteAllText(markerPath, packId, Utf8NoBom);
         return new UploadedPack(localId, packId, entries, localLength);
     }
@@ -1773,7 +1878,7 @@ public sealed class PackArchiveStore : IArchiveStore
     /// Returns the number of messages in the pack. Problems are appended (German texts for the UI).
     /// </summary>
     private static async Task<int> VerifyPackFileAsync(string path, string label, IReadOnlySet<Sha256Key>? expected, bool exact,
-        bool deep, List<string> problems, CancellationToken ct)
+        bool deep, List<string> problems, CancellationToken ct, ReadThrottle? throttle = null, Action<long>? onBytes = null)
     {
         var start = problems.Count;
         void Add(string msg)
@@ -1789,7 +1894,11 @@ public sealed class PackArchiveStore : IArchiveStore
         {
             fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, CopyBufferSize,
                 FileOptions.Asynchronous | FileOptions.RandomAccess);
-            try { zip = new ZipArchive(fs, ZipArchiveMode.Read); _ = zip.Entries.Count; }
+            try
+            {
+                Stream zipSource = throttle is null && onBytes is null ? fs : new CountingReadStream(fs, throttle, onBytes);
+                zip = new ZipArchive(zipSource, ZipArchiveMode.Read); _ = zip.Entries.Count;
+            }
             catch { await fs.DisposeAsync().ConfigureAwait(false); throw; }
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)

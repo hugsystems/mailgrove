@@ -174,6 +174,24 @@ The unchanged original is in the Mailgrove archive and attached to this email.</
   <data name="Retention.OnlyPstOrImap" xml:space="preserve"><value>Deleting works only for PST files and direct IMAP accounts</value></data>
   <data name="Run.AccountNotFound" xml:space="preserve"><value>Account '{0}' was not found or is disabled.</value></data>
   <data name="Run.AlreadyRunning" xml:space="preserve"><value>An archive run is already in progress.</value></data>
+  <data name="Verify.DeleteBlocked" xml:space="preserve"><value>Deleting from the sources is paused: the last archive check of {0} failed. It resumes after a check passes.</value></data>
+  <data name="Verify.Partial" xml:space="preserve"><value>The archive check of {0} goes on in the next run ({1} of {2} files done).</value></data>
+  <data name="Verify.Interrupted" xml:space="preserve"><value>The archive check was interrupted.</value></data>
+  <data name="Verify.CouldNotRun" xml:space="preserve"><value>The archive check could not run: {0}</value></data>
+  <data name="Verify.ChainUnreadable" xml:space="preserve"><value>The chain check could not read the journal: {0}</value></data>
+  <data name="Verify.Kind.sample" xml:space="preserve"><value>sample</value></data>
+  <data name="Verify.Kind.full" xml:space="preserve"><value>full check</value></data>
+  <data name="Verify.Kind.manual" xml:space="preserve"><value>manual check</value></data>
+  <data name="Verify.Result.ok" xml:space="preserve"><value>ok</value></data>
+  <data name="Verify.Status.Never" xml:space="preserve"><value>not checked yet</value></data>
+  <data name="Verify.Status.Last" xml:space="preserve"><value>last check {0}, {1}, {2}</value></data>
+  <data name="Verify.Status.Next" xml:space="preserve"><value>next check {0} ({1})</value></data>
+  <data name="Verify.Status.InProgress" xml:space="preserve"><value>full check in progress, continues in the next run</value></data>
+  <data name="Verify.Status.Due" xml:space="preserve"><value>at the next run</value></data>
+  <data name="Verify.Status.Off" xml:space="preserve"><value>Automatic archive check: off</value></data>
+  <data name="Verify.Status.Target" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Verify.Estimate" xml:space="preserve"><value>{0}: {1} files, {2}. Measured {3:0.0} MB/s on {4} of data. A full check takes about {5}.</value></data>
+  <data name="Verify.Estimate.None" xml:space="preserve"><value>{0}: nothing to measure.</value></data>
   <data name="Run.AlreadyRunningAny" xml:space="preserve"><value>An archive run, a refill or an index rebuild is already in progress.</value></data>
   <data name="Run.DeleteAborted" xml:space="preserve"><value>Deleting stopped: {0}</value></data>
   <data name="Run.DeleteBatchFailed" xml:space="preserve"><value>Deleting failed (batch of {0} emails): {1}</value></data>
@@ -575,6 +593,8 @@ Please do not change any files in packs\ or journal\.
   <data name="Help.Opt.account" xml:space="preserve"><value>Only this account id</value></data>
   <data name="Help.Opt.scheduled" xml:space="preserve"><value>Run as the scheduled task does</value></data>
   <data name="Help.Opt.deep" xml:space="preserve"><value>Read and hash every file</value></data>
+  <data name="Help.Opt.full" xml:space="preserve"><value>Same as --deep: check every file completely</value></data>
+  <data name="Help.Opt.estimate" xml:space="preserve"><value>Read about 1 % and say how long a full check takes (with --full --dry-run; writes nothing)</value></data>
   <data name="Help.Opt.sample" xml:space="preserve"><value>Quick check (default)</value></data>
   <data name="Help.Opt.limit" xml:space="preserve"><value>Maximum number of results</value></data>
   <data name="Help.Opt.folder" xml:space="preserve"><value>Folder path</value></data>
@@ -701,4 +721,104 @@ Please do not change any files in packs\ or journal\.
   <data name="Help.import.remove" xml:space="preserve"><value>Remove an import entry (the emails stay)</value></data>
   <data name="Help.Opt.address" xml:space="preserve"><value>Email address the import belongs to</value></data>
   <data name="Help.Opt.analyze" xml:space="preserve"><value>Only look at the file: emails, size, folders, time</value></data>
+  <data name="Gobd.Locked" xml:space="preserve"><value>This email is protected by GoBD mode and cannot be removed from the archive before {1}.</value></data>
+  <data name="Gobd.ProblemAt" xml:space="preserve"><value>{0}, line {1}: {2}</value></data>
+  <data name="Gobd.ProblemIn" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Gobd.AnchorUnreadable" xml:space="preserve"><value>A chain anchor cannot be read.</value></data>
+  <data name="Gobd.AnchorMissing" xml:space="preserve"><value>The journal has a chain, but the anchor file is missing.</value></data>
+  <data name="Gobd.NoPrev" xml:space="preserve"><value>Journal entry has no link to the previous entry (added without GoBD mode, or inserted).</value></data>
+  <data name="Gobd.PrevMismatch" xml:space="preserve"><value>Chain broken: the entry before this line was changed, removed or inserted.</value></data>
+  <data name="Gobd.AnchorInconsistent" xml:space="preserve"><value>A chain anchor does not match an empty journal.</value></data>
+  <data name="Gobd.FileMissing" xml:space="preserve"><value>Journal file is missing (it was part of the journal when GoBD mode started).</value></data>
+  <data name="Gobd.FileChanged" xml:space="preserve"><value>Journal file was changed after GoBD mode started ({0} lines then, {1} lines now, or different content).</value></data>
+  <data name="Gobd.FileExtra" xml:space="preserve"><value>Journal file was added inside the part of the journal that GoBD mode had already sealed.</value></data>
+  <data name="Gobd.AnchorHashMismatch" xml:space="preserve"><value>The journal as a whole no longer matches the chain anchor.</value></data>
+  <data name="Gobd.HeadMissing" xml:space="preserve"><value>The journal end recorded in the GoBD log is gone: journal files were removed or changed after the last archive run.</value></data>
+  <data name="Gobd.NoteUnchained" xml:space="preserve"><value>{0} journal entries were written while GoBD mode was off; they are not protected by the chain.</value></data>
+  <data name="Gobd.NoteChecked" xml:space="preserve"><value>Chain check: {0} journal lines, {1} GoBD log entries, anchors: {2}.</value></data>
+  <data name="Gobd.AuditUnreadable" xml:space="preserve"><value>GoBD log line cannot be read.</value></data>
+  <data name="Gobd.AuditPrev" xml:space="preserve"><value>GoBD log chain broken: the entry before this line was changed, removed or inserted.</value></data>
+  <data name="Gobd.AuditSeq" xml:space="preserve"><value>GoBD log number out of order: expected {0}, found {1}.</value></data>
+  <data name="Gobd.AuditMissing" xml:space="preserve"><value>The audit log (audit.jsonl) is missing although chain anchors exist: it was removed.</value></data>
+  <data name="Gobd.AuditAnchorsMissing" xml:space="preserve"><value>The audit log records {1} of {0} chain anchors: entries were removed.</value></data>
+  <data name="Gobd.AuditTruncated" xml:space="preserve"><value>The audit log is shorter than when a chain anchor was made (entry {0} is gone): entries were removed.</value></data>
+  <data name="Gobd.AuditAnchorMismatch" xml:space="preserve"><value>An audit entry that a chain anchor recorded was changed or replaced.</value></data>
+  <data name="Gobd.NoteAnchorBroken.One" xml:space="preserve"><value>The chain anchor of {1} was made over a chain that already had {0} problem; it seals it in, it does not repair it.</value></data>
+  <data name="Gobd.NoteAnchorBroken.Other" xml:space="preserve"><value>The chain anchor of {1} was made over a chain that already had {0} problems; it seals them in, it does not repair them.</value></data>
+  <data name="Gobd.NoteTornTail" xml:space="preserve"><value>The audit log holds a cut-off line (for example after a power cut), recorded as entry {0} on {1} ({2} bytes). Not an error.</value></data>
+  <data name="Gobd.NoteTornPending" xml:space="preserve"><value>The audit log ends with a cut-off line (line {0}); the next entry records it. Not an error.</value></data>
+  <data name="Verify.StateUnreadable" xml:space="preserve"><value>Deleting from the sources is paused: the file with the archive check results ({0}) cannot be read. It resumes after the next archive check has written it again; `mailgrove verify` does that at once.</value></data>
+  <data name="Gobd.BadYears" xml:space="preserve"><value>The retention period must be 6, 8 or 10 years.</value></data>
+  <data name="Gobd.CannotShorten" xml:space="preserve"><value>The retention period cannot be shortened once GoBD mode was used (now {0} years). It can only be extended.</value></data>
+  <data name="Gobd.On" xml:space="preserve"><value>on</value></data>
+  <data name="Gobd.Off" xml:space="preserve"><value>off</value></data>
+  <data name="Gobd.OffLocksStay" xml:space="preserve"><value>off (the lock stays)</value></data>
+  <data name="Gobd.Yes" xml:space="preserve"><value>yes</value></data>
+  <data name="Gobd.No" xml:space="preserve"><value>no</value></data>
+  <data name="Gobd.Unknown" xml:space="preserve"><value>unknown</value></data>
+  <data name="Gobd.AskYears" xml:space="preserve"><value>Retention period in years (6, 8 or 10) [{0}]:</value></data>
+  <data name="Gobd.ConfirmOn" xml:space="preserve"><value>Turn on GoBD mode with a retention period of {0} years? Emails in the archive then can't be removed before the end of the year that is {0} years after their email date, and this can't be undone for emails already archived.</value></data>
+  <data name="Gobd.ConfirmOff" xml:space="preserve"><value>Turn off GoBD mode? New emails are then no longer checked for changes. The lock on archived emails stays.</value></data>
+  <data name="Gobd.TurnedOn" xml:space="preserve"><value>GoBD mode is on. Retention period: {0} years.</value></data>
+  <data name="Gobd.TurnedOff" xml:space="preserve"><value>GoBD mode is off.</value></data>
+  <data name="Gobd.LocksStay" xml:space="preserve"><value>The lock stays until each email's retention period ends.</value></data>
+  <data name="Gobd.AlreadyOff" xml:space="preserve"><value>GoBD mode is already off.</value></data>
+  <data name="Gobd.AnchorLater" xml:space="preserve"><value>{0}: no archive yet. The chain starts with the first archive run.</value></data>
+  <data name="Gobd.NotCertified" xml:space="preserve"><value>Mailgrove supports GoBD-compliant archiving. The operator is responsible for compliance and the procedure documentation. Mailgrove is not certified.</value></data>
+  <data name="Gobd.NoChainYet" xml:space="preserve"><value>no chain yet</value></data>
+  <data name="Gobd.ChainOk" xml:space="preserve"><value>chains ok ({0} journal lines, {1} GoBD log entries)</value></data>
+  <data name="Gobd.StorageProbe" xml:space="preserve"><value>Storage: {0}; read-only attribute works: {1}. Mailgrove cannot see WriteOnce or snapshot protection on the NAS; check it there.</value></data>
+  <data name="Gobd.StatusLine" xml:space="preserve"><value>GoBD mode: {0}. Retention period: {1} years.</value></data>
+  <data name="Gobd.StatusLineOff" xml:space="preserve"><value>GoBD mode: {0}.</value></data>
+  <data name="Gobd.EarliestUnlock" xml:space="preserve"><value>Earliest day an email may be removed from the archive: {0}.</value></data>
+  <data name="Gobd.BadDate" xml:space="preserve"><value>Dates must look like 2026-12-31.</value></data>
+  <data name="Gobd.NoLocation" xml:space="preserve"><value>No reachable storage location with an archive.</value></data>
+  <data name="Gobd.Exported" xml:space="preserve"><value>Exported {0} emails to {1}.</value></data>
+  <data name="Gobd.ReportOk" xml:space="preserve"><value>Verification: no problems found.</value></data>
+  <data name="Gobd.ReportNoChain" xml:space="preserve"><value>Verification: no chain on this location (GoBD mode was never used there); the emails themselves were checked by checksum.</value></data>
+  <data name="Gobd.ReportTitle" xml:space="preserve"><value>Mailgrove export: verification report</value></data>
+  <data name="Gobd.ReportCreated" xml:space="preserve"><value>Created {0} on {1} by {2}</value></data>
+  <data name="Gobd.ReportSource" xml:space="preserve"><value>Storage location: {0}</value></data>
+  <data name="Gobd.ReportRange" xml:space="preserve"><value>Date range (email date): from {0} to {1}</value></data>
+  <data name="Gobd.ReportMails" xml:space="preserve"><value>Emails exported: {0}</value></data>
+  <data name="Gobd.ReportMode" xml:space="preserve"><value>GoBD mode: {0}, retention period {1} years</value></data>
+  <data name="Gobd.ReportLines" xml:space="preserve"><value>Journal lines checked: {0}, GoBD log entries checked: {1}</value></data>
+  <data name="Gobd.ExportNotEmpty" xml:space="preserve"><value>The folder {0} is not empty. Choose a new or empty folder; an export never overwrites files.</value></data>
+  <data name="Gobd.ExportHashMismatch" xml:space="preserve"><value>Email {0}: the exported file does not match its checksum.</value></data>
+  <data name="Gobd.ExportMailFailed" xml:space="preserve"><value>Email {0} could not be exported: {1}</value></data>
+  <data name="Gobd.ConfirmOverwrite" xml:space="preserve"><value>The file {0} exists and will be replaced.</value></data>
+  <data name="Gobd.ProcedureWritten" xml:space="preserve"><value>Wrote {0}. It has {1} placeholders marked [TODO] that only you can fill in.</value></data>
+  <data name="Help.gobd.on" xml:space="preserve"><value>Turn GoBD mode on (asks for the retention period)</value></data>
+  <data name="Help.gobd.off" xml:space="preserve"><value>Turn GoBD mode off (the lock stays)</value></data>
+  <data name="Help.gobd.status" xml:space="preserve"><value>Show GoBD mode, the earliest unlock day and the chain check</value></data>
+  <data name="Help.gobd.export" xml:space="preserve"><value>Export emails, index (CSV) and logs for a tax audit</value></data>
+  <data name="Help.gobd.procedure-doc" xml:space="preserve"><value>Write the procedure documentation template with your settings</value></data>
+  <data name="Help.Opt.years" xml:space="preserve"><value>Retention period in years: 6, 8 or 10 (default 10)</value></data>
+  <data name="Help.Opt.reason" xml:space="preserve"><value>Why GoBD mode is turned off (stored in the audit log, optional)</value></data>
+  <data name="Gobd.XmlSupplierComment" xml:space="preserve"><value>Email archive, data handover (Z3). Mailgrove is not certified.</value></data>
+  <data name="Gobd.XmlIndexName" xml:space="preserve"><value>Email index</value></data>
+  <data name="Gobd.XmlIndexDescription" xml:space="preserve"><value>One line per archived email (date in UTC). The file mails\&lt;year&gt;\&lt;sha256&gt;.eml or .msg is the original email.</value></data>
+  <data name="Gobd.XmlTombstonesName" xml:space="preserve"><value>Removed emails</value></data>
+  <data name="Gobd.XmlTombstonesDescription" xml:space="preserve"><value>One line per removal from the archive.</value></data>
+  <data name="Help.Opt.probe" xml:space="preserve"><value>Also test what the storage location allows (writes and removes a small test file)</value></data>
+  <data name="Gobd.Doc.Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Gobd.Doc.Kind" xml:space="preserve"><value>Kind</value></data>
+  <data name="Gobd.Doc.Active" xml:space="preserve"><value>Active</value></data>
+  <data name="Gobd.Doc.Retention" xml:space="preserve"><value>Retention / delete from source</value></data>
+  <data name="Gobd.Doc.Location" xml:space="preserve"><value>Location</value></data>
+  <data name="Gobd.Doc.Required" xml:space="preserve"><value>Required</value></data>
+  <data name="Gobd.Doc.None" xml:space="preserve"><value>_(none)_</value></data>
+  <data name="Gobd.Doc.RetentionLine" xml:space="preserve"><value>archive from {0} days; delete from source: {1}</value></data>
+  <data name="Gobd.Doc.DeleteAfter" xml:space="preserve"><value> (after {0} days)</value></data>
+  <data name="Gobd.Doc.DailyAt" xml:space="preserve"><value>, daily at {0}</value></data>
+  <data name="Gobd.Doc.Schedule" xml:space="preserve"><value>Mode {0}{1}, active: {2}, catch up at logon: {3}</value></data>
+  <data name="Gobd.Doc.Checks" xml:space="preserve"><value>Automatic check: {0}; sample every {1} days ({2} % of the archive files plus those of the last {3} days); full check every {4} days.</value></data>
+  <data name="Verify.Failed.One" xml:space="preserve"><value>Archive check failed on {1}: {0} problem. First: {2}</value></data>
+  <data name="Verify.Failed.Other" xml:space="preserve"><value>Archive check failed on {1}: {0} problems. First: {2}</value></data>
+  <data name="Verify.Result.problems.One" xml:space="preserve"><value>{0} problem</value></data>
+  <data name="Verify.Result.problems.Other" xml:space="preserve"><value>{0} problems</value></data>
+  <data name="Gobd.ChainBroken.One" xml:space="preserve"><value>chain check found {0} problem</value></data>
+  <data name="Gobd.ChainBroken.Other" xml:space="preserve"><value>chain check found {0} problems</value></data>
+  <data name="Gobd.ReportProblems.One" xml:space="preserve"><value>Verification: {0} problem found.</value></data>
+  <data name="Gobd.ReportProblems.Other" xml:space="preserve"><value>Verification: {0} problems found.</value></data>
 </root>

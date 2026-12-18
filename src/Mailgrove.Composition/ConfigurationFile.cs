@@ -13,7 +13,7 @@ namespace Mailgrove.Composition;
 public static class ConfigurationFile
 {
     /// <summary>Top-level keys "config set" refuses: they have their own commands with their own safety rules.</summary>
-    private static readonly string[] Guarded = ["accounts", "imports", "storages", "accountGroups", "localDataDir", "sharePath", "schemaVersion"];
+    private static readonly string[] Guarded = ["accounts", "imports", "storages", "accountGroups", "localDataDir", "sharePath", "schemaVersion", "gobd"];
 
     public static string Export(AppSettings s) => JsonSerializer.Serialize(s, SettingsService.JsonOptions);
 

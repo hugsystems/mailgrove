@@ -1,5 +1,6 @@
 using Mailgrove.Localization;
 using Mailgrove.Contracts;
+using Mailgrove.Store;
 
 namespace Mailgrove.Engine;
 
@@ -29,10 +30,13 @@ public sealed class RunCoordinator
     private readonly Func<IDisposable?> _acquireLock;
     private readonly TimeProvider _clock;
     private readonly ILog _log;
+    private readonly IReplicaStore? _verifyView;
 
+    /// <param name="verifyView">Storage locations for the archive check that follows a scheduled run (W4 P3); null = no check.</param>
     public RunCoordinator(AppSettings settings, ArchiveRunner runner, RunStatusStore status, RunHistory history,
-        Func<bool> shareReachable, Func<IDisposable?> acquireLock, TimeProvider? clock = null, ILog? log = null)
+        Func<bool> shareReachable, Func<IDisposable?> acquireLock, TimeProvider? clock = null, ILog? log = null, IReplicaStore? verifyView = null)
     {
+        _verifyView = verifyView;
         _settings = settings;
         _runner = runner;
         _status = status;
@@ -78,6 +82,11 @@ public sealed class RunCoordinator
         var deletesPossible = !deleteHeldBack && !request.DryRunDelete
                               && accounts.Any(a => a.Retention.DeleteFromSourceAfterArchive && !a.OneTimeImport);
         if (deleteHeldBack) _log.Info("Deleting from the source skipped: at most once a day.");
+        // W4 P3: after a failed archive check nothing is deleted from the sources until a check passes (same way as for missing copies).
+        var verifyBlock = request.DryRunDelete ? null : VerificationGate.DeleteBlockedReason(_settings);
+        var deleteBlockedByCheck = verifyBlock is not null && accounts.Any(a => a.Retention.DeleteFromSourceAfterArchive && !a.OneTimeImport);
+        if (verifyBlock is not null) _log.Warn(verifyBlock);
+        if (verifyBlock is not null) deletesPossible = false;
         if (request.AccountId is not null && accounts.Count == 0)
             return await FinishAsync(baseStatus, request, started, RunState.Failed, CoordinatorOutcome.Failed, null,
                 [Loc.Format("Run.AccountNotFound", request.AccountId)], shareReachable: null);
@@ -94,7 +103,7 @@ public sealed class RunCoordinator
         RunReport report;
         try
         {
-            report = await _runner.RunAsync(accounts, request.DryRunDelete, progress, ct, allowDelete: !deleteHeldBack,
+            report = await _runner.RunAsync(accounts, request.DryRunDelete, progress, ct, allowDelete: !deleteHeldBack && verifyBlock is null,
                 requiredLocations: _settings.RequiredStorages().Count);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -103,6 +112,14 @@ public sealed class RunCoordinator
             return await FinishAsync(baseStatus, request, started, RunState.Failed, CoordinatorOutcome.Failed, null,
                 [ex.Message], shareReachable: true);
         }
+
+        // W4 P3: the archive check that follows a scheduled run (sample or full as the planner says). Same lock, so never together with an archive run.
+        var extra = new List<string>();
+        if (deleteBlockedByCheck) extra.Add(RunNotice.Make(verifyBlock!));
+        if (!report.Cancelled && !ct.IsCancellationRequested && request.Scheduled && !request.DryRunDelete && request.AccountId is null && _verifyView is not null)
+            extra.AddRange(await RunVerificationAsync(running, ct));
+        if (extra.Count > 0)
+            report = report with { Summary = report.Summary with { Errors = [.. report.Summary.Errors, .. extra] } };
 
         var (state, outcome) =
             report.Cancelled ? (RunState.Cancelled, CoordinatorOutcome.Cancelled)
@@ -113,6 +130,37 @@ public sealed class RunCoordinator
         return await FinishAsync(
             deletesPossible && !report.Cancelled && report.DeletePassCompleted ? baseStatus with { LastDeletePassAt = started } : baseStatus,
             request, started, state, outcome, report, report.Summary.Errors, shareReachable: true);
+    }
+
+    /// <summary>Runs the due archive check. Returns error lines (failed check) or notices (could not run); never throws.</summary>
+    private async Task<IReadOnlyList<string>> RunVerificationAsync(RunStatus running, CancellationToken ct)
+    {
+        try
+        {
+            var result = await new ScheduledVerification(_settings, _verifyView!, _clock, _log)
+                .RunAsync(new Progress<string>(name => _status.Write(running with { Phase = "Verify", CurrentAccountId = name })), ct);
+            var lines = new List<string>();
+            foreach (var t in result.Targets)
+            {
+                if (!t.Reachable) continue;
+                if (t.Problems.Count > 0)
+                    lines.Add(Loc.Plural("Verify.Failed", t.Problems.Count, t.TargetName, t.Problems[0]));
+                else if (!t.Completed)
+                    lines.Add(RunNotice.Make(Loc.Format("Verify.Partial", t.TargetName, t.PacksChecked, t.PacksPlanned)));
+                _log.Info($"Archive check '{t.TargetName}': {t.Kind}, {t.PacksChecked}/{t.PacksPlanned} packs, {t.BytesRead / 1048576.0:0.0} MB at {t.MegabytesPerSecond:0.0} MB/s, {(t.Problems.Count == 0 ? "ok" : t.Problems.Count + " problems")}");
+            }
+            return lines;
+        }
+        catch (OperationCanceledException)
+        {
+            return [RunNotice.Make(Loc.Get("Verify.Interrupted"))];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Whatever went wrong inside the check (a damaged state file, a bad pack, a parser error) must not turn an archive run that worked into a crash.
+            _log.Error("Archive check failed to run", ex);
+            return [RunNotice.Make(Loc.Format("Verify.CouldNotRun", ex.Message))];
+        }
     }
 
     private static class Formatting
@@ -205,7 +253,25 @@ public sealed class RunCoordinator
         _log.Info($"Run finished: {state}, new {report?.Summary.Added ?? 0}, duplicates {report?.Summary.Duplicates ?? 0}, " +
                   $"deleted {report?.Summary.Deleted ?? 0}, errors {errors.Count}");
         foreach (var e in errors.Take(MaxStatusErrors)) _log.Warn("Error: " + e);
+        RecordAudit(request, kind, state, started, finished, report, errors.Count);
         return new CoordinatorResult(outcome, report, errors.FirstOrDefault());
+    }
+
+    /// <summary>GoBD mode: the run and the deletion from the source go into the audit log of every location (no-op while GoBD mode is off; never fails the run).</summary>
+    private void RecordAudit(RunRequest request, string kind, RunState state, DateTimeOffset started, DateTimeOffset finished, RunReport? report, int errors)
+    {
+        if (!_settings.GobdMode.Enabled) return;
+        try
+        {
+            Gobd.GobdService.RecordRun(_settings, new
+            {
+                kind, state = state.ToString(), started, finished, scheduled = request.Scheduled,
+                added = report?.Summary.Added ?? 0, duplicates = report?.Summary.Duplicates ?? 0, deleted = report?.Summary.Deleted ?? 0, errors,
+            });
+            if ((report?.Summary.Deleted ?? 0) > 0)
+                Gobd.GobdService.Record(_settings, Gobd.AuditEvents.DeleteFromSource, new { deleted = report!.Summary.Deleted, started });
+        }
+        catch (Exception ex) { _log.Warn("Audit log entry failed: " + ex.Message); }
     }
 
     /// <summary>Updates status.json at most once per second while running.</summary>

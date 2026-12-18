@@ -12,8 +12,15 @@ namespace Mailgrove.Updates;
 /// </summary>
 public sealed record InstallLayout(string RootDir, string CurrentDir, string AppExe, string AgentExe)
 {
-    public const string AppExeName = "Mailgrove.App.exe";
+    /// <summary>The program for the window and the command line (since 1.2; the pack id and the install folder stay "Mailgrove.App").</summary>
+    public const string AppExeName = "Mailgrove.exe";
+    /// <summary>The console program next to it: what a terminal starts for "mailgrove" (see docs/cli.md).</summary>
+    public const string CliExeName = "Mailgrove.com";
+    /// <summary>Internal: the scheduled task, the app's own runs and the Outlook add-in start it, so it stays (also in 1.1.0 installs).</summary>
     public const string AgentExeName = "Mailgrove.Agent.exe";
+    /// <summary>Names of 1.1.0: the app, and the command-line copy of the agent.</summary>
+    public const string LegacyAppExeName = "Mailgrove.App.exe";
+    public const string LegacyCliExeName = "mailgrove.exe";
     public const string RegisterExeName = "Mailgrove.OutlookAddin.Register.exe";
     public const string AddinDllName = "Mailgrove.OutlookAddin.dll";
 
@@ -46,12 +53,15 @@ public sealed class SystemProcessStopper : IProcessStopper
     {
         var stopped = 0;
         var prefix = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
-        foreach (var name in new[] { "Mailgrove.Agent", "mailgrove" })
+        // Process names: "Mailgrove.Agent" (Mailgrove.Agent.exe), "Mailgrove" (Mailgrove.exe, the window program: only the process that runs
+        // this hook is spared, a window that is open during an update must be closed) and "Mailgrove.com" (.NET strips only ".exe", so the console program keeps its extension).
+        foreach (var name in new[] { "Mailgrove.Agent", "Mailgrove", "Mailgrove.com" })
             foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
                 using (p)
                 {
                     try
                     {
+                        if (p.Id == Environment.ProcessId) continue;
                         var path = p.MainModule?.FileName;
                         if (path is null || !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
                         p.Kill(true);
@@ -138,6 +148,23 @@ public sealed class InstallHooks
         UserEnvironment.AddToPath(_userRoot, _layout.CurrentDir);
         _environmentChanged();
         _log("PATH contains " + _layout.CurrentDir);
+        RemoveLegacyExecutables();
+    }
+
+    /// <summary>
+    /// Update from 1.1.0: Velopack puts the new version into a fresh "current" folder, so the old names are normally gone. Where they are not
+    /// (a copy over the old folder), the command-line copy "mailgrove.exe" would hide behind Mailgrove.exe in a terminal; it and the old app exe are removed.
+    /// </summary>
+    private void RemoveLegacyExecutables()
+    {
+        foreach (var name in new[] { InstallLayout.LegacyCliExeName, InstallLayout.LegacyAppExeName })
+        {
+            var file = Path.Combine(_layout.CurrentDir, name);
+            // A case-insensitive file system: "mailgrove.exe" and "Mailgrove.exe" can be the same file. Never delete the new app.
+            if (string.Equals(file, _layout.AppExe, StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) continue;
+            try { File.Delete(file); _log("Old program removed: " + name); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log("Old program kept (in use): " + name); }
+        }
     }
 
     /// <summary>Before the uninstall: remove everything the install registered and stop the agent.</summary>

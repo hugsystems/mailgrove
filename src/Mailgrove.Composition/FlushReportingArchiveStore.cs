@@ -42,6 +42,17 @@ public sealed class FlushReportingArchiveStore(ReplicatedArchiveStore inner, Sto
         return inner.VerifyPerTargetAsync(deep, ct);
     }
 
+    public IReadOnlyList<StoreTarget> PackTargets => inner.PackTargets;
+
+    public Task<IReadOnlyList<PackFileInfo>?> ListPacksAsync(string targetId, CancellationToken ct)
+    {
+        connections?.RetryFailed();
+        return inner.ListPacksAsync(targetId, ct);
+    }
+
+    public Task<TargetPackVerify> VerifyTargetPacksAsync(string targetId, PackVerifyOptions options, CancellationToken ct) =>
+        inner.VerifyTargetPacksAsync(targetId, options, ct);
+
     public Task<StorePutResult> PutAsync(MessageEnvelope envelope, Stream rawContent, CancellationToken ct) => inner.PutAsync(envelope, rawContent, ct);
 
     public async Task FlushAsync(CancellationToken ct)

@@ -36,7 +36,7 @@ public static class ServiceRegistration
             : AssumeClassicOutlook.Instance);
         // The demo drives the real add-in logic against an in-memory stand-in of the Register tool: nothing reaches the registry.
         s.AddSingleton<IOutlookAddinService>(_ => new OutlookAddinService(
-            new FakeAddinRunner { Delay = TimeSpan.FromMilliseconds(700) }, () => true, @"C:\Program Files\Mailgrove\Mailgrove.App.exe"));
+            new FakeAddinRunner { Delay = TimeSpan.FromMilliseconds(700) }, () => true, @"C:\Program Files\Mailgrove\Mailgrove.exe"));
         return s;
     }
 

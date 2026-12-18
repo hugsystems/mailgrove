@@ -107,7 +107,42 @@ namespace Mailgrove.OutlookAddin.Pane
             }
         }
 
-        public bool Select(OutlookItemRef item)
+        public bool IsFolderCurrent(OutlookItemRef item)
+        {
+            using (var scope = new Scope())
+            {
+                try
+                {
+                    object? exp = scope.Explorer(_application());
+                    if (exp == null) return false;
+                    dynamic explorer = exp;
+                    dynamic current = scope.Add(explorer.CurrentFolder);
+                    return string.Equals(current.EntryID as string, item.FolderEntryId, StringComparison.Ordinal);
+                }
+                catch (Exception) { return false; }
+            }
+        }
+
+        public bool SwitchFolder(OutlookItemRef item)
+        {
+            using (var scope = new Scope())
+            {
+                try
+                {
+                    if (string.IsNullOrEmpty(item.FolderEntryId)) return false;
+                    dynamic app = App();
+                    dynamic explorer = scope.Explorer(app);
+                    if (explorer == null) return false;
+                    dynamic session = scope.Add(app.Session);
+                    dynamic folder = scope.Add(session.GetFolderFromID(item.FolderEntryId, item.StoreId));
+                    explorer.CurrentFolder = folder;                            // opens the mail's folder in the active window; the view follows a moment later
+                    return true;
+                }
+                catch (Exception ex) { _log.Info("Switching the folder in Outlook failed (" + ex.GetType().Name + " 0x" + ex.HResult.ToString("X8") + ")."); return false; }
+            }
+        }
+
+        public bool TrySelect(OutlookItemRef item)
         {
             using (var scope = new Scope())
             {
@@ -118,19 +153,49 @@ namespace Mailgrove.OutlookAddin.Pane
                     if (explorer == null) return false;
                     dynamic session = scope.Add(app.Session);
                     dynamic mail = scope.Add(session.GetItemFromID(item.EntryId, item.StoreId));
-                    dynamic parent = scope.Add(mail.Parent);
-                    dynamic current = scope.Add(explorer.CurrentFolder);
-                    if (!string.Equals(current.EntryID as string, parent.EntryID as string, StringComparison.Ordinal))
-                        explorer.CurrentFolder = parent;                       // opens the mail's folder in the active window
-                    explorer.ClearSelection();
-                    // Right after a folder change Outlook may still build the view and report the mail as not selectable: try anyway.
+                    // A filtered or grouped view, or one that is still being built, does not contain the mail: AddToSelection would throw 0x80004005.
                     var selectable = false;
                     try { selectable = (bool)explorer.IsItemSelectableInView(mail); } catch (COMException) { }
-                    if (!selectable) _log.Info("Select: Outlook reports the mail as not selectable in the current view, trying anyway.");
+                    if (!selectable) { _log.Info("Select: Outlook reports the mail as not selectable in the current view."); return false; }
+                    explorer.ClearSelection();
                     explorer.AddToSelection(mail);                              // Outlook's reading pane shows the selected mail
                     return true;
                 }
                 catch (Exception ex) { _log.Info("Selecting in Outlook failed (" + ex.GetType().Name + " 0x" + ex.HResult.ToString("X8") + ")."); return false; }
+            }
+        }
+
+        public string? SelectedEntryId()
+        {
+            using (var scope = new Scope())
+            {
+                try
+                {
+                    object? exp = scope.Explorer(_application());
+                    if (exp == null) return null;
+                    dynamic explorer = exp;
+                    dynamic selection = scope.Add(explorer.Selection);
+                    if ((int)selection.Count < 1) return null;
+                    dynamic first = scope.Add(selection[1]);
+                    return first.EntryID as string;
+                }
+                catch (Exception ex) { _log.Info("Reading the selection in Outlook failed (" + ex.GetType().Name + ")."); return null; }
+            }
+        }
+
+        public bool OpenInWindow(OutlookItemRef item)
+        {
+            using (var scope = new Scope())
+            {
+                try
+                {
+                    dynamic app = App();
+                    dynamic session = scope.Add(app.Session);
+                    dynamic mail = scope.Add(session.GetItemFromID(item.EntryId, item.StoreId));
+                    mail.Display(false);                                        // its own inspector window, not modal; the mail is only shown
+                    return true;
+                }
+                catch (Exception ex) { _log.Info("Opening the mail in its own window failed (" + ex.GetType().Name + " 0x" + ex.HResult.ToString("X8") + ")."); return false; }
             }
         }
 

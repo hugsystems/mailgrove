@@ -23,8 +23,12 @@ namespace Mailgrove.OutlookAddin.Pane
         public ArchiveErrorKind? ErrorKind { get; set; }
     }
 
-    /// <summary>InOutlook: the mail is selected in Outlook; Outlook's own reading pane shows it (U1).</summary>
-    internal enum PreviewStatus { None, Loading, Ready, Error, InOutlook }
+    /// <summary>
+    /// InOutlook: the mail is selected in Outlook (verified); Outlook's own reading pane shows it (U1).
+    /// InOutlookWindow: it could not be selected in the current view, so it was opened in its own Outlook window.
+    /// OutlookFailed: Outlook could not show it at all.
+    /// </summary>
+    internal enum PreviewStatus { None, Loading, Ready, Error, InOutlook, InOutlookWindow, OutlookFailed }
 
     /// <summary>What the reading preview shows (new instance per change).</summary>
     internal sealed class PreviewState
@@ -304,13 +308,20 @@ namespace Mailgrove.OutlookAddin.Pane
         /// <summary>UI thread. Selects the hit in Outlook if it is there, else shows (or loads) the archive preview.</summary>
         private void JumpOrPreview(ArchiveHit hit, int generation)
         {
-            var result = JumpResult.NotInOutlook;
-            try { if (_jump != null) result = _jump.TryShow(hit); }
+            try { if (_jump != null) { _jump.Show(hit, result => OnJumpDone(hit, generation, result)); return; } }
             catch (Exception ex) { _log.Warn("Jump failed: " + ex.GetType().Name); }
+            OnJumpDone(hit, generation, JumpResult.NotInOutlook);
+        }
+
+        /// <summary>UI thread, possibly a moment after <see cref="JumpOrPreview"/> (Outlook needs time to switch folders). Only a verified selection says "in Outlook".</summary>
+        private void OnJumpDone(ArchiveHit hit, int generation, JumpResult result)
+        {
             lock (_gate)
             {
                 if (generation != _previewGeneration || _disposed) return;
                 if (result == JumpResult.Selected) { PublishPreview(new PreviewState { Status = PreviewStatus.InOutlook, Hit = hit }); return; }
+                if (result == JumpResult.OpenedWindow) { PublishPreview(new PreviewState { Status = PreviewStatus.InOutlookWindow, Hit = hit }); return; }
+                if (result == JumpResult.Failed) { PublishPreview(new PreviewState { Status = PreviewStatus.OutlookFailed, Hit = hit }); return; }
                 if (_previewCache.TryGetValue(hit.Sha256, out var cached)) { PublishPreview(new PreviewState { Status = PreviewStatus.Ready, Hit = hit, Preview = cached }); return; }
                 StartPreview(hit, generation);
             }

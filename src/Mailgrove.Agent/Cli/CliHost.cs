@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Mailgrove.Composition;
 using Mailgrove.Contracts;
 using Mailgrove.Engine;
@@ -12,6 +12,9 @@ namespace Mailgrove.Agent.Cli;
 /// </summary>
 public static class CliHost
 {
+    /// <summary>Set by <see cref="CliEntry"/> (Mailgrove.exe from a terminal): the console input belongs to the shell, so no prompts.</summary>
+    internal static bool NoConsoleInput { get; set; }
+
     /// <summary>Replaceable in tests.</summary>
     public static ICliPlatform Platform { get; set; } = new WindowsCliPlatform();
 
@@ -137,7 +140,7 @@ public static class CliHost
             SettingsFile = settingsFile,
             Log = log,
             Settings = settings,
-            Interactive = interactive ?? (real && !Console.IsInputRedirected && !Console.IsOutputRedirected),
+            Interactive = interactive ?? (real && !NoConsoleInput && !Console.IsInputRedirected && !Console.IsOutputRedirected),
         };
 
         try

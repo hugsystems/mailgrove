@@ -45,6 +45,8 @@ settings.schedule.runAtLogon:boolean
 settings.schedule.runOnIdle:boolean
 settings.schedule.verification.enabled:boolean
 settings.schedule.verification.fullEveryDays:number
+settings.schedule.verification.maxMegabytesPerSecond:number
+settings.schedule.verification.maxMinutesPerRun:number
 settings.schedule.verification.sampleEveryDays:number
 settings.schedule.verification.samplePercent:number
 settings.schedule.verification.sampleRecentDays:number

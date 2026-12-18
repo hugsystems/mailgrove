@@ -39,4 +39,17 @@ storages[].packs:number
 storages[].reachable:boolean
 storages[].totalMessages:number
 storages[].totalPacks:number
+verification.deleteBlocked:boolean
+verification.enabled:boolean
+verification.targets[].firstProblem:null
+verification.targets[].id:string
+verification.targets[].inProgress:boolean
+verification.targets[].lastCheckAt:null
+verification.targets[].lastKind:null
+verification.targets[].lastMegabytesPerSecond:number
+verification.targets[].lastOk:null
+verification.targets[].name:string
+verification.targets[].nextDueAt:string
+verification.targets[].nextKind:string
+verification.targets[].problems:number
 version:number

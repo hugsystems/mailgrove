@@ -54,6 +54,14 @@ namespace Mailgrove.OutlookAddin.Pane
 
             public void ApplyTheme(PaneTheme theme) { _theme = theme; BackColor = theme.Back; ForeColor = theme.Text; Invalidate(); }
 
+            /// <summary>Width the dropdown needs for its current text and the chevron.</summary>
+            public int PreferredWidth()
+            {
+                var text = SelectedItem == null ? "" : SelectedItem.ToString() ?? "";
+                var w = TextRenderer.MeasureText(text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+                return PaneFonts.Dpi(this, 12) * 2 + PaneFonts.Dpi(this, 14) + w + PaneFonts.Dpi(this, 4);
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 var g = e.Graphics;
@@ -133,6 +141,13 @@ namespace Mailgrove.OutlookAddin.Pane
             }
 
             public void ApplyTheme(PaneTheme theme) { _theme = theme; BackColor = theme.Back; Invalidate(); }
+
+            /// <summary>Width the chip needs for its icon and the measured text (so a longer translation is never cut off).</summary>
+            public int PreferredWidth()
+            {
+                var text = TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+                return PaneFonts.Dpi(this, 10) * 2 + PaneFonts.Dpi(this, 16) + PaneFonts.Dpi(this, 2) + text + PaneFonts.Dpi(this, 2);
+            }
 
             protected override void OnPaint(PaintEventArgs e)
             {
@@ -321,8 +336,7 @@ namespace Mailgrove.OutlookAddin.Pane
 
                 // line 4: folder and account, small
                 y += lineH + gap;
-                var account = View.AccountName(hit.AccountId);
-                var where = hit.Folder.Length == 0 ? account : (account.Length == 0 ? hit.Folder : hit.Folder + "  ·  " + account);
+                var where = View.WhereText(hit);   // folder and account, the account always (like v1.0)
                 TextPaint.DrawLine(g, where, small, new Rectangle(x, y, right - x, lineH), sub, tint, null);
 
                 if (!selected && !hover && e.Index + 1 != SelectedIndex)
@@ -498,7 +512,11 @@ namespace Mailgrove.OutlookAddin.Pane
                     if (draw) TextRenderer.DrawText(g, subject, subjectFont, new Rectangle(margin, y, w, subjectH), _theme.Text, wrap);
                     y += subjectH + PaneFonts.Dpi(this, 6);
 
+                    // Label column as wide as the longest label in the current language (must not be cut), at least 52 px.
                     var labelW = PaneFonts.Dpi(this, 52);
+                    foreach (var key in new[] { "Pane.From", "Pane.To", "Pane.Cc", "Pane.Date", "Pane.Attachments" })
+                        labelW = Math.Max(labelW, TextRenderer.MeasureText(g, Loc.Addin(key), labelFont).Width + PaneFonts.Dpi(this, 8));
+                    labelW = Math.Min(labelW, w / 3);
                     var rowH = font.Height + PaneFonts.Dpi(this, 2);
                     Action<string, string> row = (label, value) =>
                     {
@@ -577,6 +595,8 @@ namespace Mailgrove.OutlookAddin.Pane
             public string BodyText { get { return _bodyHost.Visible ? _body.Text : ""; } }
             public string MessageText { get { return _message.Visible ? _message.Title : ""; } }
             public bool MessageIsError { get { return _message.Visible && _message.IsError; } }
+            /// <summary>The message of the current state whether or not the panel is on screen (the pane's own note line shows the Outlook states).</summary>
+            internal string StateMessage { get { return _message.Title; } }
 
             public void ApplyTheme(PaneTheme theme)
             {
@@ -607,8 +627,12 @@ namespace Mailgrove.OutlookAddin.Pane
                         ShowMessage(s.Hit, s.Message, true);
                         break;
                     case PreviewStatus.InOutlook:
-                        // Outlook's own reading pane shows the mail; this pane only says so.
-                        ShowMessage(s.Hit, Loc.Addin("Pane.InOutlook"), false);
+                    case PreviewStatus.InOutlookWindow:
+                        // Outlook shows the mail itself; the preview area is collapsed and says nothing.
+                        ShowMessage(s.Hit, "", false);
+                        break;
+                    case PreviewStatus.OutlookFailed:
+                        ShowMessage(s.Hit, Loc.Addin("Pane.OutlookFailed"), true);
                         break;
                     default:
                         SetNone();

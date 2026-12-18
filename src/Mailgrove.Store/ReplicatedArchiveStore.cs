@@ -47,6 +47,13 @@ public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore
     private List<string> _imapWarnings = new();
     private readonly Dictionary<string, DateTime> _imapDownUntil = new(StringComparer.Ordinal);
 
+    /// <summary>GoBD mode (W4/P4): the hook is handed to every pack target; each one chains its own journal. Null = off.</summary>
+    public IJournalChain? JournalChain
+    {
+        get => _stores.Count > 0 ? _stores[0].JournalChain : null;
+        set { foreach (var s in _stores) s.JournalChain = value; }
+    }
+
     private static (List<StoreTarget> Pack, List<StoreTarget> Imap) Split(IReadOnlyList<StoreTarget> targets)
     {
         ArgumentNullException.ThrowIfNull(targets);
@@ -578,6 +585,32 @@ public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore
             results.Add(new TargetVerifyResult(m.Target, true, r.Folders, r.Mails, r.Messages, r.Problems));
         }
         return new ReplicaVerifyReport(results, union.Count);
+    }
+
+    public IReadOnlyList<StoreTarget> PackTargets => _targets.Where(t => !t.IsImap).ToList();
+
+    private int PackIndex(string targetId)
+    {
+        var i = _targets.ToList().FindIndex(t => t.Id == targetId);
+        if (i < 0 || i >= _stores.Count) throw new ArgumentException($"Unknown pack target '{targetId}'.", nameof(targetId));
+        return i;
+    }
+
+    public async Task<IReadOnlyList<PackFileInfo>?> ListPacksAsync(string targetId, CancellationToken ct)
+    {
+        var i = PackIndex(targetId);
+        if (!await _stores[i].ProbeReachableAsync(ProbeTimeout, ct).ConfigureAwait(false)) return null;
+        return await _stores[i].ListPacksAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<TargetPackVerify> VerifyTargetPacksAsync(string targetId, PackVerifyOptions options, CancellationToken ct)
+    {
+        var i = PackIndex(targetId);
+        var target = _targets[i];
+        if (!await _stores[i].ProbeReachableAsync(ProbeTimeout, ct).ConfigureAwait(false))
+            return new TargetPackVerify(new TargetVerifyResult(target, false, 0, 0, 0, [Loc.Format("Replica.Unreachable2", target.Path)]), null);
+        var r = await _stores[i].VerifyPacksAsync(options, ct).ConfigureAwait(false);
+        return new TargetPackVerify(new TargetVerifyResult(target, true, r.Report.PacksChecked, r.Report.MessagesChecked, 0, r.Report.Problems), r);
     }
 
     private async Task<(IReadOnlyList<PackArchiveStore.TargetInspection> Inspections, string? SetId)> InspectAllAsync(CancellationToken ct)

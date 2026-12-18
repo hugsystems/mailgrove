@@ -114,6 +114,22 @@ namespace Mailgrove.OutlookAddin.Tests
         }
 
         [Fact]
+        public void A_width_stored_by_an_older_version_is_ignored_and_the_default_is_420()
+        {
+            var path = Temp();
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            try
+            {
+                File.WriteAllText(path, "width=864\n");                       // what the side-by-side layout had stored
+                Assert.Equal(420, FilePaneSettings.DefaultWidth);
+                Assert.Equal(420, new FilePaneSettings(path).Width);
+                new FilePaneSettings(path) { Width = 500 };
+                Assert.Equal(500, new FilePaneSettings(path).Width);          // new values are kept as before
+            }
+            finally { try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch (IOException) { } }
+        }
+
+        [Fact]
         public void A_damaged_file_means_the_default_and_never_throws()
         {
             var path = Temp();

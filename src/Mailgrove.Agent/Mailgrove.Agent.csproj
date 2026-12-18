@@ -28,11 +28,13 @@
   </ItemGroup>
 
   <!--
-    The command line is called "mailgrove": mailgrove.exe is a copy of the agent apphost next to Mailgrove.Agent.exe (that name stays for the
-    scheduled task, the app and the Outlook add-in). Same program, same files; a copy instead of a second AssemblyName so that there is one set of dlls.
+    The user types "mailgrove". Mailgrove.com is a copy of the agent apphost (a console program): a terminal looks for .com before .exe, and it waits
+    for a console program, so "mailgrove status > x.json" and "mailgrove status | findstr" behave normally. Mailgrove.exe (the window program) runs the
+    same commands in its own process when the first word is a command (CliEntry). Mailgrove.Agent.exe stays for the scheduled task, the app's own
+    runs and the Outlook add-in (they find it by that name, also in 1.1.0 installs). A copy, so that there is one set of dlls.
   -->
-  <Target Name="CopyMailgroveExe" AfterTargets="Build" Condition="Exists('$(OutDir)Mailgrove.Agent.exe')">
-    <Copy SourceFiles="$(OutDir)Mailgrove.Agent.exe" DestinationFiles="$(OutDir)mailgrove.exe" SkipUnchangedFiles="true" />
+  <Target Name="CopyMailgroveCom" AfterTargets="Build" Condition="Exists('$(OutDir)Mailgrove.Agent.exe')">
+    <Copy SourceFiles="$(OutDir)Mailgrove.Agent.exe" DestinationFiles="$(OutDir)Mailgrove.com" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

@@ -44,6 +44,9 @@ namespace Mailgrove.Agent
                 }
             }
 
+            // W4 P3: last archive check, its result and when the next one is due.
+            foreach (var line in VerificationStatus.Lines(settings, DateTimeOffset.UtcNow)) output.WriteLine(line);
+
             var history = await new RunHistory(settings.LocalDataDir).ReadLastAsync(5, ct);
             if (history.Count > 0) output.WriteLine(Loc.Get("Cli.LastRuns"));
             foreach (var h in history)
@@ -106,6 +109,17 @@ namespace Mailgrove.Agent.Commands
                 storages = states.Select(CopyView).ToList(),
                 lastRuns = history.Select(RunsListCommand.RunView).ToList(),
                 deletePaused = DeletePause.IsActive(ctx.Settings.LocalDataDir),
+                verification = new
+                {
+                    enabled = ctx.Settings.Schedule.Verification.Enabled,
+                    deleteBlocked = VerificationGate.DeleteBlockedReason(ctx.Settings) is not null,
+                    targets = VerificationStatus.Read(ctx.Settings, DateTimeOffset.UtcNow).Select(t => new
+                    {
+                        id = t.TargetId, name = t.TargetName, lastCheckAt = t.LastCheckAt, lastKind = t.LastKind, lastOk = t.LastOk, problems = t.LastProblems,
+                        firstProblem = t.LastProblemText, inProgress = t.InProgress, nextKind = t.NextKind, nextDueAt = t.NextAt,
+                        lastMegabytesPerSecond = Math.Round(t.LastMegabytesPerSecond, 1),
+                    }).ToList(),
+                },
             }, _ => { });
         }
 

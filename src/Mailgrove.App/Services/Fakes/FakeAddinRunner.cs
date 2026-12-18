@@ -29,7 +29,7 @@ public sealed class FakeAddinRunner : IAddinRunner
         {
             case "status":
                 return new AddinRunResult(true, 0, Installed
-                    ? "Outlook add-in: registered\r\n  COM class: yes\r\n  ProgID: yes\r\n  Outlook entry: yes (LoadBehavior 3)\r\n  File: C:\\Demo\\Mailgrove.OutlookAddin.dll\r\nProtocol mailgrove://: registered (C:\\Demo\\Mailgrove.App.exe)"
+                    ? "Outlook add-in: registered\r\n  COM class: yes\r\n  ProgID: yes\r\n  Outlook entry: yes (LoadBehavior 3)\r\n  File: C:\\Demo\\Mailgrove.OutlookAddin.dll\r\nProtocol mailgrove://: registered (C:\\Demo\\Mailgrove.exe)"
                     : "Outlook add-in: not registered.\r\nProtocol mailgrove://: not registered");
             case "install":
                 Installed = true;

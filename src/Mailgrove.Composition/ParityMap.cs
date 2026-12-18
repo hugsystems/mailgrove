@@ -21,6 +21,8 @@ public static class ParityMap
         new("CancelStorageTest", "Ctrl+C", "A running command is cancelled with Ctrl+C or by 'mailgrove cancel'."),
         new("UseSuggestedHotkey", "mailgrove hotkey set <keys>"),
         new("ResetHotkey", "mailgrove hotkey set Win+Shift+F"),
+        new("TurnOn", "mailgrove gobd on [--years 6|8|10]", "GoBD mode (Settings). Asks for the retention period."),
+        new("TurnOff", "mailgrove gobd off", "GoBD mode. Only stops new protection; existing locks stay."),
 
         // Further actions of the windows (public methods of the ViewModels, buttons, menus).
         new("Setup assistant", "mailgrove setup"),
@@ -54,6 +56,10 @@ public static class ParityMap
         new("Change schedule", "mailgrove schedule set"),
         new("Show retention", "mailgrove retention show"),
         new("Change retention", "mailgrove retention set"),
+        new("Show GoBD status", "mailgrove gobd status", "Mode, earliest unlock day, chain check per storage location."),
+        new("Export for a tax audit (GoBD)", "mailgrove gobd export <folder>", "--from and --to filter by mail date."),
+        new("Procedure documentation template (GoBD)", "mailgrove gobd procedure-doc <file.md>", "Filled with the real settings, English or German (--lang)."),
+        new("Audit log (Runs page, filter Audit)", "mailgrove gobd status", "The window shows audit.jsonl; the export holds the file."),
         new("Show or edit settings", "mailgrove config show|get|set"),
         new("Export or import settings", "mailgrove config export|import|validate"),
         new("Store or remove a password", "mailgrove credential set|remove|test"),

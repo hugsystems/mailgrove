@@ -15,14 +15,38 @@
     </Grid.RowDefinitions>
 
     <Grid>
-      <TextBlock x:Uid="Runs_RunsLog"  Style="{StaticResource TitleTextBlockStyle}" />
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <TextBlock x:Uid="Runs_RunsLog"  Style="{StaticResource TitleTextBlockStyle}" />
+        <!-- Filter (W4/P4): archive runs, or the GoBD log -->
+        <SelectorBar x:Name="FilterBar" VerticalAlignment="Center" SelectionChanged="Filter_SelectionChanged" AutomationProperties.AutomationId="RunsFilter">
+          <SelectorBarItem x:Name="RunsFilterItem" Text="{x:Bind ViewModel.FilterRunsText}" IsSelected="True" AutomationProperties.AutomationId="RunsFilterRuns" />
+          <SelectorBarItem x:Name="AuditFilterItem" Text="{x:Bind ViewModel.FilterAuditText}" AutomationProperties.AutomationId="RunsFilterAudit" />
+        </SelectorBar>
+      </StackPanel>
       <Button HorizontalAlignment="Right" Click="Refresh_Click" x:Uid="Runs_RefreshButton">
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="14" /><TextBlock x:Uid="Runs_Refresh"  /></StackPanel>
       </Button>
     </Grid>
 
+    <!-- GoBD log: read-only list over the rows of the runs list and the log -->
+    <Border Grid.Row="1" Grid.RowSpan="3" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="12"
+            BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowAudit), Mode=OneWay}"
+            AutomationProperties.AutomationId="AuditPanel">
+      <Grid RowSpacing="8">
+        <ListView ItemsSource="{x:Bind ViewModel.AuditLines}" SelectionMode="None" AutomationProperties.AutomationId="AuditList">
+          <ListView.ItemTemplate>
+            <DataTemplate x:DataType="vm:AuditRow">
+              <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{x:Bind Tooltip}" />
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock Text="{x:Bind ViewModel.AuditEmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                   Visibility="{x:Bind helpers:Vis.Show(ViewModel.AuditIsEmpty), Mode=OneWay}" />
+      </Grid>
+    </Border>
+
     <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8"
-            BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+            BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowRuns), Mode=OneWay}">
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <Grid Padding="16,10" ColumnSpacing="12" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
@@ -73,9 +97,9 @@
       </Grid>
     </Border>
 
-    <TextBlock x:Uid="Runs_LogOfTheSelectedRun" Grid.Row="2"  Style="{StaticResource SubtitleTextBlockStyle}" />
+    <TextBlock x:Uid="Runs_LogOfTheSelectedRun" Grid.Row="2"  Style="{StaticResource SubtitleTextBlockStyle}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowRuns), Mode=OneWay}" />
     <Border Grid.Row="3" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="12"
-            BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+            BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowRuns), Mode=OneWay}">
       <ListView x:Uid="Runs_LogList" ItemsSource="{x:Bind ViewModel.Details}" SelectionMode="None">
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="x:String">
