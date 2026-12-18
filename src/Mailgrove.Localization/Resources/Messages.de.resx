@@ -821,4 +821,13 @@ Bitte ändere keine Dateien in packs\ oder journal\.
   <data name="Gobd.ChainBroken.Other" xml:space="preserve"><value>Kettenprüfung fand {0} Probleme</value></data>
   <data name="Gobd.ReportProblems.One" xml:space="preserve"><value>Prüfung: {0} Problem gefunden.</value></data>
   <data name="Gobd.ReportProblems.Other" xml:space="preserve"><value>Prüfung: {0} Probleme gefunden.</value></data>
+  <data name="Archive.CountDetail" xml:space="preserve"><value>{0} ({1:N0} im Postfach, {2})</value></data>
+  <data name="Archive.Duplicates.One" xml:space="preserve"><value>{0:N0} doppelt</value></data>
+  <data name="Archive.Duplicates.Other" xml:space="preserve"><value>{0:N0} doppelt</value></data>
+  <data name="Cli.ArchiveCount" xml:space="preserve"><value>Archiv: {0}</value></data>
+  <data name="Cli.AccountCount" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Cli2.AccountTrash" xml:space="preserve"><value>Papierkorb mitarchivieren: {0}</value></data>
+  <data name="Cli2.TrashConflict" xml:space="preserve"><value>Nimm entweder --include-trash oder --no-trash, nicht beides.</value></data>
+  <data name="Help.Opt.include-trash" xml:space="preserve"><value>Papierkorb mitarchivieren (Standard)</value></data>
+  <data name="Help.Opt.no-trash" xml:space="preserve"><value>Papierkorb nicht archivieren</value></data>
 </root>

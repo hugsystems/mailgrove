@@ -266,8 +266,15 @@ namespace Mailgrove.OutlookAddin.Tests
         [Fact]
         public void Never_throws_for_unwritable_path()
         {
-            var log = new FileLog(@"Z:\gibt\es\nicht\x.log");
-            log.Info("x"); log.Warn("x"); log.Error("x", null);
+            // A path that can never be written: a folder below an existing file. Never a drive letter: on a real PC "Z:" may be a mapped
+            // network share, and the test would create folders there.
+            var file = Path.GetTempFileName();
+            try
+            {
+                var log = new FileLog(Path.Combine(file, "sub", "x.log"));
+                log.Info("x"); log.Warn("x"); log.Error("x", null);
+            }
+            finally { File.Delete(file); }
         }
     }
 }

@@ -73,7 +73,7 @@
                 <TextBlock x:Uid="Onboarding_TheArchiveFilesAreStored" Margin="32,-6,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                 <Grid ColumnSpacing="8" Margin="32,0,0,0" Visibility="{x:Bind helpers:Vis.Show(ViewModel.UseLocal), Mode=OneWay}">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                  <TextBox x:Uid="Onboarding_LocalPath" x:Name="LocalBox" Text="{x:Bind ViewModel.LocalPath, Mode=TwoWay}" AutomationProperties.AutomationId="LocalPath" />
+                  <TextBox x:Uid="Onboarding_LocalPath" x:Name="LocalBox" Text="{x:Bind ViewModel.LocalPath, Mode=TwoWay}" LostFocus="LocalBox_LostFocus" AutomationProperties.AutomationId="LocalPath" />
                   <Button x:Uid="Onboarding_BrowseLocal" Grid.Column="1" Click="ChangeLocal_Click" VerticalAlignment="Bottom" />
                 </Grid>
               </StackPanel>
@@ -93,6 +93,15 @@
                   </Grid>
                   <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                              Text="{x:Bind ViewModel.NetworkNote, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.NetworkNote), Mode=OneWay}" />
+                  <!-- Optional sign-in for the share; empty = the Windows sign-in of the user -->
+                  <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <TextBox x:Uid="Onboarding_ShareUser" Text="{x:Bind ViewModel.NetworkUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             LostFocus="ShareLogon_LostFocus" AutomationProperties.AutomationId="NetworkUser" />
+                    <PasswordBox x:Uid="Onboarding_SharePassword" Grid.Column="1" Password="{x:Bind ViewModel.NetworkPassword, Mode=TwoWay}"
+                                 LostFocus="ShareLogon_LostFocus" AutomationProperties.AutomationId="NetworkPassword" />
+                  </Grid>
+                  <TextBlock x:Uid="Onboarding_ShareLogonHint" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                   <!-- Connection test: runs by itself, shows only success or one clear error -->
                   <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ConnectionRunning), Mode=OneWay}">
                     <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.ConnectionRunning, Mode=OneWay}" />
@@ -157,9 +166,12 @@
                           <FontIcon Glyph="&#xE74D;" FontSize="14" />
                         </Button>
                       </Grid>
+                      <!-- Only the password is missing (server and user are known): asked right on the card -->
+                      <PasswordBox x:Uid="Onboarding_InlinePassword" x:Name="InlinePassword" Header="{x:Bind PasswordLabel}" Password="{x:Bind Form.Password, Mode=TwoWay}"
+                                   Visibility="{x:Bind helpers:Vis.Show(ShowPasswordInline), Mode=OneWay}" AutomationProperties.AutomationId="InlinePassword" />
                       <Expander helpers:ExpanderChevron.StaticGlyph="True" x:Uid="Onboarding_ServerAndSignIn"  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
                                 Visibility="{x:Bind helpers:Vis.Show(ShowForm), Mode=OneWay}">
-                        <views:ImapAccountFormView Form="{x:Bind Form}" />
+                        <views:ImapAccountFormView Form="{x:Bind Form}" ShowPassword="{x:Bind FormShowsPassword}" />
                       </Expander>
                       <Expander helpers:ExpanderChevron.StaticGlyph="True" x:Uid="Onboarding_MoreOptions"  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{x:Bind helpers:Vis.Show(HasFallback)}">
                         <StackPanel Spacing="6">

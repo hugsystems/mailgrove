@@ -59,6 +59,7 @@ public static class ServiceRegistration
         s.AddSingleton<IOutlookLauncher>(p => new Mailgrove.Sources.Launcher.OutlookLauncher(p.GetRequiredService<IArchiveStore>()));
         s.AddSingleton<IRunService, RealRunService>();
         s.AddSingleton<IStorageService>(p => new RealStorageService(p.GetRequiredService<ICredentialStore>()));
+        s.AddSingleton<IArchiveCountsReader, SourceMapCountsReader>();
         s.AddSingleton<ISyncService, RealSyncService>();
         s.AddSingleton<IImportService, RealImportService>();
         s.AddSingleton<IMaintenanceService, RealMaintenanceService>();

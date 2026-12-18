@@ -22,6 +22,7 @@ public sealed partial class AccountItem : ObservableObject
         _deleteOlderThanDays = s.Retention.DeleteOlderThanDays;
         _permanentDelete = s.Retention.PermanentDelete;
         _emailAddress = s.EmailAddress ?? "";
+        _includeTrash = s.IncludeTrash;
     }
 
     /// <summary>Shown next to the "SSL/TLS" switch and in the account list when SSL is off.</summary>
@@ -79,6 +80,13 @@ public sealed partial class AccountItem : ObservableObject
 
     [ObservableProperty] private string _displayName;
     [ObservableProperty] private bool _enabled;
+    /// <summary>"Include trash" (IMAP trash folder, Outlook "Deleted Items"): mail deleted before the next run is archived too. On by default.</summary>
+    [ObservableProperty] private bool _includeTrash;
+    /// <summary>A PST file read directly has no live trash; IMAP accounts and Outlook stores do.</summary>
+    public bool CanIncludeTrash => Kind != SourceKind.PstFile;
+
+    /// <summary>"990 emails (1,189 in the mailbox, 199 duplicates)", or empty while nothing has been archived for this account.</summary>
+    [ObservableProperty] private string _countText = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(RetentionSummary))] private double _archiveOlderThanDays;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(RetentionSummary))] private bool _deleteFromSource;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(RetentionSummary))] private double _deleteOlderThanDays;
@@ -126,6 +134,7 @@ public sealed partial class AccountItem : ObservableObject
     {
         DisplayName = DisplayName,
         Enabled = Enabled,
+        IncludeTrash = IncludeTrash,
         // an address that is not usable is not saved (the field shows why); an empty one clears it
         EmailAddress = AddressGroups.Normalize(EmailAddress) ?? (string.IsNullOrWhiteSpace(EmailAddress) ? null : _source.EmailAddress),
         Retention = new RetentionSettings

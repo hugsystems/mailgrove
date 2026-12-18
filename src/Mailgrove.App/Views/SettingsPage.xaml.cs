@@ -377,8 +377,19 @@ public sealed partial class SettingsPage : Page
         confirmSpace.Unchecked += (_, _) => { if (analysis is not null) { analysis.ConfirmedAddWithoutSpace = false; ApplyButtons(); } };
         suggestion.Click += (_, _) => { if (analysis?.SuggestedPath is { Length: > 0 } sp) path.Text = sp; };
 
+        // Typed "Z:\Folder" (as local folder or as share) → share \\server\share\Folder, with the note why.
+        void NormalizeTypedPath()
+        {
+            if (kind.SelectedIndex == 2) return;
+            var chosen = ViewModel.NormalizeStoragePath(kind.SelectedIndex == 1 ? StorageKind.SmbShare : StorageKind.LocalFolder, path.Text);
+            if (chosen.Kind == StorageKind.SmbShare && kind.SelectedIndex != 1) kind.SelectedIndex = 1;
+            if (chosen.Path != path.Text) path.Text = chosen.Path;
+            if (chosen.Note is not null) pathHint.Text = chosen.Note;
+        }
+
         async Task RunAnalysisAsync()
         {
+            NormalizeTypedPath();
             var smb = kind.SelectedIndex == 1;
             var imap = kind.SelectedIndex == 2;
             var useLogon = smb && useCred.IsChecked == true;
@@ -480,10 +491,10 @@ public sealed partial class SettingsPage : Page
             WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
             var folder = await picker.PickSingleFolderAsync();
             if (folder is null) return;
-            var resolved = UncPath.Resolve(folder.Path);
+            var chosen = ViewModel.NormalizeStoragePath(kind.SelectedIndex == 1 ? StorageKind.SmbShare : StorageKind.LocalFolder, folder.Path);
             if (UncPath.IsNetwork(folder.Path) && kind.SelectedIndex != 1) kind.SelectedIndex = 1;    // a network folder is a share
-            path.Text = kind.SelectedIndex == 1 ? resolved.Path : folder.Path;
-            if (resolved.WasMappedDrive) pathHint.Text = L10n.Format("Onb.DriveMapped", resolved.FromDrive, resolved.Path);
+            path.Text = chosen.Path;
+            if (chosen.Note is not null) pathHint.Text = chosen.Note;
             if (!editing) _ = RunAnalysisAsync();            // the test starts by itself
         };
 
@@ -504,9 +515,9 @@ public sealed partial class SettingsPage : Page
         dlg.Closing += (_, _) => testCts?.Cancel();
         dlg.PrimaryButtonClick += (sender, a) =>
         {
+            NormalizeTypedPath();
             var smb = kind.SelectedIndex == 1;
             var imap = kind.SelectedIndex == 2;
-            if (smb) path.Text = UncPath.Resolve(path.Text).Path;        // typed "Z:\Folder" → \\server\share\Folder
             var problem = imap ? imapForm.ValidateAsStorage(passwordRequired: !editing)
                 : SettingsViewModel.ValidateStorage(smb ? StorageKind.SmbShare : StorageKind.LocalFolder, path.Text,
                     smb && useCred.IsChecked == true, user.Text, pass.Password, hasStoredLogon: editing && !string.IsNullOrEmpty(existing!.CredentialTarget));

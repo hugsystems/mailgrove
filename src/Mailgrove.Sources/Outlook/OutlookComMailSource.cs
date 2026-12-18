@@ -92,8 +92,9 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         foreach (var folder in folders)
         {
             ct.ThrowIfCancellationRequested();
-            // Deleted Items: a message moved there by a delete pass must not be archived again.
-            if (folder.IsDeletedItems || IsExcluded(folder.Path, filter.ExcludedFolders))
+            // Deleted Items is read only when asked for (account option "Include trash"; the delete pass never asks). A message that a
+            // delete pass moved there is found by the archive's secondary de-duplication (an exported .msg is not byte-identical).
+            if ((folder.IsDeletedItems && !filter.IncludeTrash) || IsExcluded(folder.Path, filter.ExcludedFolders))
                 continue;
 
             DateTimeOffset? from = null;
@@ -149,7 +150,7 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
                     Size = item.Size,
                 };
                 var entryId = item.EntryId;
-                yield return new SourceMessage(envelope, token => ExportAsync(session, store, entryId, token));
+                yield return new SourceMessage(envelope, token => ExportAsync(session, store, entryId, token), folder.IsDeletedItems);
 
                 var receivedTicks = item.Received.UtcTicks;
                 lock (_lock)
@@ -186,7 +187,13 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
             throw new InvalidOperationException(Loc.Get("Source.WrongStore"));
         if (store.Type != OutlookStoreType.Pst)
             throw new InvalidOperationException(OutlookDeleteHint.Text + ". " + Loc.Get("Source.NothingDeleted"));
-        var targets = items.Select(i => new OutlookDeleteTarget(i.SourceItemId, i.Date, i.Subject, i.MessageIdHeader)).ToList();
+        // Whatever sits in "Deleted Items" (or below it) is never touched: Outlook's Delete() on such an item would remove it for good.
+        // The delete pass does not offer them; this is the second lock in case a caller does.
+        var trashPaths = (await Task.Run(() => session.GetMailFolders(store), ct).ConfigureAwait(false))
+            .Where(f => f.IsDeletedItems).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        var targets = items.Where(i => !trashPaths.Contains(i.FolderPath))
+            .Select(i => new OutlookDeleteTarget(i.SourceItemId, i.Date, i.Subject, i.MessageIdHeader)).ToList();
+        if (targets.Count == 0) return;
         await Task.Run(() => session.Delete(store, targets, permanent), ct).ConfigureAwait(false);
     }
 

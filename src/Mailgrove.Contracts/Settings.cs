@@ -419,6 +419,14 @@ public sealed record AccountSettings
 
     public RetentionSettings Retention { get; init; } = new();
     public IReadOnlyList<string> ExcludedFolders { get; init; } = [];
+
+    /// <summary>
+    /// "Include trash" (IMAP \Trash, Outlook "Deleted Items", the folder and everything below it): mail the user deleted before the next run
+    /// is archived too. On by default, also for settings files from 1.2.0 that do not have the field. Spam / Junk is not affected (it is
+    /// archived like any other folder unless it is in <see cref="ExcludedFolders"/>). Deleting from the source never touches the trash.
+    /// A PST file has no live trash: its "Deleted Items" folder stays skipped.
+    /// </summary>
+    public bool IncludeTrash { get; init; } = true;
 }
 
 public sealed record RetentionSettings

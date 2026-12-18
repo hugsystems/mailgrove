@@ -6,6 +6,7 @@ account.enabled:boolean
 account.group:null
 account.host:string
 account.id:string
+account.includeTrash:boolean
 account.kind:string
 account.oneTimeImport:boolean
 account.port:number

@@ -106,8 +106,12 @@ public sealed record SearchResult(IReadOnlyList<SearchHit> Hits, long TotalCount
 public sealed record FolderNode(string AccountId, string AccountName, string FolderPath, long MessageCount, IReadOnlyList<FolderNode> Children,
     IReadOnlyList<string>? MemberAccountIds = null);
 
-/// <summary>One message produced by a source. OpenContent yields the raw .eml/.msg bytes.</summary>
-public sealed record SourceMessage(MessageEnvelope Envelope, Func<CancellationToken, Task<Stream>> OpenContent);
+/// <summary>
+/// One message produced by a source. OpenContent yields the raw .eml/.msg bytes. <paramref name="FromTrash"/>: the message sits in the trash
+/// folder (or below it; only read when <see cref="SourceFilter.IncludeTrash"/> asked for it). The engine archives such a message only if the
+/// archive does not hold it yet, from any folder.
+/// </summary>
+public sealed record SourceMessage(MessageEnvelope Envelope, Func<CancellationToken, Task<Stream>> OpenContent, bool FromTrash = false);
 
 /// <summary>Opaque per-account progress marker persisted by the engine (e.g. JSON of IMAP UIDs per folder).</summary>
 public sealed record SourceCursor(string AccountId, string State);
@@ -117,6 +121,12 @@ public sealed record SourceFilter
     /// <summary>Only messages received before this instant (retention: "older than N days"). Null = all.</summary>
     public DateTimeOffset? OlderThan { get; init; }
     public IReadOnlyList<string> ExcludedFolders { get; init; } = [];
+    /// <summary>
+    /// Also read the trash folder (IMAP \Trash, Outlook "Deleted Items"): mail the user deleted before the next run is archived too. Only the
+    /// archive pass sets this; the delete pass never does, so nothing in the trash is ever a candidate for deleting or moving.
+    /// Default false (the safe value for every caller that does not know about it).
+    /// </summary>
+    public bool IncludeTrash { get; init; }
 }
 
 public sealed record RunProgress(string AccountId, string Phase, long Processed, long? Total, string? CurrentItem);

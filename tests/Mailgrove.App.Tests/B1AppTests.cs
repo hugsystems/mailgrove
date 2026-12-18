@@ -77,6 +77,24 @@ public class UncPathTests
         Assert.Equal(@"\\nas\archiv", UncPath.Resolve(@"Z:\", Z).Path);
     }
 
+    /// <summary>
+    /// The real Windows call against every network drive mapped on this PC (none on a build agent: nothing to check). Regression:
+    /// the size query with a null buffer answers 87 on current Windows, and every mapped drive was taken for a local path.
+    /// </summary>
+    [Fact]
+    public void A_drive_mapped_in_windows_resolves_to_its_unc_name()
+    {
+        var mapped = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Network && d.IsReady).ToList();
+        foreach (var drive in mapped)
+        {
+            var r = UncPath.Resolve(drive.Name + "Mailgrove-probe", new Win32UniversalNames());
+            Assert.True(r.WasMappedDrive, drive.Name + " was not recognised as a network drive");
+            Assert.StartsWith(@"\\", r.Path);
+            Assert.EndsWith(@"\Mailgrove-probe", r.Path);
+        }
+        Assert.Null(new Win32UniversalNames().TryResolve(Environment.GetFolderPath(Environment.SpecialFolder.Windows)));
+    }
+
     [Theory]
     [InlineData(@"C:\Users\x\Documents\Mailgrove")]    // local drive: not a network drive
     [InlineData(@"\\nas\archiv\mailgrove")]              // already UNC

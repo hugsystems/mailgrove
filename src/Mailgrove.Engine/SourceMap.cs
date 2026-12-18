@@ -2,6 +2,17 @@ using Microsoft.Data.Sqlite;
 
 namespace Mailgrove.Engine;
 
+/// <summary>
+/// What the archive and the mailbox hold for one account, from its source map (see <see cref="SourceMap.ReadCounts"/>).
+/// <paramref name="Archived"/>: different emails of this account in the archive. <paramref name="InMailbox"/>: source items Mailgrove has read and
+/// that are still there (items it deleted itself are not counted). <paramref name="Duplicates"/>: items beyond the first of the same email.
+/// </summary>
+public sealed record ArchiveCounts(long Archived, long InMailbox, long Duplicates)
+{
+    public static ArchiveCounts None { get; } = new(0, 0, 0);
+    public bool IsEmpty => Archived == 0 && InMailbox == 0;
+}
+
 /// <summary>One source item and the archive hash of its content.</summary>
 public sealed record SourceMapRecord(string Folder, string ItemId, string Sha256, DateTimeOffset? Date);
 
@@ -27,10 +38,8 @@ public sealed class SourceMap : IDisposable
 
     public SourceMap(string localDataDir, string key)
     {
-        var dir = Path.Combine(localDataDir, "sourcemap");
-        Directory.CreateDirectory(dir);
-        var safe = string.Concat(key.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        FilePath = Path.Combine(dir, safe + ".db");
+        Directory.CreateDirectory(Path.Combine(localDataDir, "sourcemap"));
+        FilePath = PathFor(localDataDir, key);
 
         try
         {
@@ -78,19 +87,72 @@ public sealed class SourceMap : IDisposable
         using var tx = _connection.BeginTransaction();
         using var cmd = _connection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "DELETE FROM map; DELETE FROM meta;";
+        cmd.CommandText = "DELETE FROM map; DELETE FROM gone; DELETE FROM meta;";
         cmd.ExecuteNonQuery();
         tx.Commit();
         ArchiveId = null;
         return Task.CompletedTask;
     }
 
+    /// <summary>Items Mailgrove deleted (or moved to the trash) itself: they no longer count as "in the mailbox". Their archive hash stays.</summary>
+    public Task MarkGoneAsync(IReadOnlyList<(string Folder, string ItemId)> items, CancellationToken ct)
+    {
+        if (items.Count == 0) return Task.CompletedTask;
+        using var tx = _connection.BeginTransaction();
+        using var cmd = _connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "INSERT OR IGNORE INTO gone (folder, item_id) VALUES ($f, $i)";
+        var f = cmd.Parameters.Add("$f", SqliteType.Text);
+        var i = cmd.Parameters.Add("$i", SqliteType.Text);
+        foreach (var (folder, id) in items)
+        {
+            ct.ThrowIfCancellationRequested();
+            f.Value = folder; i.Value = id;
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Reads the counts of one account without changing anything (read-only; null if the account has no source map yet). Safe while a run
+    /// writes: the file is in WAL mode. Archived = distinct hashes; in the mailbox = items not deleted by Mailgrove; duplicates = those items
+    /// minus the distinct hashes among them.
+    /// </summary>
+    public static ArchiveCounts? ReadCounts(string localDataDir, string key)
+    {
+        var path = PathFor(localDataDir, key);
+        if (!File.Exists(path)) return null;
+        try
+        {
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            connection.Open();
+            long Scalar(string sql)
+            {
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = sql;
+                return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
+            }
+            var archived = Scalar("SELECT COUNT(DISTINCT sha) FROM map");
+            // A map written before this table existed has no deletions recorded: everything counts.
+            var hasGone = Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'gone'") > 0;
+            const string live = " FROM map m WHERE NOT EXISTS (SELECT 1 FROM gone g WHERE g.folder = m.folder AND g.item_id = m.item_id)";
+            var inMailbox = hasGone ? Scalar("SELECT COUNT(*)" + live) : Scalar("SELECT COUNT(*) FROM map");
+            var distinctLive = hasGone ? Scalar("SELECT COUNT(DISTINCT m.sha)" + live) : archived;
+            return new ArchiveCounts(archived, inMailbox, Math.Max(0, inMailbox - distinctLive));
+        }
+        catch (SqliteException) { return null; }
+    }
+
+    private static string PathFor(string localDataDir, string key) =>
+        Path.Combine(localDataDir, "sourcemap", string.Concat(key.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + ".db");
+
     /// <summary>Forgets one item: it counts as unknown and is archived again by the next delete pass.</summary>
     public Task RemoveAsync(string folder, string itemId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         using var cmd = _connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM map WHERE folder = $f AND item_id = $i";
+        cmd.CommandText = "DELETE FROM map WHERE folder = $f AND item_id = $i; DELETE FROM gone WHERE folder = $f AND item_id = $i;";
         cmd.Parameters.AddWithValue("$f", folder);
         cmd.Parameters.AddWithValue("$i", itemId);
         cmd.ExecuteNonQuery();
@@ -117,6 +179,10 @@ public sealed class SourceMap : IDisposable
                     item_id TEXT NOT NULL,
                     sha     TEXT NOT NULL,
                     date    INTEGER,
+                    PRIMARY KEY (folder, item_id)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS gone (
+                    folder  TEXT NOT NULL,
+                    item_id TEXT NOT NULL,
                     PRIMARY KEY (folder, item_id)) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS meta (
                     key   TEXT NOT NULL PRIMARY KEY,
@@ -152,7 +218,8 @@ public sealed class SourceMap : IDisposable
         cmd.Transaction = tx;
         cmd.CommandText = """
             INSERT INTO map (folder, item_id, sha, date) VALUES ($f, $i, $s, $d)
-            ON CONFLICT (folder, item_id) DO UPDATE SET sha = excluded.sha, date = excluded.date
+            ON CONFLICT (folder, item_id) DO UPDATE SET sha = excluded.sha, date = excluded.date;
+            DELETE FROM gone WHERE folder = $f AND item_id = $i;
             """;
         var f = cmd.Parameters.Add("$f", SqliteType.Text);
         var i = cmd.Parameters.Add("$i", SqliteType.Text);

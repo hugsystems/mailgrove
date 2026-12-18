@@ -61,7 +61,7 @@ public sealed class ImapMailSource : IMailSource, IDeletableSource
         // when that path is unambiguous.
         var pathCounts = folders.GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
-        foreach (var (path, folder) in folders)
+        foreach (var (path, folder, inTrash) in folders)
         {
             ct.ThrowIfCancellationRequested();
             await folder.OpenAsync(FolderAccess.ReadOnly, ct).ConfigureAwait(false);
@@ -97,7 +97,7 @@ public sealed class ImapMailSource : IMailSource, IDeletableSource
                         var uid = summary.UniqueId;
                         yield return new SourceMessage(
                             BuildEnvelope(path, folder.FullName, folder.UidValidity, summary),
-                            token => OpenRawAsync(folder, uid, token));
+                            token => OpenRawAsync(folder, uid, token), inTrash);
 
                         // The consumer asked for the next item: the previous one is handled.
                         // The cursor must not jump over a message skipped by the OlderThan filter.
@@ -142,18 +142,21 @@ public sealed class ImapMailSource : IMailSource, IDeletableSource
             throw new NotSupportedException(
                 "Server lacks UIDPLUS; a safe expunge of only the given UIDs is impossible. Nothing was deleted.");
 
-        IMailFolder? trash = null;
-        if (!permanent)
-        {
-            trash = await FindTrashAsync(client, ct).ConfigureAwait(false);
-            if (trash is null)
-                throw new InvalidOperationException("No Trash folder on the server; nothing was deleted.");
-        }
+        var trash = await FindTrashAsync(client, ct).ConfigureAwait(false);
+        if (!permanent && trash is null)
+            throw new InvalidOperationException("No Trash folder on the server; nothing was deleted.");
+        var sep = client.PersonalNamespaces[0].DirectorySeparator;
+        // Whatever sits in the trash (or below it) is never touched: not moved, not flagged, not expunged. The delete pass does not
+        // offer such items; this is the second lock in case a caller does.
+        bool InTrash(string folderName) =>
+            IsTrashFolder(folderName.Replace(sep, '/'), FolderAttributes.None)
+            || (trash is not null && (string.Equals(folderName, trash.FullName, StringComparison.Ordinal)
+                                      || folderName.StartsWith(trash.FullName + sep, StringComparison.Ordinal)));
 
         // Pass 1 (read-only): check that every UID still is the message we archived. UIDVALIDITY is not unique across
         // folders on some servers (it can be derived from the creation time), so validity + UID alone proves nothing.
         // Any mismatch aborts before anything is deleted.
-        foreach (var (name, entries) in byFolder)
+        foreach (var (name, entries) in byFolder.Where(kv => !InTrash(kv.Key)))
         {
             var folder = await client.GetFolderAsync(name, ct).ConfigureAwait(false);
             await folder.OpenAsync(FolderAccess.ReadOnly, ct).ConfigureAwait(false);
@@ -184,7 +187,7 @@ public sealed class ImapMailSource : IMailSource, IDeletableSource
             }
         }
 
-        foreach (var (name, entries) in byFolder)
+        foreach (var (name, entries) in byFolder.Where(kv => !InTrash(kv.Key)))
         {
             var folder = await client.GetFolderAsync(name, ct).ConfigureAwait(false);
             await folder.OpenAsync(FolderAccess.ReadWrite, ct).ConfigureAwait(false);
@@ -369,31 +372,34 @@ public sealed class ImapMailSource : IMailSource, IDeletableSource
         _ => null,
     };
 
-    private async Task<List<(string Path, IMailFolder Folder)>> ListFoldersAsync(
+    private async Task<List<(string Path, IMailFolder Folder, bool InTrash)>> ListFoldersAsync(
         ImapClient client, SourceFilter filter, CancellationToken ct)
     {
-        var result = new List<(string, IMailFolder)>();
+        var result = new List<(string, IMailFolder, bool)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var ns = client.PersonalNamespaces[0];
         var sep = ns.DirectorySeparator;
 
-        async Task Walk(IEnumerable<IMailFolder> level)
+        async Task Walk(IEnumerable<IMailFolder> level, bool insideTrash)
         {
             foreach (var f in level)
             {
                 ct.ThrowIfCancellationRequested();
                 var path = f.FullName.Replace(sep, '/');
-                // Skipped with its subfolders: a message moved there by a delete pass must not be archived again.
-                if (IsExcluded(path, filter.ExcludedFolders) || IsTrashFolder(path, f.Attributes))
+                // The trash is read only when asked for (account option "Include trash"; the delete pass never asks). A message that a delete
+                // pass moved there is the same bytes again: the store counts it as a duplicate and keeps one copy. Otherwise it is skipped
+                // with its subfolders.
+                var inTrash = insideTrash || IsTrashFolder(path, f.Attributes);
+                if (IsExcluded(path, filter.ExcludedFolders) || (!filter.IncludeTrash && inTrash))
                     continue;
                 if (seen.Add(f.FullName) && !f.Attributes.HasFlag(FolderAttributes.NoSelect))
-                    result.Add((path, f));
+                    result.Add((path, f, inTrash));
                 if (!f.Attributes.HasFlag(FolderAttributes.NoInferiors))
-                    await Walk(await f.GetSubfoldersAsync(false, ct).ConfigureAwait(false)).ConfigureAwait(false);
+                    await Walk(await f.GetSubfoldersAsync(false, ct).ConfigureAwait(false), inTrash).ConfigureAwait(false);
             }
         }
 
-        await Walk(await client.GetFoldersAsync(ns, false, ct).ConfigureAwait(false)).ConfigureAwait(false);
+        await Walk(await client.GetFoldersAsync(ns, false, ct).ConfigureAwait(false), false).ConfigureAwait(false);
         return result;
     }
 

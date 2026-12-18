@@ -9,28 +9,49 @@ public interface IUniversalNames
     string? TryResolve(string path);
 }
 
-/// <summary><c>WNetGetUniversalName</c> (mpr.dll).</summary>
+/// <summary><c>WNetGetUniversalName</c> (mpr.dll), with <c>WNetGetConnection</c> for the drive root as a fallback.</summary>
 public sealed class Win32UniversalNames : IUniversalNames
 {
     private const int UniversalNameInfoLevel = 1;
     private const int ErrorMoreData = 234;
+    private const int InitialBuffer = 2048;
 
     [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
     private static extern int WNetGetUniversalNameW(string localPath, int infoLevel, IntPtr buffer, ref int bufferSize);
 
+    [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
+    private static extern int WNetGetConnectionW(string localName, System.Text.StringBuilder remoteName, ref int length);
+
     public string? TryResolve(string path)
     {
-        var size = 0;
-        var rc = WNetGetUniversalNameW(path, UniversalNameInfoLevel, IntPtr.Zero, ref size);
-        if (rc != ErrorMoreData || size <= 0) return null;       // 2250 (not connected) and others: a local path
-        var buffer = Marshal.AllocHGlobal(size);
-        try
+        // A real buffer from the start: with a null buffer the size query answers ERROR_INVALID_PARAMETER (87) instead of
+        // ERROR_MORE_DATA on current Windows, and a mapped drive looked like a local path ("Z:\Folder" was refused).
+        var size = InitialBuffer;
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            if (WNetGetUniversalNameW(path, UniversalNameInfoLevel, buffer, ref size) != 0) return null;
-            // UNIVERSAL_NAME_INFO { LPWSTR lpUniversalName }: the first field points to the string inside the buffer
-            return Marshal.PtrToStringUni(Marshal.ReadIntPtr(buffer));
+            var buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                var rc = WNetGetUniversalNameW(path, UniversalNameInfoLevel, buffer, ref size);
+                if (rc == 0)
+                    // UNIVERSAL_NAME_INFO { LPWSTR lpUniversalName }: the first field points to the string inside the buffer
+                    return Marshal.PtrToStringUni(Marshal.ReadIntPtr(buffer));
+                if (rc != ErrorMoreData) break;
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
         }
-        finally { Marshal.FreeHGlobal(buffer); }
+        return FromConnection(path);
+    }
+
+    /// <summary>"Z:\Folder" → remote name of "Z:" plus "\Folder"; null if the drive is not a network connection.</summary>
+    private static string? FromConnection(string path)
+    {
+        if (path.Length < 2 || path[1] != ':') return null;
+        var remote = new System.Text.StringBuilder(1024);
+        var length = remote.Capacity;
+        if (WNetGetConnectionW(path[..2], remote, ref length) != 0 || remote.Length == 0) return null;
+        var rest = path.Length > 2 ? path[2..].TrimStart('\\') : "";
+        return rest.Length == 0 ? remote.ToString() : remote.ToString().TrimEnd('\\') + "\\" + rest;
     }
 }
 

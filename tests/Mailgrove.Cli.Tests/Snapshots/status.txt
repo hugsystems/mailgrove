@@ -1,3 +1,11 @@
+accounts[].archived:number
+accounts[].duplicates:number
+accounts[].id:string
+accounts[].inMailbox:number
+accounts[].name:string
+archive.archived:number
+archive.duplicates:number
+archive.inMailbox:number
 deletePaused:boolean
 lastRuns[].added:number
 lastRuns[].bytes:number

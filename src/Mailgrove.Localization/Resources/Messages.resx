@@ -821,4 +821,13 @@ Please do not change any files in packs\ or journal\.
   <data name="Gobd.ChainBroken.Other" xml:space="preserve"><value>chain check found {0} problems</value></data>
   <data name="Gobd.ReportProblems.One" xml:space="preserve"><value>Verification: {0} problem found.</value></data>
   <data name="Gobd.ReportProblems.Other" xml:space="preserve"><value>Verification: {0} problems found.</value></data>
+  <data name="Archive.CountDetail" xml:space="preserve"><value>{0} ({1:N0} in the mailbox, {2})</value></data>
+  <data name="Archive.Duplicates.One" xml:space="preserve"><value>{0:N0} duplicate</value></data>
+  <data name="Archive.Duplicates.Other" xml:space="preserve"><value>{0:N0} duplicates</value></data>
+  <data name="Cli.ArchiveCount" xml:space="preserve"><value>Archive: {0}</value></data>
+  <data name="Cli.AccountCount" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Cli2.AccountTrash" xml:space="preserve"><value>Include trash: {0}</value></data>
+  <data name="Cli2.TrashConflict" xml:space="preserve"><value>Use either --include-trash or --no-trash, not both.</value></data>
+  <data name="Help.Opt.include-trash" xml:space="preserve"><value>Archive the trash folder too (default)</value></data>
+  <data name="Help.Opt.no-trash" xml:space="preserve"><value>Do not archive the trash folder</value></data>
 </root>

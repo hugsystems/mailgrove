@@ -266,6 +266,7 @@ Details are in the log.</value></data>
   <data name="Onb.DoneTitle" xml:space="preserve"><value>Ready to go</value></data>
   <data name="Onb.DriveMapped" xml:space="preserve"><value>Drive {0} was entered as {1} because the archive run does not know the drive mapping.</value></data>
   <data name="Onb.EnterPassword" xml:space="preserve"><value>enter password</value></data>
+  <data name="Onb.EnterShareLogon" xml:space="preserve"><value>Enter user name and password for the share above.</value></data>
   <data name="Onb.FullPath" xml:space="preserve"><value>Enter a full folder path, for example C:\Users\…\Documents\Mailgrove.</value></data>
   <data name="Onb.HintNewOutlook" xml:space="preserve"><value>The new Outlook isn't supported. Add your mail accounts through IMAP.</value></data>
   <data name="Onb.HintNoOutlook" xml:space="preserve"><value>Outlook (classic) isn't installed. Add your mail accounts through IMAP.</value></data>
@@ -285,6 +286,7 @@ Details are in the log.</value></data>
   <data name="Onb.Next" xml:space="preserve"><value>Next</value></data>
   <data name="Onb.NotReady" xml:space="preserve"><value>{0}: {1} (or deselect the account)</value></data>
   <data name="Onb.OutlookReadFailed" xml:space="preserve"><value>Outlook could not be read: {0}</value></data>
+  <data name="Onb.PasswordFor" xml:space="preserve"><value>Password for {0}</value></data>
   <data name="Onb.PstImportName" xml:space="preserve"><value>PST import </value></data>
   <data name="Onb.PstLiveSub" xml:space="preserve"><value>Archive PST file (ongoing) · </value></data>
   <data name="Onb.PstLiveSubOutlook" xml:space="preserve"><value>Archive PST file (ongoing) · through Outlook · </value></data>
@@ -354,9 +356,14 @@ Details are in the log.</value></data>
   <data name="Onboarding_NetworkShare.Content" xml:space="preserve"><value>Network share</value></data>
   <data name="Onboarding_NothingFoundInOutlookAdd.Text" xml:space="preserve"><value>Mailgrove found no accounts in Outlook. Add your account below.</value></data>
   <data name="Onboarding_OnlyAFallbackForExample.Text" xml:space="preserve"><value>Use this only if you don't have the IMAP password. An OST file often holds only the last few months. Mailgrove never deletes from an OST file.</value></data>
+  <data name="Onboarding_InlinePassword.PlaceholderText" xml:space="preserve"><value>Enter the password</value></data>
   <data name="Onboarding_Path.AutomationProperties.Name" xml:space="preserve"><value>Network share path</value></data>
   <data name="Onboarding_Path.Header" xml:space="preserve"><value>Path</value></data>
   <data name="Onboarding_Path.PlaceholderText" xml:space="preserve"><value>\\nas\archive\mailgrove</value></data>
+  <data name="Onboarding_ShareLogonHint.Text" xml:space="preserve"><value>Leave user name and password empty to use your Windows sign-in.</value></data>
+  <data name="Onboarding_SharePassword.Header" xml:space="preserve"><value>Password (optional)</value></data>
+  <data name="Onboarding_ShareUser.Header" xml:space="preserve"><value>User name (optional)</value></data>
+  <data name="Onboarding_ShareUser.PlaceholderText" xml:space="preserve"><value>e.g. DOMAIN\name or name</value></data>
   <data name="Onboarding_ReadingOutlook.Text" xml:space="preserve"><value>Reading Outlook …</value></data>
   <data name="Onboarding_Remove.AutomationProperties.Name" xml:space="preserve"><value>Remove account</value></data>
   <data name="Onboarding_Remove.ToolTipService.ToolTip" xml:space="preserve"><value>Remove</value></data>
@@ -491,6 +498,8 @@ Mailgrove removes them from the source after archiving them and checking the arc
   <data name="Settings.StatusNotAvailable" xml:space="preserve"><value>Status not available: {0}</value></data>
   <data name="Settings.StatusUnreadable" xml:space="preserve"><value>Status not readable: {0}</value></data>
   <data name="Settings.UseSmbKind" xml:space="preserve"><value>Enter network paths as "Network share (SMB)".</value></data>
+  <data name="Settings_IncludeTrash.Content" xml:space="preserve"><value>Include trash</value></data>
+  <data name="Settings_IncludeTrashHint.Text" xml:space="preserve"><value>Mail you delete before the next run is archived too. Deleting after archiving never touches the trash. Spam is not affected.</value></data>
   <data name="Settings_Accounts.Text" xml:space="preserve"><value>Accounts</value></data>
   <data name="Settings_Accounts2.AutomationProperties.Name" xml:space="preserve"><value>Accounts</value></data>
   <data name="Settings_AccountsForRetention.AutomationProperties.Name" xml:space="preserve"><value>Accounts for retention</value></data>

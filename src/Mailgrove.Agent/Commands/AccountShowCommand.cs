@@ -22,6 +22,7 @@ public sealed class AccountShowCommand : CliCommand
             if (view.Host is not null) o.WriteLine("  " + Loc.Format("Cli2.AccountServer", view.Host, view.Port, CliViews.YesNo(view.Ssl == true)));
             if (view.PstFile is not null) o.WriteLine("  " + Loc.Format("Cli2.AccountPst", view.PstFile, CliViews.YesNo(view.OneTimeImport)));
             if (view.CredentialTarget is not null) o.WriteLine("  " + Loc.Format("Cli2.AccountCredential", view.CredentialTarget, view.CredentialStored is { } s ? CliViews.YesNo(s) : Loc.Get("Cli.Unknown")));
+            o.WriteLine("  " + Loc.Format("Cli2.AccountTrash", CliViews.YesNo(view.IncludeTrash)));
             var r = view.Retention;
             o.WriteLine("  " + Loc.Format("Cli2.RetentionLine", r.ArchiveOlderThanDays, CliViews.YesNo(r.DeleteFromSource), r.DeleteOlderThanDays, CliViews.YesNo(r.PermanentDelete)));
         }));

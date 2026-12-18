@@ -16,7 +16,7 @@ public sealed record ImapAccountRequest(string Host, string? Id = null, string? 
     string? EmailAddress = null, string? CredentialTarget = null);
 
 public sealed record AccountEdit(string? DisplayName = null, bool? Enabled = null, string? Host = null, int? Port = null, bool? Ssl = null,
-    string? EmailAddress = null, IReadOnlyList<string>? ExcludedFolders = null);
+    string? EmailAddress = null, IReadOnlyList<string>? ExcludedFolders = null, bool? IncludeTrash = null);
 
 public sealed record StorageRequest(StorageKind Kind, string DisplayName, string? Path = null, string? Id = null, bool Required = true,
     string? Host = null, int Port = StorageTarget.DefaultImapPort, bool Ssl = true, string? User = null, string BaseFolder = StorageTarget.DefaultImapBaseFolder,
@@ -153,6 +153,7 @@ public static class ConfigurationEdits
             ImapSsl = e.Ssl ?? a.ImapSsl,
             EmailAddress = e.EmailAddress is null ? a.EmailAddress : (string.IsNullOrWhiteSpace(e.EmailAddress) ? null : e.EmailAddress.Trim()),
             ExcludedFolders = e.ExcludedFolders ?? a.ExcludedFolders,
+            IncludeTrash = e.IncludeTrash ?? a.IncludeTrash,
         };
         return WithAccounts(s, s.Accounts.Select(x => x.Id == a.Id ? updated : x).ToList());
     }

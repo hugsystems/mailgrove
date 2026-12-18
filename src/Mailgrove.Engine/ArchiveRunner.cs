@@ -49,8 +49,12 @@ public sealed record AccountRunOptions
 
 /// <param name="DeletePassRan">The delete pass of this account started (deleting on, source can delete, not held back).</param>
 /// <param name="DeletePassFailed">The pass did not complete cleanly (error, failed batch, unconfirmed or unverifiable mails).</param>
+/// <param name="TrashSkipped">
+/// Items read from the trash folder that the archive already held (same bytes, or the same message by its Message-ID): skipped completely.
+/// They are never counted as <paramref name="Duplicates"/> and get no extra location.
+/// </param>
 public sealed record AccountRunResult(string AccountId, long Added, long Duplicates, long Deleted, long WouldDelete,
-    IReadOnlyList<string> Errors, bool Cancelled, bool DeletePassRan = false, bool DeletePassFailed = false);
+    IReadOnlyList<string> Errors, bool Cancelled, bool DeletePassRan = false, bool DeletePassFailed = false, long TrashSkipped = 0);
 
 public sealed record RunReport(RunSummary Summary, long WouldDelete, bool Cancelled, IReadOnlyList<AccountRunResult> Accounts)
 {
@@ -188,7 +192,7 @@ public sealed class ArchiveRunner
         private readonly List<SourceMapRecord> _mapNew = [];
         private readonly HashSet<string> _batchShas = [];
         private readonly string _cursorKey = options.CursorKey ?? account.Id;
-        private long _added, _duplicates, _deleted, _wouldDelete, _processed, _bytes, _deleteBatchFailures, _docChars, _unconfirmed;
+        private long _added, _duplicates, _deleted, _wouldDelete, _processed, _bytes, _deleteBatchFailures, _docChars, _unconfirmed, _trashSkipped;
         private int _consecutiveFailures, _streakStart;
         private bool _cursorBlocked, _dirty, _canDelete, _deleteSuspended, _deletePassRan, _deletePassFailed;
         private DateTimeOffset _lastFlush;
@@ -228,7 +232,7 @@ public sealed class ArchiveRunner
                 CollectSourceNotes();
                 await FinishAsync();
             }
-            return new AccountRunResult(account.Id, _added, _duplicates, _deleted, _wouldDelete, _errors, cancelled, _deletePassRan, _deletePassFailed);
+            return new AccountRunResult(account.Id, _added, _duplicates, _deleted, _wouldDelete, _errors, cancelled, _deletePassRan, _deletePassFailed, _trashSkipped);
         }
 
         /// <summary>What the source skipped on purpose (e.g. Outlook items without a date) becomes notices of the run.</summary>
@@ -318,6 +322,9 @@ public sealed class ArchiveRunner
                     ? r._clock.GetUtcNow().AddDays(-retention.ArchiveOlderThanDays)
                     : null,
                 ExcludedFolders = account.ExcludedFolders,
+                // Account option "Include trash": mail the user deleted before the next run is archived too. Only here: the delete pass
+                // (CollectCandidatesAsync) builds its own filter without it, so nothing in the trash is ever a candidate.
+                IncludeTrash = account.IncludeTrash,
             };
             // A PST that is archived continuously is deleted from after the retention like any other account, but only when its
             // source can do it (read through Outlook; the rebuild without Outlook cannot). "Alte PST einmalig importieren"
@@ -389,6 +396,15 @@ public sealed class ArchiveRunner
             _quarantine.RecordSuccess(envelope.FolderPath, envelope.SourceItemId);
             await using (content)
             {
+                // A mail from the trash is archived only if the archive does not hold it yet (deleted before Mailgrove saw it): when it is
+                // known by its bytes or by its Message-ID it is skipped completely, with no extra location and not counted as a duplicate
+                // (every mail the retention pass moved to the trash would otherwise raise the duplicates).
+                if (message.FromTrash && await KnownToTheArchiveAsync(content, envelope, ct) is { } known)
+                {
+                    _trashSkipped++;
+                    return known;
+                }
+
                 // RC1 secondary dedup: new bytes, but the archive already holds this message (e.g. an Outlook .msg exported again).
                 if (_dedup is not null && await _dedup.TryResolveAsync(content, envelope, _batchShas, ct) is { } existing)
                 {
@@ -434,6 +450,17 @@ public sealed class ArchiveRunner
                 _mapNew.Add(new SourceMapRecord(envelope.FolderPath, envelope.SourceItemId, sha, envelope.Date));
                 return sha;
             }
+        }
+
+        /// <summary>The hash under which the archive already holds this message (same bytes, or the same message by the secondary dedup), or null.</summary>
+        private async Task<string?> KnownToTheArchiveAsync(Stream content, MessageEnvelope envelope, CancellationToken ct)
+        {
+            if (_dedup is not null && await _dedup.TryResolveAsync(content, envelope, _batchShas, ct) is { } existing) return existing;
+            content.Position = 0;
+            string sha;
+            try { sha = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(content, ct)).ToLowerInvariant(); }
+            finally { content.Position = 0; }
+            return _batchShas.Contains(sha) || await r._index.ContainsAsync(sha, ct) ? sha : null;
         }
 
         private async Task<IndexDocument> BuildDocumentAsync(Stream content, ArchivedMessage archived, MessageEnvelope envelope, CancellationToken ct)
@@ -552,7 +579,8 @@ public sealed class ArchiveRunner
 
         private async Task CollectCandidatesAsync(string spill, DateTimeOffset threshold, CancellationToken ct)
         {
-            var filter = new SourceFilter { OlderThan = threshold, ExcludedFolders = account.ExcludedFolders };
+            // IncludeTrash stays false on purpose: the trash is never a delete candidate (nothing there is deleted or moved).
+            var filter = new SourceFilter { OlderThan = threshold, ExcludedFolders = account.ExcludedFolders, IncludeTrash = false };
             await using var writer = new StreamWriter(spill, false, new System.Text.UTF8Encoding(false));
             await foreach (var message in _source!.EnumerateAsync(null, filter, ct).WithCancellation(ct))
             {
@@ -653,6 +681,12 @@ public sealed class ArchiveRunner
                 await deletable.DeleteAsync(ids, _permanent, ct);
                 _deleted += ids.Count;
                 Report("Delete", null);
+                // They are no longer in the mailbox folders they were in (a mail moved to the trash is read again there as a new item).
+                try { await _map.MarkGoneAsync(ids.Select(e => (e.FolderPath, e.SourceItemId)).ToList(), ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    r._log.Warn($"Account '{account.Id}': deleted items not marked in the source map ({ex.GetType().Name})");
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

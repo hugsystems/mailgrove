@@ -207,9 +207,17 @@
                     <TextBlock Text="{x:Bind DisplayName, Mode=OneWay}" FontWeight="SemiBold" />
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                Text="{x:Bind Detail, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                    <!-- what the archive holds for this account against what was read from the mailbox -->
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               Text="{x:Bind CountText, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.NotEmpty(CountText), Mode=OneWay}" AutomationProperties.AutomationId="AccountCount" />
                     <!-- Required fields or password missing: marked, but not saved yet -->
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}"
                                Text="{x:Bind StatusText, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.NotEmpty(StatusText), Mode=OneWay}" AutomationProperties.AutomationId="AccountIncomplete" />
+                    <!-- Trash: mail deleted before the next run is archived too; deleting after archiving never touches the trash -->
+                    <CheckBox x:Uid="Settings_IncludeTrash" IsChecked="{x:Bind IncludeTrash, Mode=TwoWay}" Margin="0,8,0,0" MinWidth="0"
+                              Visibility="{x:Bind helpers:Vis.Show(CanIncludeTrash)}" AutomationProperties.AutomationId="IncludeTrash" />
+                    <TextBlock x:Uid="Settings_IncludeTrashHint" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               Visibility="{x:Bind helpers:Vis.Show(CanIncludeTrash)}" />
                     <!-- U1: the address the source belongs to (prefilled from Outlook, editable); a PST without one is listed under "Other sources" -->
                     <TextBox x:Uid="Settings_AccountEmail" Text="{x:Bind EmailAddress, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,12,0,0"
                              MaxWidth="360" HorizontalAlignment="Left" AutomationProperties.AutomationId="AccountEmail" />

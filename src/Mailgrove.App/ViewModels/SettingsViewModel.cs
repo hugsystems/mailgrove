@@ -28,6 +28,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IQuickSearchService? _quickSearch;
     private readonly UiContext _ui = new();
     private bool _addinSync;
+    private readonly Mailgrove.App.Helpers.IUniversalNames? _names;
+    private readonly IArchiveCountsReader? _counts;
 
     private readonly ISyncService? _sync;
     private readonly IImapConnectionTester _imapTester;
@@ -40,8 +42,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(ISettingsService settings, IStorageService storage, IMaintenanceService maintenance,
         ICredentialStore credentials, IOutlookStoreCatalog stores, UiPreferences prefs,
         IOutlookAddinService? addin = null, IQuickSearchService? quickSearch = null, ISyncService? sync = null,
-        IImapConnectionTester? imapTester = null, IOutlookPresence? presence = null, IOutlookAccountDiscovery? discovery = null)
+        IImapConnectionTester? imapTester = null, IOutlookPresence? presence = null, IOutlookAccountDiscovery? discovery = null,
+        Mailgrove.App.Helpers.IUniversalNames? names = null, IArchiveCountsReader? counts = null)
     {
+        _names = names;
+        _counts = counts;
         _discovery = discovery;
         _presence = presence ?? AssumeClassicOutlook.Instance;
         _settings = settings; _storage = storage; _maintenance = maintenance; _credentials = credentials; _stores = stores;
@@ -126,7 +131,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void OnAccountChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AccountItem.DisplayName) or nameof(AccountItem.EmailAddress) or nameof(AccountItem.Enabled) or nameof(AccountItem.ArchiveOlderThanDays)
+        if (e.PropertyName is nameof(AccountItem.DisplayName) or nameof(AccountItem.EmailAddress) or nameof(AccountItem.Enabled) or nameof(AccountItem.IncludeTrash) or nameof(AccountItem.ArchiveOlderThanDays)
             or nameof(AccountItem.DeleteFromSource) or nameof(AccountItem.DeleteOlderThanDays) or nameof(AccountItem.PermanentDelete))
             RequestSave();
     }
@@ -409,10 +414,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         VerifyFullEveryDays = v.FullEveryDays;
         Accounts.Clear();
         foreach (var a in s.Accounts) { var item = new AccountItem(a); Revalidate(item); Accounts.Add(item); }
+        RefreshCounts();
         SelectedAccount = Accounts.FirstOrDefault();
         Imports.Clear();
         foreach (var i in s.Imports) Imports.Add(new ImportItem(i));
         _loading = wasLoading;
+    }
+
+    /// <summary>
+    /// The line under each account: what the archive holds for it, how much was read from the mailbox, and how many of those are duplicates.
+    /// Read from the account's source map (never written); empty while nothing was archived. Call again when a run has finished.
+    /// </summary>
+    public void RefreshCounts()
+    {
+        var settings = _settings.Current;
+        foreach (var item in Accounts)
+            item.CountText = _counts?.Read(settings, item.Id) is { IsEmpty: false } c ? CountTexts.Archive(c.Archived, c.InMailbox, c.Duplicates) : "";
     }
 
     /// <summary>Marks accounts whose required fields or credential are missing: they stay in the list but are not saved yet.</summary>
@@ -648,6 +665,23 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!string.IsNullOrEmpty(item.CredentialTarget)) _credentials.Delete(item.CredentialTarget);
         Storages.Remove(item);
         UpdateStorageSummary();
+    }
+
+    /// <summary>What the add/edit dialog stores for a typed or picked path: kind, path and an optional note.</summary>
+    public sealed record StoragePathChoice(StorageKind Kind, string Path, string? Note);
+
+    /// <summary>
+    /// A path on a connected drive ("Z:\Folder", typed or picked, as local folder or as share) is a share: it is stored as "\\server\share\Folder",
+    /// because the agent runs without the drive mapping. Everything else stays as it is.
+    /// </summary>
+    public StoragePathChoice NormalizeStoragePath(StorageKind kind, string? path)
+    {
+        var typed = path?.Trim() ?? "";
+        if (kind == StorageKind.Imap) return new(kind, typed, null);
+        var r = Mailgrove.App.Helpers.UncPath.Resolve(typed, _names);
+        return r.WasMappedDrive
+            ? new(StorageKind.SmbShare, r.Path, L10n.Format("Onb.DriveMapped", r.FromDrive!, r.Path))
+            : new(kind, typed, null);
     }
 
     /// <summary>Checks the add/edit dialog input; returns a message for the first problem, otherwise null.</summary>

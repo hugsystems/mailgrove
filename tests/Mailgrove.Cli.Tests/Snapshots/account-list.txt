@@ -9,6 +9,7 @@ accounts[].group:null
 accounts[].host:null
 accounts[].host:string
 accounts[].id:string
+accounts[].includeTrash:boolean
 accounts[].kind:string
 accounts[].oneTimeImport:boolean
 accounts[].port:null

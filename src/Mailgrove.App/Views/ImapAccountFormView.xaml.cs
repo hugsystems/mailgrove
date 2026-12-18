@@ -27,6 +27,23 @@ public sealed partial class ImapAccountFormView : UserControl
         set => SetValue(ShowBaseFolderProperty, value);
     }
 
+    /// <summary>false: the password field is not shown here (the host asks for it elsewhere, e.g. directly on the account card).</summary>
+    public static readonly DependencyProperty ShowPasswordProperty = DependencyProperty.Register(
+        nameof(ShowPassword), typeof(bool), typeof(ImapAccountFormView), new PropertyMetadata(true, (d, _) => ((ImapAccountFormView)d).ApplyShowPassword()));
+
+    public bool ShowPassword
+    {
+        get => (bool)GetValue(ShowPasswordProperty);
+        set => SetValue(ShowPasswordProperty, value);
+    }
+
+    private void ApplyShowPassword()
+    {
+        if (PasswordBox is null) return;
+        PasswordBox.Visibility = ShowPassword ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumnSpan(UserBox, ShowPassword ? 1 : 2);
+    }
+
     public ImapAccountFormView()
     {
         InitializeComponent();
@@ -44,7 +61,8 @@ public sealed partial class ImapAccountFormView : UserControl
     /// <summary>Puts the focus on the first required field that is still empty (server, user, password); false if all are filled.</summary>
     public bool FocusFirstEmptyField()
     {
-        Control? target = HostBox.Text.Trim().Length == 0 ? HostBox : UserBox.Text.Trim().Length == 0 ? UserBox : PasswordBox.Password.Length == 0 ? PasswordBox : null;
+        Control? target = HostBox.Text.Trim().Length == 0 ? HostBox : UserBox.Text.Trim().Length == 0 ? UserBox
+            : ShowPassword && PasswordBox.Password.Length == 0 ? PasswordBox : null;
         return target?.Focus(FocusState.Programmatic) == true;
     }
 
