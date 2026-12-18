@@ -7,7 +7,7 @@ namespace Mailgrove.Agent.Cli;
 public sealed record RetentionView(int ArchiveOlderThanDays, bool DeleteFromSource, int DeleteOlderThanDays, bool PermanentDelete, string? DeleteBlockedReason);
 
 public sealed record AccountView(string Id, string DisplayName, string Kind, bool Enabled, string? Host, int? Port, bool? Ssl, string? EmailAddress,
-    string? Group, bool OneTimeImport, string? PstFile, string? CredentialTarget, bool? CredentialStored, RetentionView Retention);
+    string? Group, bool OneTimeImport, string? PstFile, string? CredentialTarget, bool? CredentialStored, RetentionView Retention, bool IncludeTrash = true);
 
 public sealed record StorageView(string Id, string DisplayName, string Kind, string Path, bool Required, bool Enabled, string? Host, int? Port, bool? Ssl,
     string? User, string? BaseFolder, string? CredentialTarget, bool? CredentialStored);
@@ -28,7 +28,7 @@ public static class CliViews
         var group = a.AccountGroupId is null ? null : AccountGroups.GroupNameOf(s, a);
         bool? stored = a.Kind == SourceKind.Imap && credentials is not null && !string.IsNullOrWhiteSpace(a.CredentialTarget) ? Stored(credentials, a.CredentialTarget!) : null;
         return new AccountView(a.Id, a.DisplayName, KindName(a.Kind), a.Enabled, a.ImapHost, a.Kind == SourceKind.Imap ? a.ImapPort : null,
-            a.Kind == SourceKind.Imap ? a.ImapSsl : null, a.EmailAddress, group, a.OneTimeImport, a.PstFilePath, a.CredentialTarget, stored, Retention(a));
+            a.Kind == SourceKind.Imap ? a.ImapSsl : null, a.EmailAddress, group, a.OneTimeImport, a.PstFilePath, a.CredentialTarget, stored, Retention(a), a.IncludeTrash);
     }
 
     public static StorageView Storage(StorageTarget t, ICredentialStore? credentials)

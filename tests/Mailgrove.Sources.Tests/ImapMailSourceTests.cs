@@ -473,6 +473,63 @@ public sealed class ImapMailSourceTests
         Assert.Equal(["Normal"], items.Select(e => e.Subject).ToArray());
     }
 
+    [DockerFact]
+    public async Task Enumerate_ReadsTheTrashFolder_WhenAskedFor_AndFlagsItsMessages()
+    {
+        var own = await SeedAsync("trashread-", GreenMailFixture.MakeMessage("Normal", "n"));
+        var subject = "Im Papierkorb " + Guid.NewGuid().ToString("N")[..6];
+        using (var c = await _fx.ConnectAsync())
+        {
+            var root = c.GetFolder(c.PersonalNamespaces[0]);
+            var trash = (await root.GetSubfoldersAsync(false)).FirstOrDefault(f => f.Name.Equals("Trash", StringComparison.OrdinalIgnoreCase))
+                        ?? (await root.CreateAsync("Trash", true))!;
+            await trash.OpenAsync(FolderAccess.ReadWrite);
+            await trash.AppendAsync(GreenMailFixture.MakeMessage(subject, "t"), MessageFlags.None);
+            await c.DisconnectAsync(true);
+        }
+        var (factory, _) = _fx.NewAccount();
+        var all = await FilterFor(own);
+        var excluded = all.ExcludedFolders.Where(f => !f.Equals("Trash", StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var read = new List<SourceMessage>();
+        await foreach (var m in factory.Create().EnumerateAsync(null, new SourceFilter { ExcludedFolders = excluded, IncludeTrash = true }, CancellationToken.None)) read.Add(m);
+
+        Assert.Contains(read, m => m.Envelope.Subject == "Normal" && !m.FromTrash);
+        var inTrash = Assert.Single(read, m => m.Envelope.Subject == subject);
+        Assert.True(inTrash.FromTrash);
+        Assert.Equal("Trash", inTrash.Envelope.FolderPath);
+    }
+
+    /// <summary>Whatever sits in the trash is never moved, flagged or expunged, even if a caller offers it (permanent or not).</summary>
+    [DockerFact]
+    public async Task Delete_NeverTouchesAMessageInTheTrash()
+    {
+        var subject = "Bleibt im Papierkorb " + Guid.NewGuid().ToString("N")[..6];
+        using (var c = await _fx.ConnectAsync())
+        {
+            var root = c.GetFolder(c.PersonalNamespaces[0]);
+            var trash = (await root.GetSubfoldersAsync(false)).FirstOrDefault(f => f.Name.Equals("Trash", StringComparison.OrdinalIgnoreCase))
+                        ?? (await root.CreateAsync("Trash", true))!;
+            await trash.OpenAsync(FolderAccess.ReadWrite);
+            await trash.AppendAsync(GreenMailFixture.MakeMessage(subject, "t"), MessageFlags.None);
+            await c.DisconnectAsync(true);
+        }
+        var (factory, _) = _fx.NewAccount();
+        var own = await SeedAsync("trashkeep-", GreenMailFixture.MakeMessage("Normal", "n"));
+        var all = await FilterFor(own);
+        var excluded = all.ExcludedFolders.Where(f => !f.Equals("Trash", StringComparison.OrdinalIgnoreCase)).ToList();
+        var source = factory.Create();
+        var envelopes = await source.EnvelopesAsync(null, new SourceFilter { ExcludedFolders = excluded, IncludeTrash = true });
+        var victim = envelopes.Single(e => e.Subject == subject);
+        Assert.Equal("Trash", victim.FolderPath);
+
+        await ((IDeletableSource)source).DeleteAsync([victim], permanent: true, CancellationToken.None);
+        await ((IDeletableSource)source).DeleteAsync([victim], permanent: false, CancellationToken.None);
+
+        var after = await factory.Create().EnvelopesAsync(null, new SourceFilter { ExcludedFolders = excluded, IncludeTrash = true });
+        Assert.Contains(after, e => e.Subject == subject && e.FolderPath == "Trash");
+    }
+
     // ---- Tests without a server --------------------------------------------------------------
 
     [Fact]

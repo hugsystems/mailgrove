@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
@@ -369,11 +369,28 @@ namespace Mailgrove.OutlookAddin.Pane
         }
 
         /// <summary>Identity of the COM object (its IUnknown), the same for every wrapper of the same Explorer.</summary>
+        /// <summary>
+        /// Identity of an Explorer window: its window handle (IOleWindow, which Outlook's Explorer implements). Not the COM pointer:
+        /// <c>ActiveExplorer()</c> hands out a new wrapper on every call once the previous one is released, so the pointer changed
+        /// between two clicks, the pane was not found and a second pane opened instead of the first one closing.
+        /// </summary>
         private static IntPtr KeyOf(object explorer)
         {
+            try
+            {
+                if (explorer is IOleWindow window && window.GetWindow(out var hwnd) == 0 && hwnd != IntPtr.Zero) return hwnd;
+            }
+            catch (Exception) { /* not a window object (tests, odd hosts): fall back to the COM identity */ }
             var unknown = Marshal.GetIUnknownForObject(explorer);
             Marshal.Release(unknown);
             return unknown;
+        }
+
+        [ComImport, Guid("00000114-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        public interface IOleWindow
+        {
+            [PreserveSig] int GetWindow(out IntPtr hwnd);
+            [PreserveSig] int ContextSensitiveHelp([MarshalAs(UnmanagedType.Bool)] bool enterMode);
         }
 
         private static bool IsAlive(Entry e)

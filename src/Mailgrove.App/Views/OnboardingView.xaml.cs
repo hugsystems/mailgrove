@@ -44,6 +44,9 @@ public sealed partial class OnboardingView : UserControl
         {
             case OnboardingStep.Storage: target = LocalBox; break;
             case OnboardingStep.Accounts:
+                // the password on the card itself comes first, then the details of the cards that hold the password in their form
+                foreach (var box in AccountCards.FindDescendants<PasswordBox>())
+                    if (box.Name == "InlinePassword" && box.ActualWidth > 0 && box.Password.Length == 0 && box.Focus(FocusState.Programmatic)) return;
                 foreach (var form in AccountCards.FindDescendants<ImapAccountFormView>())
                     if (form.ActualWidth > 0 && form.FocusFirstEmptyField()) return;
                 break;
@@ -90,6 +93,16 @@ public sealed partial class OnboardingView : UserControl
         if (ViewModel.UseNetwork && ViewModel.NetworkPath.Trim().Length > 0 && ViewModel.ConnectionState == CheckState.None)
             await ViewModel.SetNetworkPathAsync(ViewModel.NetworkPath);
     }
+
+    /// <summary>User name or password of the share left: the test runs again by itself (it was reset by the change).</summary>
+    private async void ShareLogon_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.UseNetwork && ViewModel.NetworkPath.Trim().Length > 0 && ViewModel.ConnectionState == CheckState.None
+            && (ViewModel.HasShareLogon || ViewModel.NetworkUser.Trim().Length + ViewModel.NetworkPassword.Length == 0))
+            await ViewModel.TestNetworkAsync();
+    }
+
+    private async void LocalBox_LostFocus(object sender, RoutedEventArgs e) => await ViewModel.AdoptMappedLocalPathAsync();
 
     private async void NetworkBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {

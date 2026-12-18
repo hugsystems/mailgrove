@@ -266,6 +266,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Onb.DoneTitle" xml:space="preserve"><value>Alles bereit</value></data>
   <data name="Onb.DriveMapped" xml:space="preserve"><value>Laufwerk {0} wurde als {1} eingetragen, weil der Archivlauf die Laufwerkszuordnung nicht kennt.</value></data>
   <data name="Onb.EnterPassword" xml:space="preserve"><value>Passwort eingeben</value></data>
+  <data name="Onb.EnterShareLogon" xml:space="preserve"><value>Gib oben Benutzername und Passwort für die Freigabe ein.</value></data>
   <data name="Onb.FullPath" xml:space="preserve"><value>Gib einen vollständigen Ordnerpfad an, zum Beispiel C:\Users\…\Documents\Mailgrove.</value></data>
   <data name="Onb.HintNewOutlook" xml:space="preserve"><value>Das neue Outlook wird nicht unterstützt. Füge deine Mail-Konten per IMAP hinzu.</value></data>
   <data name="Onb.HintNoOutlook" xml:space="preserve"><value>Outlook (classic) ist nicht installiert. Füge deine Mail-Konten per IMAP hinzu.</value></data>
@@ -285,6 +286,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Onb.Next" xml:space="preserve"><value>Weiter</value></data>
   <data name="Onb.NotReady" xml:space="preserve"><value>{0}: {1} (oder wähle das Konto ab)</value></data>
   <data name="Onb.OutlookReadFailed" xml:space="preserve"><value>Outlook ließ sich nicht lesen: {0}</value></data>
+  <data name="Onb.PasswordFor" xml:space="preserve"><value>Passwort für {0}</value></data>
   <data name="Onb.PstImportName" xml:space="preserve"><value>PST-Import </value></data>
   <data name="Onb.PstLiveSub" xml:space="preserve"><value>PST-Datei laufend archivieren · </value></data>
   <data name="Onb.PstLiveSubOutlook" xml:space="preserve"><value>PST-Datei laufend archivieren · über Outlook · </value></data>
@@ -354,9 +356,14 @@ Details stehen im Protokoll.</value></data>
   <data name="Onboarding_NetworkShare.Content" xml:space="preserve"><value>Netzwerkfreigabe</value></data>
   <data name="Onboarding_NothingFoundInOutlookAdd.Text" xml:space="preserve"><value>Mailgrove hat in Outlook keine Konten gefunden. Füge dein Konto unten hinzu.</value></data>
   <data name="Onboarding_OnlyAFallbackForExample.Text" xml:space="preserve"><value>Nutze das nur, wenn du das IMAP-Passwort nicht hast. Eine OST-Datei enthält oft nur die letzten Monate. Aus einer OST-Datei löscht Mailgrove nie.</value></data>
+  <data name="Onboarding_InlinePassword.PlaceholderText" xml:space="preserve"><value>Gib das Passwort ein</value></data>
   <data name="Onboarding_Path.AutomationProperties.Name" xml:space="preserve"><value>Pfad der Netzwerkfreigabe</value></data>
   <data name="Onboarding_Path.Header" xml:space="preserve"><value>Pfad</value></data>
   <data name="Onboarding_Path.PlaceholderText" xml:space="preserve"><value>\\nas\archiv\mailgrove</value></data>
+  <data name="Onboarding_ShareLogonHint.Text" xml:space="preserve"><value>Lass Benutzername und Passwort leer, dann gilt deine Windows-Anmeldung.</value></data>
+  <data name="Onboarding_SharePassword.Header" xml:space="preserve"><value>Passwort (optional)</value></data>
+  <data name="Onboarding_ShareUser.Header" xml:space="preserve"><value>Benutzername (optional)</value></data>
+  <data name="Onboarding_ShareUser.PlaceholderText" xml:space="preserve"><value>z. B. DOMÄNE\name oder name</value></data>
   <data name="Onboarding_ReadingOutlook.Text" xml:space="preserve"><value>Outlook wird gelesen …</value></data>
   <data name="Onboarding_Remove.AutomationProperties.Name" xml:space="preserve"><value>Konto entfernen</value></data>
   <data name="Onboarding_Remove.ToolTipService.ToolTip" xml:space="preserve"><value>Entfernen</value></data>
@@ -491,6 +498,8 @@ Mailgrove entfernt sie nach dem Archivieren und der Prüfung der Archivkopie aus
   <data name="Settings.StatusNotAvailable" xml:space="preserve"><value>Status nicht verfügbar: {0}</value></data>
   <data name="Settings.StatusUnreadable" xml:space="preserve"><value>Status nicht lesbar: {0}</value></data>
   <data name="Settings.UseSmbKind" xml:space="preserve"><value>Trage Netzwerkpfade als „Netzwerkfreigabe (SMB)“ ein.</value></data>
+  <data name="Settings_IncludeTrash.Content" xml:space="preserve"><value>Papierkorb mitarchivieren</value></data>
+  <data name="Settings_IncludeTrashHint.Text" xml:space="preserve"><value>Mails, die du vor dem nächsten Lauf löschst, werden auch archiviert. Das Löschen nach dem Archivieren fasst den Papierkorb nie an. Spam bleibt, wie er ist.</value></data>
   <data name="Settings_Accounts.Text" xml:space="preserve"><value>Konten</value></data>
   <data name="Settings_Accounts2.AutomationProperties.Name" xml:space="preserve"><value>Konten</value></data>
   <data name="Settings_AccountsForRetention.AutomationProperties.Name" xml:space="preserve"><value>Konten für die Aufbewahrung</value></data>

@@ -1,3 +1,4 @@
+using Mailgrove.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Mailgrove.App.Helpers;
@@ -11,12 +12,14 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IRunService _run;
     private readonly ISettingsService _settings;
     private readonly IStorageService _storage;
+    private readonly IArchiveCountsReader? _counts;
     private readonly UiContext _ui = new();
     private readonly System.Threading.Timer _storageTimer;
     private bool _storageKnown;
 
-    public MainViewModel(IRunService run, ArchiveViewModel archive, ISettingsService settings, IStorageService storage)
+    public MainViewModel(IRunService run, ArchiveViewModel archive, ISettingsService settings, IStorageService storage, IArchiveCountsReader? counts = null)
     {
+        _counts = counts;
         _run = run;
         _settings = settings;
         _storage = storage;
@@ -24,6 +27,7 @@ public sealed partial class MainViewModel : ObservableObject
         _run.StatusChanged += (_, s) => _ui.Post(() => Apply(s));
         _settings.Changed += (_, _) => _ = RefreshStorageAsync();
         Apply(_run.Status);
+        RefreshCounts();
         // Reachability of the storage targets: now, after every settings change and then once a minute.
         _storageTimer = new System.Threading.Timer(_ => _ = RefreshStorageAsync(), null, TimeSpan.Zero, TimeSpan.FromMinutes(1));
     }
@@ -60,7 +64,21 @@ public sealed partial class MainViewModel : ObservableObject
         "Enumerate" => L10n.Get("Phase.Enumerate"), "Flush" => L10n.Get("Phase.Flush"), "Delete" => L10n.Get("Phase.Delete"), _ => phase,
     };
 
-    private string ComposeStatus() => string.Join(" · ", new[] { LastRunText, NewMailsText, ShareText, CheckWarning() }.Where(x => x.Length > 0));
+    private string ComposeStatus() => string.Join(" · ", new[] { LastRunText, NewMailsText, ArchiveCountText, ShareText, CheckWarning() }.Where(x => x.Length > 0));
+
+    /// <summary>
+    /// "990 emails (1,189 in the mailbox, 199 duplicates)": what the archive holds against what was read from the mailboxes. The archive
+    /// number is the count of different emails (a mail in two accounts counts once); the other two are summed over the accounts. Empty
+    /// until something is archived. Reads the source maps, so it is refreshed when a run ends, not on every progress step.
+    /// </summary>
+    public void RefreshCounts()
+    {
+        if (_counts is null) return;
+        var settings = _settings.Current;
+        var rows = settings.Accounts.Select(a => _counts.Read(settings, a.Id)).Where(c => c is { IsEmpty: false }).Select(c => c!).ToList();
+        ArchiveCountText = rows.Count == 0 ? "" : CountTexts.Archive(Archive.TotalMails > 0 ? Archive.TotalMails : rows.Sum(r => r.Archived), rows.Sum(r => r.InMailbox), rows.Sum(r => r.Duplicates));
+        StatusText = ComposeStatus();
+    }
 
     /// <summary>W4 P3: a failed archive check is a warning in the status bar and the tray (deleting from the sources is paused until a check passes).</summary>
     private string CheckWarning()
@@ -79,6 +97,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _shareReachable = true;
     [ObservableProperty] private string _shareText = "";
     [ObservableProperty] private string _newMailsText = "";
+    [ObservableProperty] private string _archiveCountText = "";
     [ObservableProperty] private string _lastRunText = "";
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(StartRunCommand))] private bool _canStart = true;
 
@@ -93,7 +112,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void Apply(RunStatus s)
     {
         // The agent changed the index while running: reload folder tree and hit list when a run (also a scheduled one) ends.
-        if (_wasRunning && !s.IsRunning) { _ = Archive.InitializeAsync(); _ = RefreshStorageAsync(); }
+        if (_wasRunning && !s.IsRunning) { _ = Archive.InitializeAsync().ContinueWith(_ => _ui.Post(RefreshCounts)); _ = RefreshStorageAsync(); }
         _wasRunning = s.IsRunning;
         IsRunning = s.IsRunning;
         CanStart = !s.IsRunning;

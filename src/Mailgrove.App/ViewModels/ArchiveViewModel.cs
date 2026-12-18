@@ -62,6 +62,9 @@ public sealed partial class ArchiveViewModel : ObservableObject
     public ReadingPaneViewModel Reader { get; }
     public ObservableCollection<FolderItem> FolderRoots { get; } = [];
     /// <summary>The "All accounts" node. SelectedFolder is never null, so tree selection and list scope always agree.</summary>
+    /// <summary>Number of different emails in the archive (what "All accounts" shows); 0 until the tree was read.</summary>
+    public long TotalMails { get; private set; }
+
     public FolderItem AllAccounts { get; } = new() { Name = L10n.Get("Archive.AllAccounts"), AccountId = null, Glyph = "\uE774" };
     private Dictionary<string, string> _accountNames = new();
 
@@ -178,6 +181,7 @@ public sealed partial class ArchiveViewModel : ObservableObject
             foreach (var a in settings.Accounts) _accountNames.TryAdd(a.Id, a.DisplayName);
             foreach (var i in settings.Imports) _accountNames.TryAdd(i.Id, i.DisplayName);
             AllAccounts.CountText = Formatting.Count(total);
+            TotalMails = total;
             FolderRoots.Add(AllAccounts);
             var roots = new List<FolderItem>();
             foreach (var n in tree)

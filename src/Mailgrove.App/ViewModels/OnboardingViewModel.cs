@@ -1,4 +1,4 @@
-using Mailgrove.Localization;
+﻿using Mailgrove.Localization;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Mailgrove.App.Helpers;
@@ -27,7 +27,10 @@ public sealed partial class OnboardingAccount : ObservableObject
     {
         Origin = origin; Item = item; Title = title; Subtitle = subtitle; Form = form; Discovered = discovered; OstFallback = ostFallback;
         _isSelected = true;
-        _isExpanded = origin == OnboardingOrigin.ManualImap;
+        // Server and user known (the usual Outlook case): only the password is missing, and it is asked on the card itself.
+        // More than the password missing, or typed in by hand: the details open by themselves and hold the password too.
+        HasInlinePassword = origin != OnboardingOrigin.ManualImap && form is not null && form.Validate(passwordRequired: false) is null;
+        _isExpanded = origin == OnboardingOrigin.ManualImap || (form is not null && !HasInlinePassword);
         // Editing a field changes whether the card is ready (the password is the usual missing piece).
         if (form is not null) form.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ShowNotReady));
     }
@@ -49,12 +52,21 @@ public sealed partial class OnboardingAccount : ObservableObject
     [ObservableProperty] private bool _isExpanded;
     /// <summary>The user set this account's retention by hand ("Customize"); the common setting no longer overwrites it.</summary>
     public bool Customized { get; set; }
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(UsesImap), nameof(ShowForm), nameof(ShowNotReady), nameof(NotReadyReason))] private bool _useFallback;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(UsesImap), nameof(ShowForm), nameof(ShowNotReady), nameof(NotReadyReason), nameof(ShowPasswordInline))] private bool _useFallback;
+    /// <summary>Decided once when the card is made: only the password was missing, so the card has its own password field.</summary>
+    public bool HasInlinePassword { get; }
+    /// <summary>The password field sits directly on the card (the "Server and sign-in" details stay collapsed and hold no second one).</summary>
+    public bool ShowPasswordInline => HasInlinePassword && UsesImap;
+    /// <summary>The details form shows its own password field (only when the card has none).</summary>
+    public bool FormShowsPassword => !HasInlinePassword;
+    /// <summary>"Password for alex.meyer@…"</summary>
+    public string PasswordLabel => L10n.Format("Onb.PasswordFor", Title);
     public bool UsesImap => IsImap && !UseFallback;
     /// <summary>The IMAP details (server, port, encryption, user, password) are shown.</summary>
     public bool ShowForm => IsImap && !UseFallback;
     public bool IsManualOrPst => Origin is OnboardingOrigin.ManualImap or OnboardingOrigin.PstLive or OnboardingOrigin.PstOnce;
-    public bool ShowNotReady => IsSelected && NotReadyReason is not null;
+    /// <summary>The amber line under the title; not when the inline password field already asks for the only missing part.</summary>
+    public bool ShowNotReady => IsSelected && NotReadyReason is not null && !ShowPasswordInline;
     partial void OnIsSelectedChanged(bool value) => OnPropertyChanged(nameof(ShowNotReady));
 
     /// <summary>Why this account is not ready yet, or null. A selected account that is not ready blocks "Next".</summary>
@@ -179,7 +191,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
         // First setup: the default folder. Started again later (accounts exist): shows the local folder that is in use.
         LocalPath = current.Accounts.Count > 0 && current.Storages.FirstOrDefault(t => t.Kind == StorageKind.LocalFolder)?.Path is { Length: > 0 } p
             ? p : StorageTarget.DefaultLocalPath;
-        UseNetwork = false; NetworkPath = ""; NetworkNote = null; ConnectionState = CheckState.None; ConnectionText = "";
+        UseNetwork = false; NetworkPath = ""; NetworkUser = ""; NetworkPassword = ""; NetworkNote = null; ConnectionState = CheckState.None; ConnectionText = "";
         UseImapServer = false; ImapStorage = new ImapAccountForm { DisplayName = L10n.Get("StorageItem.KindImap") };
         ScheduleModeIndex = 0; DailyAt = new TimeSpan(1, 0, 0);
         AutostartInTray = true;
@@ -208,6 +220,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
         Message = null;
         if (Step == OnboardingStep.Storage)
         {
+            await AdoptMappedLocalPathAsync(ct);
             if (StorageProblem is { } p) { Message = p; return false; }
             if (UseNetwork && ConnectionState != CheckState.Ok && !await TestNetworkAsync(ct)) return false;
             if (UseImapServer && ImapStorage.CheckState != CheckState.Ok)
@@ -257,7 +270,21 @@ public sealed partial class OnboardingViewModel : ObservableObject
     public bool ConnectionFailed => ConnectionState == CheckState.Failed;
     public bool ConnectionRunning => ConnectionState == CheckState.Checking;
 
-    partial void OnNetworkPathChanged(string value) { if (ConnectionState != CheckState.Checking) { ConnectionState = CheckState.None; ConnectionText = ""; } }
+    /// <summary>Optional sign-in for the share. Both empty = the Windows sign-in of the user. The password only goes to the credential store, never to settings.json.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StorageProblem), nameof(CanGoNext), nameof(NextHint))] private string _networkUser = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StorageProblem), nameof(CanGoNext), nameof(NextHint))] private string _networkPassword = "";
+
+    /// <summary>User name and password of the share are both entered.</summary>
+    public bool HasShareLogon => NetworkUser.Trim().Length > 0 && NetworkPassword.Length > 0;
+
+    partial void OnNetworkPathChanged(string value) => ResetConnection();
+    partial void OnNetworkUserChanged(string value) => ResetConnection();
+    partial void OnNetworkPasswordChanged(string value) => ResetConnection();
+
+    private void ResetConnection() { if (ConnectionState != CheckState.Checking) { ConnectionState = CheckState.None; ConnectionText = ""; } }
+
+    /// <summary>Credential Manager name used only while the connection test runs; removed afterwards.</summary>
+    private const string TestCredentialTarget = "Mailgrove/storage/onboarding-test";
 
     /// <summary>Why the storage step cannot go on, or null.</summary>
     public string? StorageProblem
@@ -274,16 +301,37 @@ public sealed partial class OnboardingViewModel : ObservableObject
                 if (p.StartsWith(@"\\", StringComparison.Ordinal)) return L10n.Get("Onb.NetworkPathHere");
                 if (!System.IO.Path.IsPathFullyQualified(p)) return L10n.Get("Onb.FullPath");
             }
-            if (UseNetwork)
-            {
-                var n = NetworkPath.Trim();
-                if (n.Length == 0) return L10n.Get("Onb.NeedShare");
-                if (StorageConnections.ShareRoot(UncPath.Resolve(n, _names).Path) is null)
-                    return L10n.Get("Onb.ShareFormat");
-            }
+            if (UseNetwork && NetworkProblem is { } networkProblem) return networkProblem;
             if (UseImapServer && ImapStorage.ValidateAsStorage() is { } imapProblem) return L10n.Format("Onb.ImapServerPrefix", imapProblem);
             return null;
         }
+    }
+
+    /// <summary>What is wrong with the share entries (path, or half a sign-in), or null.</summary>
+    private string? NetworkProblem
+    {
+        get
+        {
+            var n = NetworkPath.Trim();
+            if (n.Length == 0) return L10n.Get("Onb.NeedShare");
+            if (StorageConnections.ShareRoot(UncPath.Resolve(n, _names).Path) is null) return L10n.Get("Onb.ShareFormat");
+            if (NetworkUser.Trim().Length > 0 && NetworkPassword.Length == 0) return L10n.Get("Settings.NeedPassword");
+            if (NetworkUser.Trim().Length == 0 && NetworkPassword.Length > 0) return L10n.Get("Settings.NeedUser");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A drive letter typed into the local folder box ("Z:\Archive" on a mapped drive) is a share: it moves to the network share card as its UNC name
+    /// (the local folder goes back to the default). Returns true if it moved.
+    /// </summary>
+    public async Task<bool> AdoptMappedLocalPathAsync(CancellationToken ct = default)
+    {
+        if (!UseLocal || !UncPath.Resolve(LocalPath, _names).WasMappedDrive) return false;
+        var typed = LocalPath;
+        LocalPath = StorageTarget.DefaultLocalPath;
+        await SetNetworkPathAsync(typed, ct);
+        return true;
     }
 
     /// <summary>
@@ -306,7 +354,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
     {
         var resolved = UncPath.Resolve(NetworkPath, _names);
         if (!string.Equals(resolved.Path, NetworkPath.Trim(), StringComparison.Ordinal)) { NetworkPath = resolved.Path; }
-        if (StorageProblem is { } problem && UseNetwork && (problem == L10n.Get("Onb.NeedShare") || problem == L10n.Get("Onb.ShareFormat")))
+        if (UseNetwork && NetworkProblem is { } problem)
         {
             ConnectionState = CheckState.Failed; ConnectionText = problem;
             return false;
@@ -315,9 +363,13 @@ public sealed partial class OnboardingViewModel : ObservableObject
         _testCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = _testCts.Token;
         ConnectionState = CheckState.Checking; ConnectionText = L10n.Get("Imap.Checking");
+        var withLogon = HasShareLogon;
         try
         {
-            var report = await _storage.TestAsync(NetworkTarget(), ConnectionTestMegabytes, null, token);
+            // A typed logon is in the credential store only for the duration of the test (the test reads it from there, like the agent will).
+            if (withLogon) _credentials.Write(TestCredentialTarget, NetworkUser.Trim(), NetworkPassword);
+            var target = NetworkTarget() with { CredentialTarget = withLogon ? TestCredentialTarget : null };
+            var report = await _storage.TestAsync(target, ConnectionTestMegabytes, null, token);
             if (report.Ok)
             {
                 ConnectionState = CheckState.Ok; ConnectionText = L10n.Get("Onb.ConnectionOk");
@@ -326,6 +378,8 @@ public sealed partial class OnboardingViewModel : ObservableObject
             var failed = report.Steps.FirstOrDefault(s => s.Level == StorageTestLevel.Failed);
             ConnectionState = CheckState.Failed;
             ConnectionText = L10n.Get("Onb.ConnectionFailed") + (failed is null ? "." : $": {failed.Name}: {failed.Detail}");
+            // Without a logon an access problem usually means the share wants one: say where to enter it.
+            if (!withLogon && failed is not null && IsAccessProblem(failed.Detail, target.Path)) ConnectionText += " " + L10n.Get("Onb.EnterShareLogon");
             return false;
         }
         catch (OperationCanceledException) { ConnectionState = CheckState.None; ConnectionText = ""; return false; }
@@ -334,6 +388,14 @@ public sealed partial class OnboardingViewModel : ObservableObject
             ConnectionState = CheckState.Failed; ConnectionText = L10n.Get("Onb.ConnectionFailed") + ": " + ex.Message;
             return false;
         }
+        finally { if (withLogon) _credentials.Delete(TestCredentialTarget); }
+    }
+
+    /// <summary>The failure text is one of the sign-in / access texts of <see cref="SmbErrors"/> (access denied, wrong password, unknown user …).</summary>
+    private static bool IsAccessProblem(string detail, string path)
+    {
+        var root = StorageConnections.ShareRoot(path) ?? path;
+        return new[] { 5, 86, 1219, 1326, 2220 }.Any(code => string.Equals(detail, SmbErrors.Translate(code, root), StringComparison.Ordinal));
     }
 
     private StorageTarget NetworkTarget() => new()
@@ -591,8 +653,16 @@ public sealed partial class OnboardingViewModel : ObservableObject
         if (UseNetwork)
         {
             var path = UncPath.Resolve(NetworkPath, _names).Path;
-            wanted.Add(current.Storages.FirstOrDefault(t => t.Kind == StorageKind.SmbShare && SamePath(t.Path, path))
-                       ?? new StorageTarget { Id = UniqueStorageId("netzwerk"), DisplayName = L10n.Get("StorageItem.KindSmbShort"), Kind = StorageKind.SmbShare, Path = path });
+            var share = current.Storages.FirstOrDefault(t => t.Kind == StorageKind.SmbShare && SamePath(t.Path, path))
+                        ?? new StorageTarget { Id = UniqueStorageId("netzwerk"), DisplayName = L10n.Get("StorageItem.KindSmbShort"), Kind = StorageKind.SmbShare, Path = path };
+            if (HasShareLogon)
+            {
+                // The logon goes to the credential store; the target only carries its name (same name the settings dialog uses).
+                var target = SettingsViewModel.StorageCredentialTarget(share.Id);
+                creds.Add((target, NetworkUser.Trim(), NetworkPassword));
+                share = share with { CredentialTarget = target };
+            }
+            wanted.Add(share);
         }
         if (UseImapServer)
         {

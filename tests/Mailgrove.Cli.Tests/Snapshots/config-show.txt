@@ -12,6 +12,7 @@ settings.accounts[].imapHost:null
 settings.accounts[].imapHost:string
 settings.accounts[].imapPort:number
 settings.accounts[].imapSsl:boolean
+settings.accounts[].includeTrash:boolean
 settings.accounts[].kind:string
 settings.accounts[].oneTimeImport:boolean
 settings.accounts[].outlookMountTemporarily:boolean

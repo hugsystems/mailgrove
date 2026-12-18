@@ -210,7 +210,7 @@ public sealed class ArchiveEndToEndTests(ITestOutputHelper output)
 
             var again = await AgentCli.RunAsync(dataDir, "run");
             Assert.True(again.ExitCode == 0, again.All);
-            Step($"   Follow-up run: new {again.Number(@"New: (\d+)")}, duplicates {again.Number(@"duplicates: (\d+)")}, deleted {again.Number(@"deleted from source: (\d+)")} (trash is not archived again)");
+            Step($"   Follow-up run: new {again.Number(@"New: (\d+)")}, duplicates {again.Number(@"duplicates: (\d+)")}, deleted {again.Number(@"deleted from source: (\d+)")} (the mails moved to the trash are read again there and skipped: the archive already holds them)");
             Assert.Equal(0, again.Number(@"New: (\d+)"));
             Assert.Equal(0, again.Number(@"deleted from source: (\d+)"));
             Step("   Archive keeps the deleted emails, search (all emails incl. deleted):");

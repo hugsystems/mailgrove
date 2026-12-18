@@ -77,6 +77,9 @@
     <!-- W4/P4: GoBD mode card and the audit filter of the runs page. -->
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\GobdViewModel.cs" Link="Linked\GobdViewModel.cs" />
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\RunsViewModel.cs" Link="Linked\RunsViewModel.cs" />
+    <!-- 1.2.1: archive count next to the mailbox count and the duplicates (settings, status bar). -->
+    <Compile Include="..\..\src\Mailgrove.App\Services\ArchiveCountsReader.cs" Link="Linked\ArchiveCountsReader.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\MainViewModel.cs" Link="Linked\MainViewModel.cs" />
   </ItemGroup>
 
   <!-- The same resw files the app uses: L10n reads them, the resource tests compare the languages. -->

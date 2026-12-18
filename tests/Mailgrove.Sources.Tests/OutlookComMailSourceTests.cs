@@ -250,6 +250,43 @@ public sealed class OutlookComMailSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task DeletedItemsFolder_IsReadWhenTheFilterAsksForIt_AndItsMessagesAreFlagged()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["Inbox"] = [Item("E1", new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero))];
+        fake.Folders["Gelöschte Elemente"] = [Item("E2", new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero))];
+        fake.Folders["Gelöschte Elemente/Alt"] = [Item("E3", new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero))];
+        fake.DeletedItems.Add("Gelöschte Elemente");
+        fake.DeletedItems.Add("Gelöschte Elemente/Alt");
+        using var source = Create(fake);
+
+        var messages = new List<SourceMessage>();
+        await foreach (var m in source.EnumerateAsync(null, new SourceFilter { IncludeTrash = true }, CancellationToken.None)) messages.Add(m);
+
+        Assert.Equal(["E1", "E2", "E3"], messages.Select(m => m.Envelope.SourceItemId).OrderBy(x => x).ToArray());
+        Assert.Equal([false, true, true], messages.OrderBy(m => m.Envelope.SourceItemId).Select(m => m.FromTrash).ToArray());
+    }
+
+    /// <summary>Whatever sits in Deleted Items is never deleted or moved, even if a caller offers it (Outlook's Delete() there removes it for good).</summary>
+    [Fact]
+    public async Task Delete_NeverTouchesItemsInDeletedItems()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["Inbox"] = [];
+        fake.Folders["Gelöschte Elemente"] = [];
+        fake.Folders["Gelöschte Elemente/Alt"] = [];
+        fake.DeletedItems.Add("Gelöschte Elemente");
+        fake.DeletedItems.Add("Gelöschte Elemente/Alt");
+        using var source = Create(fake);
+
+        await source.DeleteAsync([Env("E1", "Inbox"), Env("E2", "Gelöschte Elemente"), Env("E3", "Gelöschte Elemente/Alt")], permanent: true, CancellationToken.None);
+        await source.DeleteAsync([Env("E4", "Gelöschte Elemente")], permanent: false, CancellationToken.None);
+
+        var call = Assert.Single(fake.Deleted);                       // the second call had nothing left to do
+        Assert.Equal(["E1"], call.Ids.ToArray());
+    }
+
+    [Fact]
     public async Task Delete_EmptyList_DoesNotOpenOutlook()
     {
         var fake = new FakeOutlookSession();

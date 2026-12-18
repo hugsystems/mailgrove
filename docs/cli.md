@@ -124,7 +124,7 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `import-pst <file>` | `--address <email>` `--analyze` (old form: `--account <id>`). A one-time import as an import entry; the same file again continues where it stopped. |
 | `import list` / `import remove <id>` | `remove`: `--dry-run`. Removes only the entry; the archived emails stay and the PST file is not changed. |
 | `account add outlook` | `--store-id` `--store-path` `--name` `--id` `--email` |
-| `account set <id>` | `--name` `--enable` `--disable` `--host` `--port` `--ssl` `--no-ssl` `--email` `--exclude-folder <path>` (repeatable) `--clear-excluded` |
+| `account set <id>` | `--name` `--enable` `--disable` `--host` `--port` `--ssl` `--no-ssl` `--email` `--exclude-folder <path>` (repeatable) `--clear-excluded` `--include-trash` `--no-trash` |
 | `account remove <id>` | `--remove-credential` `--dry-run` |
 | `account test <id>` / `account discover` | |
 | `account group merge <id> <id>...` / `unmerge <id>` / `rename <group-id> <name>` | `merge`: `--name` |

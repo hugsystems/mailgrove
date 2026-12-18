@@ -30,18 +30,30 @@ namespace Mailgrove.Agent
                 foreach (var e in status.Errors.Take(5)) output.WriteLine("  " + Loc.Format("Cli.Error", e));
             }
 
+            long? unique = null;
             if (view is not null)
             {
                 try
                 {
                     var states = await view.GetCopyStatesAsync(ct);
+                    unique = states.Where(s => !s.ForeignArchive).Select(s => s.TotalMessages).DefaultIfEmpty(0).Max();
                     output.WriteLine(Loc.Format("Cli.Storage", string.Join(" · ", states.Select(StateEntry)
-                        .Append(Loc.Format("Cli.Unique", Plural(states.Where(s => !s.ForeignArchive).Select(s => s.TotalMessages).DefaultIfEmpty(0).Max(), "Unit.Mail"))))));
+                        .Append(Loc.Format("Cli.Unique", Plural((int)unique.Value, "Unit.Mail"))))));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     output.WriteLine(Loc.Format("Cli.StorageUnknown", ex.Message));
                 }
+            }
+
+            // Per account: what the archive holds, what was read from the mailbox, and how many of those are duplicates.
+            var counted = AccountCounts(settings);
+            foreach (var (account, c) in counted)
+                output.WriteLine(Loc.Format("Cli.AccountCount", account.DisplayName, CountTexts.Archive(c.Archived, c.InMailbox, c.Duplicates)));
+            if (counted.Count > 1)
+            {
+                var total = TotalCounts(counted, unique);
+                output.WriteLine(Loc.Format("Cli.ArchiveCount", CountTexts.Archive(total.Archived, total.InMailbox, total.Duplicates)));
             }
 
             // W4 P3: last archive check, its result and when the next one is due.
@@ -59,6 +71,18 @@ namespace Mailgrove.Agent
         }
 
         internal static string CopyStateText(TargetCopyState s) => StateEntry(s);
+
+        /// <summary>The counts of every account that has been archived (from its source map, read-only), in the order of the settings.</summary>
+        internal static IReadOnlyList<(AccountSettings Account, ArchiveCounts Counts)> AccountCounts(AppSettings settings) =>
+            settings.Accounts.Select(a => (Account: a, Counts: SourceMap.ReadCounts(settings.LocalDataDir, a.Id)))
+                .Where(x => x.Counts is { IsEmpty: false }).Select(x => (x.Account, x.Counts!)).ToList();
+
+        /// <summary>
+        /// Totals over the accounts. The archive count is the number of different emails in the archive when it is known (a mail that two accounts hold
+        /// counts once), otherwise the sum.
+        /// </summary>
+        internal static ArchiveCounts TotalCounts(IReadOnlyList<(AccountSettings Account, ArchiveCounts Counts)> rows, long? uniqueInArchive) =>
+            new(uniqueInArchive is > 0 ? uniqueInArchive.Value : rows.Sum(r => r.Counts.Archived), rows.Sum(r => r.Counts.InMailbox), rows.Sum(r => r.Counts.Duplicates));
 
         private static string StateEntry(TargetCopyState s)
         {
@@ -97,6 +121,8 @@ namespace Mailgrove.Agent.Commands
 
             var status = new RunStatusStore(ctx.Settings.LocalDataDir).Read();
             var states = await CopyStatesAsync(ctx);
+            var counted = AgentProgram.AccountCounts(ctx.Settings);
+            var archive = AgentProgram.TotalCounts(counted, states.Where(s => !s.ForeignArchive).Select(s => s.TotalMessages).DefaultIfEmpty(0).Max());
             var history = await new RunHistory(ctx.Settings.LocalDataDir).ReadLastAsync(5, ctx.Ct);
             return ctx.Emit(new
             {
@@ -106,6 +132,8 @@ namespace Mailgrove.Agent.Commands
                     nextRunAt = status.NextRunAt, shareReachable = status.ShareReachable, currentAccount = status.CurrentAccountId, phase = status.Phase,
                     processed = status.Processed, total = status.Total, added = status.Added, duplicates = status.Duplicates, deleted = status.Deleted, errors = status.Errors,
                 },
+                archive = new { archived = archive.Archived, inMailbox = archive.InMailbox, duplicates = archive.Duplicates },
+                accounts = counted.Select(r => new { id = r.Account.Id, name = r.Account.DisplayName, archived = r.Counts.Archived, inMailbox = r.Counts.InMailbox, duplicates = r.Counts.Duplicates }).ToList(),
                 storages = states.Select(CopyView).ToList(),
                 lastRuns = history.Select(RunsListCommand.RunView).ToList(),
                 deletePaused = DeletePause.IsActive(ctx.Settings.LocalDataDir),

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -53,10 +53,21 @@ namespace Mailgrove.OutlookAddin.Tests
 
     public class FakeExplorerWindow { }
 
+    /// <summary>What Outlook really hands out: a new object on every ActiveExplorer() call, the same window handle behind it.</summary>
+    public class FakeExplorerWrapper : CtpPaneService.IOleWindow
+    {
+        private readonly IntPtr _hwnd;
+        public FakeExplorerWrapper(IntPtr hwnd) { _hwnd = hwnd; }
+        public int GetWindow(out IntPtr hwnd) { hwnd = _hwnd; return 0; }
+        public int ContextSensitiveHelp(bool enterMode) { return 0; }
+    }
+
     public class FakeOutlookApp
     {
         public FakeExplorerWindow Explorer { get; set; } = new FakeExplorerWindow();
-        public object? ActiveExplorer() { return Explorer; }
+        /// <summary>Set: every call returns a fresh wrapper of this window handle (like Outlook); null: the same object.</summary>
+        public IntPtr? FreshWrapperFor { get; set; }
+        public object? ActiveExplorer() { return FreshWrapperFor is { } h ? new FakeExplorerWrapper(h) : Explorer; }
     }
 
     public class ControlPostTests
@@ -134,6 +145,31 @@ namespace Mailgrove.OutlookAddin.Tests
                 Assert.True(service.ShowPane(null));
                 Assert.Equal(2, factory.Panes.Count);
                 Assert.Equal(2, service.PaneCount);
+                service.Dispose();
+            });
+        }
+
+        [Fact]
+        public void A_second_click_closes_the_pane_even_when_outlook_hands_out_a_new_explorer_object_each_time()
+        {
+            Sta.Run(() =>
+            {
+                var factory = new FakeCtpFactory();
+                var app = new FakeOutlookApp { FreshWrapperFor = new IntPtr(0x1234) };
+                var service = new CtpPaneService(() => app, () => NewView(), new FakeLog(), new FakePaneSettings());
+                service.SetFactory(factory);
+
+                Assert.True(service.TogglePane());              // first click: opens
+                Assert.False(service.TogglePane());             // second click: closes the same pane
+                Assert.Single(factory.Panes);
+                Assert.False(factory.Panes[0].Visible);
+                Assert.True(service.TogglePane());              // third click: the same pane again, never a second one
+                Assert.Single(factory.Panes);
+                Assert.Equal(1, service.PaneCount);
+
+                app.FreshWrapperFor = new IntPtr(0x5678);       // another Explorer window gets its own pane
+                Assert.True(service.TogglePane());
+                Assert.Equal(2, factory.Panes.Count);
                 service.Dispose();
             });
         }
