@@ -7,6 +7,11 @@ namespace Mailgrove.App.Services.Fakes;
 /// <summary>In-memory search over FakeData. Mimics query syntax (phrase, from:, to:, subject:, has:attachment).</summary>
 public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
 {
+    private readonly FakeDataSet _data;
+
+    /// <param name="data">The demo data set; the one that fits the UI language when omitted (tests pass a fixed set).</param>
+    public FakeSearchIndex(FakeDataSet? data = null) { _data = data ?? FakeData.Current; }
+
     private IReadOnlyList<AccountGroupMapping> _groups = [];
 
     public Task SetAccountGroupsAsync(IReadOnlyList<AccountGroupMapping> mappings, CancellationToken ct) { _groups = mappings; return Task.CompletedTask; }
@@ -16,7 +21,7 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
 
     public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(bool collapseDuplicates, CancellationToken ct)
     {
-        var plain = FakeData.BuildFolderTree();
+        var plain = _data.BuildFolderTree();
         var result = new List<FolderNode>();
         var done = new HashSet<string>();
         foreach (var root in plain)
@@ -41,10 +46,10 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
     public Task AddAsync(IReadOnlyList<IndexDocument> docs, CancellationToken ct) => Task.CompletedTask;
     public Task AddLocationAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => Task.CompletedTask;
     public Task RemoveAsync(string sha256, CancellationToken ct) => Task.CompletedTask;
-    public Task<bool> ContainsAsync(string sha256, CancellationToken ct) => Task.FromResult(FakeData.Find(sha256) is not null);
+    public Task<bool> ContainsAsync(string sha256, CancellationToken ct) => Task.FromResult(_data.Find(sha256) is not null);
     public Task ClearAsync(CancellationToken ct) => Task.CompletedTask;
-    public Task<IReadOnlyList<FolderNode>> GetFolderTreeAsync(CancellationToken ct) => Task.FromResult(FakeData.BuildFolderTree());
-    public Task<ArchivedMessage?> GetAsync(string sha256, CancellationToken ct) => Task.FromResult(FakeData.Find(sha256)?.Message);
+    public Task<IReadOnlyList<FolderNode>> GetFolderTreeAsync(CancellationToken ct) => Task.FromResult(_data.BuildFolderTree());
+    public Task<ArchivedMessage?> GetAsync(string sha256, CancellationToken ct) => Task.FromResult(_data.Find(sha256)?.Message);
     public void Dispose() { }
 
     public async Task<SearchResult> SearchAsync(SearchQuery q, CancellationToken ct)
@@ -54,7 +59,7 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
         var (terms, from, to, subject, needsAttachment) = ParseQuery(q.Text);
         var hasAtt = q.HasAttachments == true || needsAttachment;
 
-        IEnumerable<FakeMail> r = FakeData.All;
+        IEnumerable<FakeMail> r = _data.All;
         if (q.AccountId is not null) r = r.Where(m => m.Message.Envelope.AccountId == q.AccountId);
         if (q.AccountGroupId is { } gid)
         {
@@ -143,6 +148,9 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
 /// <summary>Returns a small fake .eml that carries the SHA so FakeMessageParser can find the mail again.</summary>
 public sealed class FakeArchiveStore : IArchiveStore
 {
+    private readonly FakeDataSet _data;
+    public FakeArchiveStore(FakeDataSet? data = null) { _data = data ?? FakeData.Current; }
+
     public Task<StorePutResult> PutAsync(MessageEnvelope envelope, Stream rawContent, CancellationToken ct) => throw new NotSupportedException();
     public Task FlushAsync(CancellationToken ct) => Task.CompletedTask;
     public Task<bool> IsDurableAsync(string sha256, CancellationToken ct) => Task.FromResult(true);
@@ -156,7 +164,7 @@ public sealed class FakeArchiveStore : IArchiveStore
 
     public Task<Stream> OpenAsync(string sha256, CancellationToken ct)
     {
-        var m = FakeData.Find(sha256) ?? throw new FileNotFoundException(sha256);
+        var m = _data.Find(sha256) ?? throw new FileNotFoundException(sha256);
         var e = m.Message.Envelope;
         var text = $"X-Fake-Sha: {sha256}\r\nFrom: {e.From}\r\nTo: {string.Join(", ", e.To)}\r\nSubject: {e.Subject}\r\nDate: {e.Date:R}\r\n\r\n{m.Body}";
         return Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(text)));
@@ -165,12 +173,15 @@ public sealed class FakeArchiveStore : IArchiveStore
 
 public sealed class FakeMessageParser : IMessageParser
 {
-    private static FakeMail Lookup(Stream raw)
+    private readonly FakeDataSet _data;
+    public FakeMessageParser(FakeDataSet? data = null) { _data = data ?? FakeData.Current; }
+
+    private FakeMail Lookup(Stream raw)
     {
         using var reader = new StreamReader(raw, Encoding.UTF8, leaveOpen: true);
         var first = reader.ReadLine() ?? "";
         var sha = first.Replace("X-Fake-Sha:", "").Trim();
-        return FakeData.Find(sha) ?? throw new InvalidDataException("unknown fake mail");
+        return _data.Find(sha) ?? throw new InvalidDataException("unknown fake mail");
     }
 
     public ParsedMessage Parse(Stream raw, MessageFormat format, MessageEnvelope? knownEnvelope = null)
@@ -183,7 +194,7 @@ public sealed class FakeMessageParser : IMessageParser
     {
         var m = Lookup(raw);
         var a = m.Attachments[attachmentIndex];
-        return destination.WriteAsync(Encoding.UTF8.GetBytes($"Testanhang {a.FileName} (Fake-Daten)"), ct).AsTask();
+        return destination.WriteAsync(Encoding.UTF8.GetBytes(_data.IsGerman ? $"Testanhang {a.FileName} (Fake-Daten)" : $"Test attachment {a.FileName} (fake data)"), ct).AsTask();   // L10N-DATA: German demo data set
     }
 
     public RenderedHtml RenderSafeHtml(Stream raw, MessageFormat format, bool allowRemoteContent = false)

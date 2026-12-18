@@ -34,6 +34,7 @@
     <Compile Include="..\..\src\Mailgrove.App\Helpers\StorageTexts.cs" Link="Linked\StorageTexts.cs" />
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\StorageAnalysisViewModel.cs" Link="Linked\StorageAnalysisViewModel.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\Fakes\FakeData.cs" Link="Linked\FakeData.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Fakes\FakeDataTexts.cs" Link="Linked\FakeDataTexts.cs" />
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\SettingsViewModel.cs" Link="Linked\SettingsViewModel.cs" />
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\StorageItem.cs" Link="Linked\StorageItem.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\UiPreferences.cs" Link="Linked\UiPreferences.cs" />
