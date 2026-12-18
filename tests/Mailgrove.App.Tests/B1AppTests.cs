@@ -1038,10 +1038,10 @@ public class AccountGroupTreeTests
     {
         var settings = new StubSettings(new AppSettings
         {
-            Accounts = FakeData.Accounts.Select(a => new AccountSettings { Id = a.Id, DisplayName = a.Name, Kind = a.Kind, EmailAddress = a.Id == FakeData.Pst2019Id || a.Id == FakeData.LimaId ? "info@beispiel.example" : null }).ToList(),
+            Accounts = FakeData.German.Accounts.Select(a => new AccountSettings { Id = a.Id, DisplayName = a.Name, Kind = a.Kind, EmailAddress = a.Id == FakeData.Pst2019Id || a.Id == FakeData.LimaId ? "info@beispiel.example" : null }).ToList(),
         });
-        var reader = new ReadingPaneViewModel(new FakeArchiveStore(), new FakeMessageParser(), new RecordingLauncher());
-        return (new ArchiveViewModel(new FakeSearchIndex(), reader, settings), settings);
+        var reader = new ReadingPaneViewModel(new FakeArchiveStore(FakeData.German), new FakeMessageParser(FakeData.German), new RecordingLauncher());
+        return (new ArchiveViewModel(new FakeSearchIndex(FakeData.German), reader, settings), settings);
     }
 
     [Fact]
@@ -1071,7 +1071,7 @@ public class AccountGroupTreeTests
         Assert.Equal(group.GroupId, q.AccountGroupId);
         Assert.Contains("account group", vm.ResultSummary);
         // every mail of both accounts, none of the third (the first page alone holds only the newest ones)
-        Assert.Equal(FakeData.All.LongCount(m => m.Message.Envelope.AccountId is FakeData.LimaId or FakeData.Pst2019Id), vm.Results!.TotalCount);
+        Assert.Equal(FakeData.German.All.LongCount(m => m.Message.Envelope.AccountId is FakeData.LimaId or FakeData.Pst2019Id), vm.Results!.TotalCount);
         Assert.DoesNotContain(vm.Results, m => m.Message.Envelope.AccountId == FakeData.OutlookId);
 
         vm.SelectedFolder = group.Children.First(c => c.Name == "Posteingang");

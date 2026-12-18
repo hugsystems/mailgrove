@@ -80,7 +80,7 @@ public sealed class FakeRunService : IRunService
             new(FakeData.LastRunStarted, FakeData.LastRunFinished, 128, 14, 0, []),
             Run(1, 9, 311, 40, 0),
             Run(2, 2, 0, 0, 0, L10n.Format("Demo.RunNoStorage", "C:\\Users\\Example\\Documents\\Mailgrove, \\\\nas\\archive\\mailgrove")),
-            Run(3, 21, 2210, 380, 1840, L10n.Format("Demo.RunSkipped", L10n.Get("Demo.OutlookPst"), "Re: Rückfrage zum Angebot")),   // L10N-DATA: German sample subject
+            Run(3, 21, 2210, 380, 1840, L10n.Format("Demo.RunSkipped", L10n.Get("Demo.OutlookPst"), FakeData.Current.SkippedMailSubject)),
             Run(4, 4, 57, 3, 0),
             new(last.AddDays(-1).AddMinutes(12), last.AddDays(-1).AddMinutes(31), 2140, 0, 0, [], 0, "sync", 5, (long)(1.4 * 1024 * 1024 * 1024), L10n.Get("Demo.StorageNas")),
         ];
@@ -343,7 +343,7 @@ public sealed class FakeImportService : IImportService
                 await Task.Delay(100, _cts.Token);
             }
             var skipped = App.StartArgs.ContainsKey("import-skips")
-                ? [new ImportSkipped("Kalender/Termin 2016", L10n.Get("Demo.ImportSkipNoMail")), new ImportSkipped("Posteingang/Re: Rückfrage", L10n.Get("Demo.ImportSkipDamaged"))]   // L10N-DATA: German sample subject
+                ? [new ImportSkipped(FakeData.Current.SkippedCalendarItem, L10n.Get("Demo.ImportSkipNoMail")), new ImportSkipped(FakeData.Current.SkippedInboxMail, L10n.Get("Demo.ImportSkipDamaged"))]
                 : new List<ImportSkipped>();
             return new ImportRunOutcome(false, false, new ImportResult(11930, 548, skipped), null);
         }

@@ -1,33 +1,25 @@
-﻿// L10N-DATA-FILE: demo data (see the comment below): the sample mail is deliberately German.
-using Mailgrove.App.Helpers;
-// L10N-DATA: this file is demo data. The sample mail is deliberately German (umlauts, German month names, "Anhang") because it is mail content
-// that the search and the highlighting are tested with; it is not UI text and does not follow the UI language.
+﻿using Mailgrove.App.Helpers;
 using System.Security.Cryptography;
 using System.Text;
 using Mailgrove.Contracts;
+using Mailgrove.Localization;
 
 namespace Mailgrove.App.Services.Fakes;
 
 /// <summary>One generated fake mail incl. body. Only used by the fake services.</summary>
 public sealed record FakeMail(ArchivedMessage Message, string Body, IReadOnlyList<ParsedAttachment> Attachments, bool HasRemoteImage);
 
-/// <summary>Deterministic German sample data: 3 accounts, folder tree, ~5000 mails.</summary>
+/// <summary>
+/// Deterministic sample data: 3 accounts, folder tree, 5000 mails. There are two data sets with the same structure, counts and rules:
+/// German (<see cref="German"/>) and English (<see cref="English"/>). <see cref="Current"/> picks one, once, from the UI language.
+/// The mail text is demo content (not UI text): the search and the highlighting are tested with it, and the README screenshots show it.
+/// </summary>
 public static class FakeData
 {
     public const string LimaId = "lima-info";
     public const string OutlookId = "outlook-pst";
     public const string Pst2019Id = "pst-2019";
     public const int MailCount = 5000;
-
-    public static readonly IReadOnlyList<(string Id, string Name, SourceKind Kind, string[] Folders)> Accounts =
-    [
-        (LimaId, "Example Mail", SourceKind.Imap,
-            ["Posteingang", "Posteingang/Rechnungen", "Posteingang/Kunden", "Gesendet", "Archiv"]),
-        (OutlookId, L10n.Get("Demo.OutlookPst"), SourceKind.OutlookStore,
-            ["Posteingang", "Gesendet", "Projekte", "Projekte/Dachbau", "Projekte/Gartenhaus"]),
-        (Pst2019Id, L10n.Get("Demo.Pst2019"), SourceKind.PstFile,
-            ["Posteingang", "Gesendet", "Privat", "Privat/Familie"]),
-    ];
 
     /// <summary>Reference time of the fake data: all dates are relative to it, so "today" always looks right.</summary>
     public static readonly DateTimeOffset Reference = TruncateToMinute(DateTimeOffset.Now);
@@ -44,102 +36,87 @@ public static class FakeData
 
     private static DateTimeOffset TruncateToMinute(DateTimeOffset d) => new(d.Year, d.Month, d.Day, d.Hour, d.Minute, 0, d.Offset);
 
-    // Fictitious counterparts (no real companies). Index is referenced by the templates below.
-    private static readonly (string Display, bool Person)[] Counterparts =
-    [
-        ("Max Mustermann <max.mustermann@beispiel.example>", true),          // 0
-        ("Anna Berger <anna.berger@berger-bau.example>", true),              // 1
-        ("Stadtwerke Musterstadt <service@stadtwerke-musterstadt.example>", false), // 2
-        ("Mobilfunk Musterland <rechnung@mobilfunk-musterland.example>", false),    // 3
-        ("Dachdecker Schulz <info@dachdecker-schulz.example>", false),       // 4
-        ("Lisa Wagner <lisa.wagner@mail.example>", true),                    // 5
-        ("Versicherung Nord <post@versicherung-nord.example>", false),       // 6
-        ("Thomas Keller <t.keller@keller-gmbh.example>", true),              // 7
-        ("Versandhaus Beispiel <bestellung@versandhaus-beispiel.example>", false),  // 8
-        ("Hausverwaltung Roth <verwaltung@roth-immo.example>", false),       // 9
-        ("Sabine Hoffmann <sabine.hoffmann@post.example>", true),            // 10
-        ("Finanzamt Musterstadt <poststelle@fa-musterstadt.example>", false),// 11
-        ("Klaus Neumann <klaus.neumann@neumann-elektro.example>", true),     // 12
-        ("Newsletter Baumarkt Beispiel <news@baumarkt-beispiel.example>", false),   // 13
-        ("Julia Schmidt <julia.schmidt@schmidt-design.example>", true),      // 14
-        ("Bahnreisen Beispiel <buchung@bahnreisen-beispiel.example>", false),// 15
-    ];
+    private static readonly Lazy<FakeDataSet> _german = new(() => new FakeDataSet(FakeDataTexts.German));
+    private static readonly Lazy<FakeDataSet> _english = new(() => new FakeDataSet(FakeDataTexts.English));
+    private static readonly Lazy<FakeDataSet> _current = new(() => Loc.IsGerman ? German : English);
 
-    /// <summary>
-    /// One mail topic. Subject, sender, text and attachments belong together: the text mentions an attachment only if the
-    /// mail has one (and names it), newsletters come from the newsletter sender only, invoices carry an invoice file, etc.
-    /// Placeholders: {n} number, {m} month name, {y} year, {d} date, {t} time.
-    /// </summary>
-    private sealed record Template(string Subject, int[] From, string Topic, string[] Paragraphs, string[]? Attach = null,
-        string[]? SentParagraphs = null, bool Remote = false);
+    public static FakeDataSet German => _german.Value;
+    public static FakeDataSet English => _english.Value;
 
-    private static readonly Template[] Templates =
-    [
-        new("Rechnung {m}", [2, 3], "invoice",
-            ["Ihre Rechnung für {m} {y} (Rechnungsnummer {n}) liegt vor. Der Betrag wird zum Fälligkeitstermin per Lastschrift eingezogen.",
-             "Bei Fragen zur Abrechnung erreichen Sie uns telefonisch von Montag bis Freitag."], ["rechnung-{n}.pdf"]),
-        new("Angebot Dachbau", [4, 1], "dach",
-            ["vielen Dank für Ihre Anfrage zur Dachsanierung. Das Angebot umfasst Gerüst, Dämmung und Neueindeckung.",
-             "Der Termin für die Arbeiten ist für die kommende Woche vorgesehen. Wir bitten um kurze Rückmeldung, ob der Vorschlag für Sie passt."],
-            ["angebot-dachbau.pdf"]),
-        new("Terminbestätigung", [4, 12, 9], "general",
-            ["hiermit bestätigen wir den Termin am {d} um {t} Uhr.", "Falls der Termin nicht passt, geben Sie uns bitte bis zwei Tage vorher Bescheid."]),
-        new("Ihre Bestellung ist unterwegs", [8], "general",
-            ["Ihre Bestellung {n} wurde versendet. Die Lieferung erfolgt voraussichtlich innerhalb von drei bis fünf Werktagen.",
-             "Sie können den Status jederzeit in Ihrem Kundenkonto verfolgen."], Remote: true),
-        new("Mahnung Nr. {n}", [6, 2, 3], "invoice",
-            ["zu unserer Forderung Nr. {n} haben wir bisher keinen Zahlungseingang festgestellt.",
-             "Bitte überweisen Sie den offenen Betrag bis zum Monatsende auf das bekannte Konto."], ["mahnung-{n}.pdf"]),
-        new("Jahresabrechnung Strom {y}", [2], "invoice",
-            ["die Abrechnung enthält alle Verbrauchswerte des vergangenen Jahres sowie die Abschlagszahlungen.",
-             "Ein Guthaben wird in den nächsten Tagen auf Ihr Konto überwiesen."], ["abrechnung-strom-{y}.pdf"]),
-        new("Re: Rückfrage zum Angebot", [4, 7, 12], "customer",
-            ["vielen Dank für Ihre Rückfrage. Die Position Dämmung ist im Angebot enthalten, die Entsorgung des Altmaterials berechnen wir separat.",
-             "Wenn Sie einverstanden sind, setzen wir den Termin fest."],
-            null,
-            ["vielen Dank für das Angebot. Wir haben noch eine Frage zur Position Dämmung: Ist die Entsorgung des Altmaterials enthalten?",
-             "Bitte geben Sie uns kurz Bescheid, dann entscheiden wir bis Ende der Woche."]),
-        new("Fwd: Unterlagen Gartenhaus", [1, 5, 0], "garten",
-            ["ich leite dir die Unterlagen zum Gartenhaus weiter. Die Maße stehen in der Skizze, die Details im Aufmaß."],
-            ["skizze-gartenhaus.png", "aufmass-gartenhaus.pdf"],
-            ["wir leiten euch die Unterlagen zum Gartenhaus weiter. Die Maße stehen in der Skizze, die Details im Aufmaß."]),
-        new("Einladung Familienfeier", [5, 0, 10], "family",
-            ["wir feiern am {d} um {t} Uhr und würden uns freuen, wenn ihr dabei seid.", "Gebt uns bitte Bescheid, mit wie vielen Personen ihr kommt."], null,
-            ["vielen Dank für die Einladung, wir kommen gern. Wir sind zu dritt und bringen einen Kuchen mit."]),
-        new("Vertragsänderung zum {m}", [6], "general",
-            ["wir haben den Vertrag zum nächstmöglichen Zeitpunkt für Sie angepasst. Die neuen Konditionen gelten ab dem {m}.",
-             "Bitte prüfen Sie den Nachtrag und senden Sie uns eine kurze Bestätigung."], ["vertrag-nachtrag-{n}.pdf"]),
-        new("Steuerbescheid {y}", [11], "general",
-            ["der Bescheid für das Steuerjahr {y} wurde erlassen. Einspruch ist innerhalb eines Monats nach Bekanntgabe möglich."], ["steuerbescheid-{y}.pdf"]),
-        new("Aufmaß Dachfläche", [4, 1], "dach",
-            ["wir haben die Dachfläche aufgemessen. Die Ergebnisse je Dachseite finden Sie in der Tabelle.",
-             "Auf dieser Grundlage erstellen wir die Materialliste."], ["aufmass-dachflaeche.xlsx"]),
-        new("Lieferschein {n}", [8, 7], "invoice",
-            ["die Ware wurde heute ausgeliefert. Bitte prüfen Sie die Lieferung auf Vollständigkeit und Transportschäden."], ["lieferschein-{n}.pdf"]),
-        new("Newsletter {m}", [13], "newsletter",
-            ["im {m} warten Aktionen für Haus und Garten: Gartenhäuser, Werkzeug und Farben zu Sonderpreisen.",
-             "Die Aktionen gelten, solange der Vorrat reicht. Viel Freude beim Stöbern!"], Remote: true),
-        new("Fahrkarte Hamburg – München", [15], "general",
-            ["Ihre Buchung ist bestätigt. Hinfahrt am {d}, Abfahrt {t} Uhr. Die Fahrkarte erhalten Sie als PDF."], ["fahrkarte-{n}.pdf"]),
-        new("Wartungstermin Heizung", [12, 9], "general",
-            ["die jährliche Wartung Ihrer Heizungsanlage ist am {d} ab {t} Uhr vorgesehen. Bitte sorgen Sie dafür, dass der Heizungsraum zugänglich ist."]),
-        new("Kostenvoranschlag Elektroinstallation", [12], "customer",
-            ["für die Erneuerung der Elektroinstallation im Erdgeschoss haben wir einen Kostenvoranschlag erstellt.",
-             "Er ist vier Wochen gültig."], ["kostenvoranschlag-elektro.pdf"]),
-        new("Protokoll Eigentümerversammlung", [9], "general",
-            ["das Protokoll der Eigentümerversammlung vom {d} liegt vor. Beschlossen wurden unter anderem die Dachsanierung und die Rücklagenbildung."],
-            ["protokoll-eigentuemerversammlung.pdf"]),
-        new("Zahlungserinnerung", [3, 2, 6], "invoice",
-            ["unsere Rechnung Nr. {n} ist seit einigen Tagen fällig. Möglicherweise hat sich Ihre Zahlung mit dieser Erinnerung überschnitten.",
-             "Falls bereits gezahlt wurde, betrachten Sie dieses Schreiben bitte als gegenstandslos."]),
-        new("Fotos vom Wochenende", [5, 0, 10, 14], "family",
-            ["hier sind die Fotos vom Wochenende. Die schönsten habe ich in einen Ordner gepackt."], ["fotos-wochenende.zip"],
-            ["hier sind die Fotos vom Wochenende. Ich habe die schönsten in einen Ordner gepackt."]),
-        new("Kündigungsbestätigung", [6, 3], "general",
-            ["wir bestätigen die Kündigung Ihres Vertrags zum Ende der Laufzeit. Die Bestätigung finden Sie als Datei."], ["kuendigungsbestaetigung.pdf"]),
-        new("Entwurf Logo", [14], "customer",
-            ["hier der erste Entwurf für das Logo in zwei Varianten. Ich freue mich auf Ihr Feedback."], ["logo-entwurf.png"]),
-    ];
+    /// <summary>German UI: the German set. Every other language: the English set. Decided once, on first use (after the app applied the UI language).</summary>
+    public static FakeDataSet Current => _current.Value;
+
+    public static IReadOnlyList<(string Id, string Name, SourceKind Kind, string[] Folders)> Accounts => Current.Accounts;
+    public static IReadOnlyList<FakeMail> All => Current.All;
+    public static FakeMail? Find(string sha) => Current.Find(sha);
+    public static IReadOnlyList<FolderNode> BuildFolderTree() => Current.BuildFolderTree();
+}
+
+/// <summary>One complete demo data set in one language.</summary>
+public sealed class FakeDataSet
+{
+    private readonly FakeDataTexts _t;
+    private readonly Lazy<IReadOnlyList<FakeMail>> _all;
+    private readonly Lazy<Dictionary<string, FakeMail>> _bySha;
+
+    internal FakeDataSet(FakeDataTexts texts)
+    {
+        _t = texts;
+        Accounts =
+        [
+            (FakeData.LimaId, "Example Mail", SourceKind.Imap, texts.LimaFolders),
+            (FakeData.OutlookId, L10n.Get("Demo.OutlookPst"), SourceKind.OutlookStore, texts.OutlookFolders),
+            (FakeData.Pst2019Id, L10n.Get("Demo.Pst2019"), SourceKind.PstFile, texts.PstFolders),
+        ];
+        _all = new(Generate);
+        _bySha = new(() => All.ToDictionary(m => m.Message.Sha256));
+    }
+
+    public bool IsGerman => _t.IsGerman;
+
+    /// <summary>The folder (last path segment) that holds the sent mails of this language ("Gesendet" / "Sent").</summary>
+    public string SentFolder => _t.SentFolder;
+
+    /// <summary>The label in front of "From" for mails sent by the owner ("Ich" / "Me").</summary>
+    public string MeLabel => _t.Me;
+
+    /// <summary>Texts of the other fake services that show sample mail data (skipped items, import report).</summary>
+    public string SkippedMailSubject => _t.SkippedMailSubject;
+    public string SkippedCalendarItem => _t.SkippedCalendarItem;
+    public string SkippedInboxMail => _t.SkippedInboxMail;
+
+    public IReadOnlyList<(string Id, string Name, SourceKind Kind, string[] Folders)> Accounts { get; }
+
+    public IReadOnlyList<FakeMail> All => _all.Value;
+
+    public FakeMail? Find(string sha) => _bySha.Value.GetValueOrDefault(sha);
+
+    private string Fill(string text, int number, DateTimeOffset date, Random rnd) => text
+        .Replace("{n}", number.ToString())
+        .Replace("{m}", date.ToString("MMMM", _t.Culture))
+        .Replace("{y}", date.Year.ToString())
+        .Replace("{d}", date.AddDays(7 + rnd.Next(14)).ToString(_t.DateFormat, _t.Culture))
+        .Replace("{t}", _t.FormatTime(8 + rnd.Next(9), rnd.Next(2) == 0 ? 0 : 30));
+
+    /// <summary>Which topics belong into which folder (by last path segment).</summary>
+    private IEnumerable<FakeTemplate> TemplatesFor(string folder)
+    {
+        var name = folder[(folder.LastIndexOf('/') + 1)..];
+        var role = _t.FolderRoles.GetValueOrDefault(name);
+        var all = _t.Templates;
+        return role switch
+        {
+            "sent" => all.Where(t => t.SentParagraphs is not null),
+            "invoices" => all.Where(t => t.Topic == "invoice"),
+            "customers" => all.Where(t => t.Topic == "customer"),
+            "roof" => all.Where(t => t.Topic == "dach"),
+            "shed" => all.Where(t => t.Topic == "garten"),
+            "family" => all.Where(t => t.Topic == "family"),
+            "private" => all.Where(t => t.Topic is "family" or "general"),
+            "projects" => all.Where(t => t.Topic is "dach" or "garten" or "customer"),
+            _ => all,
+        };
+    }
 
     private static string ContentType(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
     {
@@ -159,77 +136,45 @@ public static class FakeData
         _ => rnd.Next(40_000, 900_000),
     };
 
-    /// <summary>Which topics belong into which folder (by last path segment).</summary>
-    private static IEnumerable<Template> TemplatesFor(string folder)
-    {
-        var name = folder[(folder.LastIndexOf('/') + 1)..];
-        return name switch
-        {
-            "Gesendet" => Templates.Where(t => t.SentParagraphs is not null),
-            "Rechnungen" => Templates.Where(t => t.Topic == "invoice"),
-            "Kunden" => Templates.Where(t => t.Topic == "customer"),
-            "Dachbau" => Templates.Where(t => t.Topic == "dach"),
-            "Gartenhaus" => Templates.Where(t => t.Topic == "garten"),
-            "Familie" => Templates.Where(t => t.Topic == "family"),
-            "Privat" => Templates.Where(t => t.Topic is "family" or "general"),
-            "Projekte" => Templates.Where(t => t.Topic is "dach" or "garten" or "customer"),
-            _ => Templates,
-        };
-    }
-
-    private static readonly Lazy<IReadOnlyList<FakeMail>> _all = new(Generate);
-    public static IReadOnlyList<FakeMail> All => _all.Value;
-
-    private static readonly Lazy<Dictionary<string, FakeMail>> _bySha =
-        new(() => All.ToDictionary(m => m.Message.Sha256));
-    public static FakeMail? Find(string sha) => _bySha.Value.GetValueOrDefault(sha);
-
-    private static IReadOnlyList<FakeMail> Generate()
+    private IReadOnlyList<FakeMail> Generate()
     {
         var rnd = new Random(20261216);
-        var list = new List<FakeMail>(MailCount);
-        for (var i = 0; i < MailCount; i++)
+        var list = new List<FakeMail>(FakeData.MailCount);
+        for (var i = 0; i < FakeData.MailCount; i++)
         {
             // Weighted account choice: Lima 45 %, Outlook 40 %, PST 15 %. The very recent mails never come from the old PST.
             var r = rnd.Next(100);
             var acc = Accounts[r < 45 ? 0 : r < 85 ? 1 : 2];
-            if (i < 25 && acc.Id == Pst2019Id) acc = Accounts[0];
+            if (i < 25 && acc.Id == FakeData.Pst2019Id) acc = Accounts[0];
             var folder = acc.Folders[rnd.Next(acc.Folders.Length)];
-            var date = acc.Id == Pst2019Id
+            var date = acc.Id == FakeData.Pst2019Id
                 ? new DateTimeOffset(2014, 1, 1, 8, 0, 0, TimeSpan.FromHours(1)).AddMinutes(rnd.Next(60 * 24 * 365 * 5))
-                : NewestMailDate.AddMinutes(-rnd.Next(1, 60 * 24 * 365 * 6));
-            if (i < 25) date = NewestMailDate.AddMinutes(-i * 97); // a few very recent mails ("today" formatting)
+                : FakeData.NewestMailDate.AddMinutes(-rnd.Next(1, 60 * 24 * 365 * 6));
+            if (i < 25) date = FakeData.NewestMailDate.AddMinutes(-i * 97); // a few very recent mails ("today" formatting)
 
             var candidates = TemplatesFor(folder).ToList();
             var t = candidates[i < 25 ? (i * 7 + 3) % candidates.Count : rnd.Next(candidates.Count)]; // recent mails: varied topics
-            var sent = folder.EndsWith("Gesendet", StringComparison.Ordinal);
-            var cp = Counterparts[t.From[rnd.Next(t.From.Length)]];
-
-            string Fill(string text, int number) => text
-                .Replace("{n}", number.ToString())
-                .Replace("{m}", date.ToString("MMMM", System.Globalization.CultureInfo.GetCultureInfo("de-DE")))
-                .Replace("{y}", date.Year.ToString())
-                .Replace("{d}", date.AddDays(7 + rnd.Next(14)).ToString("dd.MM.yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE")))
-                .Replace("{t}", (8 + rnd.Next(9)).ToString("00") + ":" + (rnd.Next(2) == 0 ? "00" : "30"));
+            var sent = _t.FolderRoles.GetValueOrDefault(folder[(folder.LastIndexOf('/') + 1)..]) == "sent";
+            var cp = _t.Counterparts[t.From[rnd.Next(t.From.Length)]];
 
             var number = rnd.Next(10000, 99999);
-            var subject = Fill(t.Subject, number);
+            var subject = Fill(t.Subject, number, date, rnd);
             var attachments = new List<ParsedAttachment>();
             foreach (var an in t.Attach ?? [])
             {
-                var fileName = Fill(an, number);
+                var fileName = Fill(an, number, date, rnd);
                 attachments.Add(new ParsedAttachment(fileName, ContentType(fileName), FileSize(fileName, rnd), null, false));
             }
 
-            var from = sent ? $"Ich <{OwnAddress}>" : cp.Display;
-            var to = sent ? new[] { cp.Display } : new[] { OwnAddress };
+            var from = sent ? $"{_t.Me} <{FakeData.OwnAddress}>" : cp.Display;
+            var to = sent ? new[] { cp.Display } : new[] { FakeData.OwnAddress };
 
-            var greeting = sent ? (cp.Person ? "Hallo," : "Guten Tag,") : (cp.Person || t.Topic == "family" ? "Hallo," : "Guten Tag,");
+            var greeting = sent ? (cp.Person ? _t.GreetingPerson : _t.GreetingFormal) : (cp.Person || t.Topic == "family" ? _t.GreetingPerson : _t.GreetingFormal);
             var body = new StringBuilder(greeting).Append("\n\n");
-            foreach (var p in sent ? t.SentParagraphs! : t.Paragraphs) body.Append(Fill(p, number)).Append("\n\n");
+            foreach (var p in sent ? t.SentParagraphs! : t.Paragraphs) body.Append(Fill(p, number, date, rnd)).Append("\n\n");
             if (attachments.Count > 0)
-                body.Append("Anhang: ").Append(string.Join(", ", attachments.Select(a => a.FileName))).Append("\n\n");
-            body.Append(cp.Person || sent ? "Viele Grüße\n" : "Mit freundlichen Grüßen\n").Append(sent ? "Erika Example" : SenderNameOnly(cp.Display));
+                body.Append(_t.AttachmentLabel).Append(": ").Append(string.Join(", ", attachments.Select(a => a.FileName))).Append("\n\n");
+            body.Append(cp.Person || sent ? _t.ClosingPerson : _t.ClosingFormal).Append('\n').Append(sent ? _t.OwnName : SenderNameOnly(cp.Display));
 
             var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("fake-mail-" + i))).ToLowerInvariant();
             var size = rnd.Next(4_000, 30_000) + attachments.Sum(a => (int)a.Size) + body.Length;
@@ -260,7 +205,7 @@ public static class FakeData
         return lt > 0 ? s[..lt].Trim() : s;
     }
 
-    public static IReadOnlyList<FolderNode> BuildFolderTree()
+    public IReadOnlyList<FolderNode> BuildFolderTree()
     {
         var roots = new List<FolderNode>();
         foreach (var acc in Accounts)

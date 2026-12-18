@@ -12,15 +12,15 @@ public class ArchiveLinkTests
     {
         var settings = new StubSettings(new AppSettings
         {
-            Accounts = FakeData.Accounts.Select(a => new AccountSettings { Id = a.Id, DisplayName = a.Name, Kind = a.Kind }).ToList(),
+            Accounts = FakeData.German.Accounts.Select(a => new AccountSettings { Id = a.Id, DisplayName = a.Name, Kind = a.Kind }).ToList(),
         });
-        var reader = new ReadingPaneViewModel(new FakeArchiveStore(), new FakeMessageParser(), new RecordingLauncher());
+        var reader = new ReadingPaneViewModel(new FakeArchiveStore(FakeData.German), new FakeMessageParser(FakeData.German), new RecordingLauncher());
         return new ArchiveViewModel(index, reader, settings);
     }
 
     private static async Task<ArchiveViewModel> Ready(ISearchIndex? index = null)
     {
-        var vm = Create(index ?? new FakeSearchIndex());
+        var vm = Create(index ?? new FakeSearchIndex(FakeData.German));
         await vm.InitializeAsync();
         return vm;
     }
@@ -325,7 +325,7 @@ public class QuickSearchViewModelTests
     [Fact]
     public async Task Works_with_the_demo_index()
     {
-        var vm = Create(new FakeSearchIndex());
+        var vm = Create(new FakeSearchIndex(FakeData.German));
         vm.Query = "rechnung";
         await vm.SearchNowAsync();
         Assert.Equal(8, vm.Hits.Count);
