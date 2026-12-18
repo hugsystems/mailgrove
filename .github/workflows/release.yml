@@ -213,7 +213,7 @@ jobs:
           delta=BestSpeed
           prev="$(ls -1 Releases/Mailgrove.App-*-full.nupkg 2>/dev/null | sort -V | tail -n 1 || true)"
           if [ -n "$prev" ]; then
-            old_names="$(unzip -Z1 "$prev" | grep '^lib/app/' | sed 's#^lib/app/##' | sort -u)"
+            old_names="$(python -c "import sys, zipfile; [print(n[len('lib/app/'):]) for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.startswith('lib/app/') and not n.endswith('/')]" "$prev" | tr -d '\r' | sort -u)"
             new_names="$(cd publish && find . -type f | sed 's#^\./##' | sort -u)"
             clash="$(comm -3 <(echo "$old_names") <(echo "$new_names") | tr -d '\t' | tr '[:upper:]' '[:lower:]' | sort | uniq -d)"
             if [ -n "$clash" ]; then
