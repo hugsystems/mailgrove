@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using Mailgrove.Contracts;
 using Mailgrove.Engine;
 using static Mailgrove.Engine.Tests.Fixture;
@@ -277,11 +277,11 @@ public class U3TrashTests
     }
 
     [Fact]
-    public void Counts_of_a_map_without_the_deletion_table_count_everything()
+    public async Task Counts_of_a_map_without_the_deletion_table_count_everything()
     {
         using var dir = new TempDir();
         var map = new SourceMap(dir.Path, "old");
-        map.SetBatchAsync([new("Inbox", "1", "sha-a", null), new("Inbox", "2", "sha-a", null)], default).GetAwaiter().GetResult();
+        await map.SetBatchAsync([new("Inbox", "1", "sha-a", null), new("Inbox", "2", "sha-a", null)], default);
         map.Dispose();
         using (var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(dir.Path, "sourcemap", "old.db")};Pooling=False"))
         {
