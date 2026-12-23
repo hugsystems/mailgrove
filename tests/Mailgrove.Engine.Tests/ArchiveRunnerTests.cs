@@ -89,6 +89,54 @@ public class ArchiveRunnerTests
     }
 
     [Fact]
+    public async Task SourceGoneMidRun_SavesTheCursorUpToTheLastArchivedItem_WithDefaultFlushSettings()
+    {
+        using var f = new Fixture();
+        var src = f.Add("a", Item("1"), Item("2"), Item("3"), Item("4"), Item("5"));
+        src.ThrowAfterYield = 3;
+        const string text = "Outlook was closed or stopped responding during the run. The next run continues where this one stopped.";
+        src.ThrowWith = () => new SourceUnavailableException(text);
+
+        // Default flush settings: nothing is flushed before the failure, so only the failure path can save the progress.
+        var report = await f.Runner().RunAsync([Account("a")]);
+
+        Assert.Equal(3, report.Summary.Added);
+        Assert.Equal("a: " + text, Assert.Single(report.Summary.Errors));            // account id + the clear text, nothing raw
+        Assert.True(f.Store.FlushCount >= 1);
+        var cursor = await new CursorStore(f.Dir.Path).LoadAsync("a", default);
+        Assert.Equal("3", cursor!.State);
+
+        // The next run continues behind item 3.
+        src.ThrowAfterYield = null;
+        var next = await f.Runner().RunAsync([Account("a")]);
+        Assert.Equal(2, next.Summary.Added);
+        Assert.Equal("3", src.ReceivedCursor!.State);
+    }
+
+    [Fact]
+    public async Task SourceGoneWhileOpeningAnItem_IsNotQuarantined_AndTheCursorKeepsTheEarlierItems()
+    {
+        using var f = new Fixture();
+        var src = f.Add("a", Item("1"), Item("2"), Item("3") with { FailOpen = true }, Item("4"));
+        src.OpenFailsWith = () => new SourceUnavailableException("Outlook is gone.");
+
+        var report = await f.Runner().RunAsync([Account("a")]);
+
+        Assert.Equal(2, report.Summary.Added);
+        Assert.Equal("a: Outlook is gone.", Assert.Single(report.Summary.Errors));
+        Assert.DoesNotContain("4", src.OpenedIds);                                   // the run ended, no further items were tried
+        Assert.Equal(["1", "2", "3"], src.OpenedIds.ToArray());                      // the failing item was tried once, not retried as "unreadable"
+        Assert.True(File.Exists(f.CursorFile("a")));
+
+        // An ordinary unreadable item still is an item failure (quarantine counting), not a source failure.
+        using var g = new Fixture();
+        var other = g.Add("b", Item("1"), Item("2") with { FailOpen = true }, Item("3"));
+        var r2 = await g.Runner().RunAsync([Account("b")]);
+        Assert.Equal(2, r2.Summary.Added);
+        Assert.Contains(r2.Summary.Errors, e => e.Contains("cannot open item"));
+    }
+
+    [Fact]
     public async Task Duplicate_IsCountedAndGetsSecondLocation()
     {
         using var f = new Fixture();

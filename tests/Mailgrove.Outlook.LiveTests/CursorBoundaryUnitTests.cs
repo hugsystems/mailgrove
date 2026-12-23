@@ -73,7 +73,7 @@ public sealed class CursorBoundaryUnitTests
 
         public OutlookStoreInfo OpenStore(string? filePath, string? displayName, bool mountIfMissing = false, string? storeId = null) => new("S", "Test", filePath);
         public IReadOnlyList<OutlookFolderInfo> GetMailFolders(OutlookStoreInfo store) => [new OutlookFolderInfo("F", "Ordner")];
-        public int CountUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder) => 0;
+        public IOutlookItemCursor GetUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder) => new ListCursor([]);
         public void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath) => File.WriteAllText(targetPath, "MSG:" + entryId);
         public void Delete(OutlookStoreInfo store, IReadOnlyList<OutlookDeleteTarget> targets, bool permanent) { }
         public void Dispose() { }

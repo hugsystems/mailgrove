@@ -53,13 +53,40 @@ public sealed class OutlookComMailSourceTests : IDisposable
         Assert.Equal(@"C:\mail\archiv.pst", fake.OpenedFilePath);
     }
 
+    private static readonly DateTimeOffset Sent2019 = new(2019, 5, 6, 7, 8, 9, TimeSpan.Zero);
+
     [Fact]
-    public async Task UndatedItems_AreSkipped_CountedAndReported_AndDoNotPoisonTheCursor()
+    public async Task UndatedSentItems_AreArchivedOnce_WithTheirSentDate_AndNotAgainOnTheNextRun()
     {
-        // Outlook reports "no date" as ReceivedTime 4501-01-01 (drafts, some imported items).
-        var undated = new DateTimeOffset(4501, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var fake = new FakeOutlookSession();
-        fake.Folders["Entwürfe"] = [Item("D1", new(2023, 1, 1, 10, 0, 0, TimeSpan.Zero)), Item("D2", undated), Item("D3", undated)];
+        fake.Folders["Gesendete Objekte"] = [Item("G1", new(2023, 1, 1, 10, 0, 0, TimeSpan.Zero))];
+        fake.Undated["Gesendete Objekte"] = [Item("S1", Sent2019, "alt 1"), Item("S2", Sent2019.AddDays(1), "alt 2")];
+        using var first = Create(fake);
+
+        var items = await first.ReadAllAsync(null);
+
+        Assert.Equal(["G1", "S1", "S2"], items.Select(i => i.Envelope.SourceItemId).ToArray());
+        Assert.Equal(Sent2019, items[1].Envelope.Date);                  // archived with the sent date
+        Assert.Empty(((ISourceNotes)first).Notes);                        // nothing was left out
+
+        // Next run, same data: nothing is exported again (the EntryIDs are in the cursor)...
+        var cursor = first.CurrentCursor;
+        using var second = Create(fake);
+        Assert.Empty(await second.ReadAllAsync(cursor));
+
+        // ...but a new undated item still is.
+        fake.Undated["Gesendete Objekte"].Add(Item("S3", Sent2019.AddDays(2)));
+        using var third = Create(fake);
+        var next = await third.ReadAllAsync(second.CurrentCursor);
+        Assert.Equal(["S3"], next.Select(i => i.Envelope.SourceItemId).ToArray());
+    }
+
+    [Fact]
+    public async Task Drafts_AreNotArchived_AndReportedAsDrafts()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["Entwürfe"] = [Item("D1", new(2023, 1, 1, 10, 0, 0, TimeSpan.Zero))];
+        fake.Undated["Entwürfe"] = [Item("D2", Sent2019) with { IsDraft = true }, Item("D3", Sent2019) with { IsDraft = true }];
         fake.Folders["Posteingang"] = [Item("P1", new(2023, 3, 1, 10, 0, 0, TimeSpan.Zero))];
         using var source = Create(fake);
 
@@ -70,12 +97,187 @@ public sealed class OutlookComMailSourceTests : IDisposable
         Assert.Contains("2", note);
         Assert.Contains("Entwürfe", note);
         Assert.DoesNotContain("Posteingang", note);
+        Assert.DoesNotContain("received date", note);                    // reworded: only real drafts are meant
 
-        // The cursor stays at the last real date: a later mail is still found.
+        // The cursor stays at the last real date and holds no key for a draft: a later mail is still found.
         var cursor = source.CurrentCursor;
+        Assert.DoesNotContain("D2", cursor.State);
         fake.Folders["Entwürfe"].Add(Item("D4", new(2024, 5, 1, 10, 0, 0, TimeSpan.Zero)));
         var next = await source.ReadAllAsync(cursor);
         Assert.Contains("D4", next.Select(i => i.Envelope.SourceItemId));
+    }
+
+    [Fact]
+    public async Task Cursor_KeepsUndatedIdsSeparateFromTheHighWaterMark_AndSurvivesARoundTrip()
+    {
+        var t = new DateTimeOffset(2023, 1, 1, 10, 0, 0, TimeSpan.Zero);
+        var fake = new FakeOutlookSession();
+        fake.Folders["F"] = [Item("E1", t)];
+        fake.Undated["F"] = [Item("S1", Sent2019)];
+        using var source = Create(fake);
+        await source.ReadAllAsync(null);
+
+        var state = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, long>>(source.CurrentCursor.State)!;
+        Assert.Equal(t.UtcTicks, state["F"]);                                          // the mark is the dated mail, not the sent date
+        Assert.Equal(Sent2019.UtcTicks, state["F\u0002undated\u0002S1"]);
+        Assert.Contains("F\u0001E1", state.Keys);                                      // the id of the mark is still there
+
+        // A new, later dated mail moves the mark and prunes the old mark ids, but not the undated keys.
+        fake.Folders["F"].Add(Item("E2", t.AddDays(3)));
+        var round = new SourceCursor("ol", System.Text.Json.JsonSerializer.Serialize(state));
+        using var again = Create(fake);
+        var items = await again.ReadAllAsync(round);
+        Assert.Equal(["E2"], items.Select(i => i.Envelope.SourceItemId).ToArray());
+        var after = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, long>>(again.CurrentCursor.State)!;
+        Assert.Contains("F\u0002undated\u0002S1", after.Keys);
+        Assert.DoesNotContain("F\u0001E1", after.Keys);
+    }
+
+    [Fact]
+    public async Task OldCursor_WithoutUndatedKeys_StillLoads_AndArchivesTheUndatedItemsOnce()
+    {
+        var t = new DateTimeOffset(2023, 1, 1, 10, 0, 0, TimeSpan.Zero);
+        var fake = new FakeOutlookSession();
+        fake.Folders["F"] = [Item("E1", t), Item("E2", t.AddDays(1))];
+        fake.Undated["F"] = [Item("S1", Sent2019)];
+        // Format of 1.2.2: folder mark and the ids at the mark only.
+        var old = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, long> { ["F"] = t.UtcTicks, ["F\u0001E1"] = t.UtcTicks });
+
+        using var source = Create(fake);
+        var items = await source.ReadAllAsync(new SourceCursor("ol", old));
+
+        Assert.Equal(["E2", "S1"], items.Select(i => i.Envelope.SourceItemId).OrderBy(x => x).ToArray());   // E1 was done, the undated one was never archived
+        using var next = Create(fake);
+        Assert.Empty(await next.ReadAllAsync(source.CurrentCursor));
+    }
+
+    [Fact]
+    public async Task UndatedItems_FollowTheOlderThanFilter()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["F"] = [];
+        fake.Undated["F"] = [Item("OLD", Sent2019), Item("NEW", new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero))];
+        using var source = Create(fake);
+
+        var items = await source.EnvelopesAsync(null, new SourceFilter { OlderThan = new DateTimeOffset(2021, 1, 1, 0, 0, 0, TimeSpan.Zero) });
+
+        Assert.Equal(["OLD"], items.Select(i => i.SourceItemId).ToArray());
+    }
+
+    [Fact]
+    public async Task ItemsThatCannotBeRead_AreCountedInANotice_AndTheRestGoesOn()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["Posteingang"] = [Item("E1", new(2023, 1, 1, 10, 0, 0, TimeSpan.Zero))];
+        fake.SkippedPerFolder["Posteingang"] = 2;
+        fake.Folders["Anderer"] = [Item("E2", new(2023, 1, 1, 10, 0, 0, TimeSpan.Zero))];
+        using var source = Create(fake);
+
+        var items = await source.EnvelopesAsync(null);
+
+        Assert.Equal(2, items.Count);
+        var note = Assert.Single(((ISourceNotes)source).Notes);
+        Assert.Contains("Posteingang (2)", note);
+        Assert.DoesNotContain("Anderer", note);
+    }
+
+    // ---- Outlook goes away mid-run (RPC server unavailable) ----------------------------------------
+
+    private static readonly DateTimeOffset T0 = new(2023, 1, 1, 10, 0, 0, TimeSpan.Zero);
+
+    private static FakeOutlookSession FourMails()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["F"] = [Item("E1", T0), Item("E2", T0.AddDays(1)), Item("E3", T0.AddDays(2)), Item("E4", T0.AddDays(3))];
+        return fake;
+    }
+
+    [Fact]
+    public async Task OutlookGoneMidFolder_AndRunningAgain_OpensOneNewSession_AndContinuesFromTheCursor()
+    {
+        var dead = FourMails();
+        dead.RpcFailAfterItems = 2;                       // E1 and E2 are handed out, then Outlook is gone
+        var alive = FourMails();
+        var sessions = new Queue<FakeOutlookSession>([dead, alive]);
+        var created = 0;
+        using var source = new OutlookComMailSource(Account(), () => { created++; return sessions.Dequeue(); }, _tmp, () => true);
+
+        var items = await source.EnvelopesAsync(null);
+
+        Assert.Equal(["E1", "E2", "E3", "E4"], items.Select(i => i.SourceItemId).ToArray());   // each exactly once
+        Assert.Equal(2, created);
+        Assert.True(dead.Disposed);
+        Assert.Equal(T0.AddDays(1), alive.RequestedFrom["F"]);                                 // went on from the cursor, not from the start
+    }
+
+    [Fact]
+    public async Task OutlookGoneMidFolder_NotRunning_EndsWithAClearMessage_NeverStartsOutlookAgain_AndKeepsTheProgress()
+    {
+        var dead = FourMails();
+        dead.RpcFailAfterItems = 2;
+        var created = 0;
+        using var source = new OutlookComMailSource(Account(), () => { created++; return dead; }, _tmp, () => false);
+
+        var seen = new List<string>();
+        var ex = await Assert.ThrowsAsync<SourceUnavailableException>(async () =>
+        {
+            await foreach (var m in source.EnumerateAsync(null, new SourceFilter(), CancellationToken.None))
+                seen.Add(m.Envelope.SourceItemId);
+        });
+
+        Assert.Equal(["E1", "E2"], seen);
+        Assert.Equal(1, created);                                                              // no second session, Outlook is not started
+        Assert.Equal(Mailgrove.Localization.Loc.Get("Source.OutlookLost"), ex.Message);
+        Assert.DoesNotContain("RPC", ex.Message);
+        Assert.DoesNotContain("0x8007", ex.Message);
+        Assert.True(dead.Disposed);
+        var state = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, long>>(source.CurrentCursor.State)!;
+        Assert.Equal(T0.AddDays(1).UtcTicks, state["F"]);                                      // cursor at the last handed-out mail
+    }
+
+    [Fact]
+    public async Task OutlookGoneAgainAfterTheNewSession_EndsTheAccount()
+    {
+        var first = FourMails(); first.RpcFailAfterItems = 1;
+        var second = FourMails(); second.RpcFailAfterItems = 1;
+        var sessions = new Queue<FakeOutlookSession>([first, second]);
+        using var source = new OutlookComMailSource(Account(), () => sessions.Dequeue(), _tmp, () => true);
+
+        await Assert.ThrowsAsync<SourceUnavailableException>(() => source.EnvelopesAsync(null));
+
+        Assert.Empty(sessions);                                                                // exactly two sessions, never a third
+    }
+
+    [Fact]
+    public async Task OutlookGoneWhileExporting_IsNotBlamedOnTheItem()
+    {
+        var fake = FourMails();
+        fake.RpcFailOnExport = true;
+        using var source = Create(fake);
+
+        var ex = await Assert.ThrowsAsync<SourceUnavailableException>(async () =>
+        {
+            await foreach (var m in source.EnumerateAsync(null, new SourceFilter(), CancellationToken.None))
+                await m.OpenContent(CancellationToken.None);
+        });
+
+        Assert.Equal(Mailgrove.Localization.Loc.Get("Source.OutlookLost"), ex.Message);
+        Assert.Empty(Directory.GetFiles(_tmp, "*.msg"));
+    }
+
+    [Fact]
+    public void OutlookRpc_RecognisesTheThreeServerGoneErrors_AlsoWrapped()
+    {
+        foreach (var code in new[] { 0x800706BA, 0x80010108, 0x800706BE })
+        {
+            var com = new System.Runtime.InteropServices.COMException("x", unchecked((int)code));
+            Assert.True(OutlookRpc.IsServerGone(com));
+            Assert.True(OutlookRpc.IsServerGone(new InvalidOperationException("wrapped", com)));
+            Assert.True(OutlookRpc.IsServerGone(new AggregateException(com)));
+        }
+        Assert.False(OutlookRpc.IsServerGone(new System.Runtime.InteropServices.COMException("other", unchecked((int)0x80004005))));
+        Assert.False(OutlookRpc.IsServerGone(new IOException("x")));
+        Assert.False(OutlookRpc.IsServerGone(null));
     }
 
     [Fact]
@@ -373,6 +575,16 @@ internal sealed class FakeOutlookSession : IOutlookSession
     public IReadOnlyList<OutlookFolderInfo> GetMailFolders(OutlookStoreInfo store) =>
         Folders.Keys.Select(k => new OutlookFolderInfo("FID:" + k, k, DeletedItems.Contains(k))).ToList();
 
+    /// <summary>Items without a receive date per folder (<see cref="OutlookItemInfo.Received"/> is the fallback date).</summary>
+    public Dictionary<string, List<OutlookItemInfo>> Undated { get; } = new();
+    /// <summary>Per folder: how many items the cursor reports as unreadable (skipped).</summary>
+    public Dictionary<string, int> SkippedPerFolder { get; } = new();
+    /// <summary>Outlook "goes away" (COMException 0x800706BA) when this many dated items were handed out in total; null = never.</summary>
+    public int? RpcFailAfterItems { get; set; }
+    /// <summary>ExportMsg fails with the RPC error.</summary>
+    public bool RpcFailOnExport { get; set; }
+    private int _handedOut;
+
     public IOutlookItemCursor GetItems(OutlookStoreInfo store, OutlookFolderInfo folder, DateTimeOffset? receivedFrom, DateTimeOffset? receivedBefore)
     {
         RequestedFrom[folder.Path] = receivedFrom;
@@ -380,14 +592,21 @@ internal sealed class FakeOutlookSession : IOutlookSession
         var items = Folders[folder.Path]
             .Where(i => (receivedFrom is null || i.Received >= receivedFrom) && (receivedBefore is null || i.Received < receivedBefore))
             .OrderBy(i => i.Received).ToList();
-        return new ListCursor(items);
+        return new ListCursor(items, SkippedPerFolder.GetValueOrDefault(folder.Path),
+            () => { if (RpcFailAfterItems is { } n && _handedOut++ >= n) { RpcFailAfterItems = null; throw Rpc(); } });
     }
 
-    public int CountUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder) =>
-        Folders[folder.Path].Count(i => i.Received.Year >= 4000);
+    public IOutlookItemCursor GetUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder) =>
+        new ListCursor(Undated.TryGetValue(folder.Path, out var list) ? list.ToList() : [], 0, null);
 
-    public void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath) =>
+    internal static System.Runtime.InteropServices.COMException Rpc() =>
+        new("Der RPC-Server ist nicht verfügbar. (0x800706BA)", unchecked((int)0x800706BA));
+
+    public void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath)
+    {
+        if (RpcFailOnExport) throw Rpc();
         File.WriteAllText(targetPath, "MSG:" + entryId);
+    }
 
     /// <summary>What the source handed over for the content check (received time, subject, Message-ID per item).</summary>
     public List<OutlookDeleteTarget> DeletedTargets { get; } = new();
@@ -400,10 +619,15 @@ internal sealed class FakeOutlookSession : IOutlookSession
 
     public void Dispose() => Disposed = true;
 
-    private sealed class ListCursor(List<OutlookItemInfo> items) : IOutlookItemCursor
+    private sealed class ListCursor(List<OutlookItemInfo> items, int skipped, Action? beforeEach) : IOutlookItemCursor
     {
         private int _next;
-        public OutlookItemInfo? Next() => _next < items.Count ? items[_next++] : null;
+        public int Skipped => skipped;
+        public OutlookItemInfo? Next()
+        {
+            beforeEach?.Invoke();
+            return _next < items.Count ? items[_next++] : null;
+        }
         public void Dispose() { }
     }
 }

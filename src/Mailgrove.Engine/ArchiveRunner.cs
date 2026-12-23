@@ -341,25 +341,43 @@ public sealed class ArchiveRunner
 
             _lastFlush = r._clock.GetUtcNow();
             Report("Enumerate", null);
-            await foreach (var message in source.EnumerateAsync(cursor, filter, ct).WithCancellation(ct))
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                var envelope = message.Envelope;
-                if (_quarantine.IsQuarantined(envelope.FolderPath, envelope.SourceItemId))
+                await foreach (var message in source.EnumerateAsync(cursor, filter, ct).WithCancellation(ct))
                 {
-                    r._log.Info($"Account '{account.Id}': item {envelope.SourceItemId} is quarantined, skipped");
-                    continue;
+                    ct.ThrowIfCancellationRequested();
+                    var envelope = message.Envelope;
+                    if (_quarantine.IsQuarantined(envelope.FolderPath, envelope.SourceItemId))
+                    {
+                        r._log.Info($"Account '{account.Id}': item {envelope.SourceItemId} is quarantined, skipped");
+                        continue;
+                    }
+
+                    // Source cursors (package C): an item counts as done only after the next MoveNextAsync, and an IMAP
+                    // item's content must be opened before it. ProcessAsync opens the content inside this loop body.
+                    await ProcessAsync(message, ct);
+                    _processed++;
+                    Report("Enumerate", envelope.FolderPath);
+
+                    var due = _bytes >= r._options.FlushEveryBytes
+                              || r._clock.GetUtcNow() - _lastFlush >= r._options.FlushEveryInterval;
+                    if (_dirty && due) await CheckpointAsync(saveCursor: true, ct);
                 }
-
-                // Source cursors (package C): an item counts as done only after the next MoveNextAsync, and an IMAP
-                // item's content must be opened before it. ProcessAsync opens the content inside this loop body.
-                await ProcessAsync(message, ct);
-                _processed++;
-                Report("Enumerate", envelope.FolderPath);
-
-                var due = _bytes >= r._options.FlushEveryBytes
-                          || r._clock.GetUtcNow() - _lastFlush >= r._options.FlushEveryInterval;
-                if (_dirty && due) await CheckpointAsync(saveCursor: true, ct);
+            }
+            catch (SourceUnavailableException ex)
+            {
+                // The source went away (Outlook closed or stopped responding). What was archived so far stays: flush and save the cursor, which
+                // covers exactly the items that were handed over and finished (the failing one is not in it). The next run continues there.
+                if (_dirty)
+                {
+                    try { await CheckpointAsync(saveCursor: true, CancellationToken.None); }
+                    catch (Exception saveEx)
+                    {
+                        r._log.Warn($"Account '{account.Id}': progress before the source failure could not be saved ({saveEx.GetType().Name}); the next run repeats it");
+                    }
+                }
+                r._log.Warn($"Account '{account.Id}': source became unavailable ({ex.InnerException?.GetType().Name ?? "no inner error"})");
+                throw;
             }
             ct.ThrowIfCancellationRequested();
             await CheckpointAsync(saveCursor: true, ct);
@@ -374,8 +392,9 @@ public sealed class ArchiveRunner
             {
                 content = await Spool.CopyAsync(message.OpenContent, Path.Combine(r._localDataDir, "tmp"), ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException and not SourceUnavailableException)
             {
+                // (A source that is gone is not the item's fault: it ends the account, see ArchiveAsync.)
                 // Do not advance the cursor past an item we could not read; keep archiving the rest.
                 if (_consecutiveFailures == 0) _streakStart = _quarantine.PendingFailureCount;
                 // A failure that reaches the limit in this run does not block the cursor: the item is skipped from now on.

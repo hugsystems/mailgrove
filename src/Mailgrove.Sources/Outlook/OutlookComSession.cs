@@ -306,36 +306,48 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
     /// <summary>DASL filter: items without PR_MESSAGE_DELIVERY_TIME (0x0E060040), i.e. without a receive date.</summary>
     internal const string UndatedFilter = "@SQL=\"http://schemas.microsoft.com/mapi/proptag/0x0E060040\" IS NULL";
 
-    public int CountUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder) => _sta.Invoke(() =>
+    public IOutlookItemCursor GetUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder) => _sta.Invoke(() =>
     {
-        // "Undated" items (drafts, some imports) have NO PR_MESSAGE_DELIVERY_TIME at all; Outlook reports 4501 for the missing value.
+        // "Undated" items (old PST imports, drafts) have NO PR_MESSAGE_DELIVERY_TIME at all; Outlook reports 4501 for the missing value.
         // MEASURED: a Restrict on [ReceivedTime] (">= 2100") never matches them. A DASL "IS NULL" on the property does.
         dynamic f = _namespace!.GetFolderFromID(folder.FolderId, store.StoreId);
         dynamic items = f.Items;
         dynamic scoped = items.Restrict(UndatedFilter);
-        try
+        return (IOutlookItemCursor)new ComItemCursor(this, f, items, scoped, undatedPass: true);
+    });
+
+    /// <summary>
+    /// The date of an item. <c>ReceivedTime</c> is read late-bound and guarded: a ReportItem (delivery/read receipt) has no such
+    /// property. Then PR_MESSAGE_DELIVERY_TIME (0x0E060040), and only when <paramref name="allowFallback"/> is set SentOn, then CreationTime.
+    /// Year 4501 and later counts as "no date". Null: the item has no usable date.
+    /// </summary>
+    internal static DateTimeOffset? ReceivedOf(dynamic item, bool allowFallback)
+    {
+        DateTime? received = ComRead.Optional<DateTime?>(() => (DateTime)item.ReceivedTime);
+        DateTime? delivery = null, sentOn = null, created = null;
+        if (OutlookDates.PickReceived(received, null) is null)
         {
-            var count = 0;
-            dynamic? item = scoped.GetFirst();
-            while (item is not null)
+            delivery = ComRead.Optional<DateTime?>(() =>
             {
+                dynamic pa = item.PropertyAccessor;
                 try
                 {
-                    if (ArchivableClasses.Contains((int)item.Class) && ((DateTime)item.ReceivedTime).Year >= 4000) count++;
+                    // The property accessor hands out UTC.
+                    var v = (DateTime)pa.GetProperty(DeliveryTimeTag);
+                    return DateTime.SpecifyKind(v, DateTimeKind.Utc);
                 }
-                finally
-                {
-                    Release(item);
-                }
-                item = scoped.GetNext();
+                finally { Release(pa); }
+            });
+            if (allowFallback && OutlookDates.PickReceived(null, delivery) is null)
+            {
+                sentOn = ComRead.Optional<DateTime?>(() => (DateTime)item.SentOn);
+                created = ComRead.Optional<DateTime?>(() => (DateTime)item.CreationTime);
             }
-            return count;
         }
-        finally
-        {
-            Release(scoped); Release(items); Release(f);
-        }
-    });
+        return OutlookDates.Pick(received, delivery, sentOn, created);
+    }
+
+    private const string DeliveryTimeTag = "http://schemas.microsoft.com/mapi/proptag/0x0E060040";
 
     public void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath) => _sta.Invoke(() =>
     {
@@ -444,9 +456,10 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
             finally { Release(pa); }
         }
         catch (COMException) { /* property not set */ }
-        var received = new DateTimeOffset((DateTime)item.ReceivedTime);
+        // Same date rule as the archive (incl. the SentOn fallback for undated items), so what was archived can be recognised.
+        var received = ReceivedOf(item, allowFallback: true);
         var subject = (string?)item.Subject;
-        if (!OutlookDeleteCheck.Matches(target, received, subject, messageId))
+        if (received is null || !OutlookDeleteCheck.Matches(target, received.Value, subject, messageId))
             throw new InvalidOperationException(Loc.Get("Source.ItemChanged"));
     }
 
@@ -505,12 +518,15 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
     {
         private readonly OutlookComSession _owner;
         private dynamic? _folder, _items, _scoped;
+        private readonly bool _undatedPass;
         private bool _started;
 
-        public ComItemCursor(OutlookComSession owner, dynamic folder, dynamic items, dynamic scoped)
+        public ComItemCursor(OutlookComSession owner, dynamic folder, dynamic items, dynamic scoped, bool undatedPass = false)
         {
-            _owner = owner; _folder = folder; _items = items; _scoped = scoped;
+            _owner = owner; _folder = folder; _items = items; _scoped = scoped; _undatedPass = undatedPass;
         }
+
+        public int Skipped { get; private set; }
 
         public OutlookItemInfo? Next() => _owner._sta.Invoke(() =>
         {
@@ -523,7 +539,13 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
                 {
                     if (!ArchivableClasses.Contains((int)item.Class))
                         continue;
-                    return Describe(item);
+                    return Describe(item, _undatedPass);
+                }
+                catch (Exception ex) when (!OutlookRpc.IsServerGone(ex)
+                                           && ex is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException or FormatException)
+                {
+                    // One odd item must never stop a folder or an account: skip it, count it (the source reports the count).
+                    Skipped++;
                 }
                 finally
                 {
@@ -532,7 +554,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
             }
         });
 
-        private static OutlookItemInfo Describe(dynamic item)
+        private static OutlookItemInfo Describe(dynamic item, bool undatedPass)
         {
             string? messageId = null;
             try
@@ -548,16 +570,25 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
             var senderAddress = ComRead.Optional<string>(() => (string?)item.SenderEmailAddress);
             from = senderName is null && senderAddress is null ? "" : $"{senderName} <{senderAddress}>";
 
+            // Dated pass: only a real receive date counts; an item without one gets the "no date" sentinel and is skipped by the source
+            // (the undated pass picks it up). Undated pass: SentOn, then CreationTime.
+            var date = ReceivedOf(item, allowFallback: undatedPass)
+                       ?? throw new FormatException("Outlook item without a usable date");
+            var isDraft = false;
+            if (undatedPass && (int)item.Class == 43)
+                isDraft = ComRead.Optional<bool?>(() => (bool)item.Sent) == false;   // Sent == false: never sent, a real draft
+
             return new OutlookItemInfo(
                 EntryId: (string)item.EntryID,
                 Subject: ComRead.Optional<string>(() => (string?)item.Subject) ?? "",
                 From: from,
                 To: Split(ComRead.Optional<string>(() => (string?)item.To)),
                 Cc: Split(ComRead.Optional<string>(() => (string?)item.CC)),
-                Received: new DateTimeOffset((DateTime)item.ReceivedTime),
+                Received: date,
                 HasAttachments: ComRead.Optional<int?>(() => (int)item.Attachments.Count) > 0,
                 Size: ComRead.Optional<long?>(() => (long)(int)item.Size) ?? 0,
-                MessageId: messageId);
+                MessageId: messageId,
+                IsDraft: isDraft);
         }
 
         private static string[] Split(string? list) =>
@@ -573,7 +604,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
                     _scoped = _items = _folder = null;
                 }, TimeSpan.FromSeconds(10));
             }
-            catch (TimeoutException) { }
+            catch (Exception ex) when (ex is TimeoutException or COMException or ObjectDisposedException) { /* Outlook gone or stuck: nothing to release */ }
         }
     }
 }

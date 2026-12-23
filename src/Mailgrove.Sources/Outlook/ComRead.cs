@@ -15,7 +15,7 @@ internal static class ComRead
     {
         try { return read(); }
         catch (RuntimeBinderException) { return default; }
-        catch (COMException) { return default; }
+        catch (COMException ex) when (!OutlookRpc.IsServerGone(ex)) { return default; }   // "Outlook is gone" is not "no value"
         catch (InvalidCastException) { return default; }
     }
 }
