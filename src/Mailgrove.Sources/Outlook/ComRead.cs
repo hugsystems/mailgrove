@@ -11,6 +11,10 @@ namespace Mailgrove.Sources.Outlook;
 /// </summary>
 internal static class ComRead
 {
+    /// <summary>An error that means "this one object cannot be read" (not "Outlook is gone", which must propagate).</summary>
+    public static bool IsReadFailure(Exception ex) =>
+        !OutlookRpc.IsServerGone(ex) && ex is COMException or RuntimeBinderException or InvalidCastException;
+
     public static T? Optional<T>(Func<T?> read)
     {
         try { return read(); }

@@ -33,6 +33,8 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
 
     private readonly List<(string Folder, int Count)> _drafts = new();
     private readonly List<(string Folder, int Count)> _unreadable = new();
+    private readonly List<(string Folder, int Count)> _leftOutClasses = new();   // "Folder" here is the item class name
+    private IReadOnlyList<string> _unreadableFolders = [];
     private readonly AccountSettings _account;
     private readonly Func<IOutlookSession> _sessionFactory;
     private readonly Func<bool> _outlookRunning;
@@ -80,6 +82,10 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
                     notes.Add(Loc.Plural("Source.Drafts", _drafts.Sum(u => u.Count), string.Join(", ", _drafts.Select(u => $"{u.Folder} ({u.Count})"))));
                 if (_unreadable.Count > 0)
                     notes.Add(Loc.Plural("Source.Skipped", _unreadable.Sum(u => u.Count), string.Join(", ", _unreadable.Select(u => $"{u.Folder} ({u.Count})"))));
+                if (_unreadableFolders.Count > 0)
+                    notes.Add(Loc.Plural("Source.FoldersUnreadable", _unreadableFolders.Count, string.Join(", ", _unreadableFolders)));
+                if (_leftOutClasses.Count > 0)
+                    notes.Add(Loc.Plural("Source.ClassesLeftOut", _leftOutClasses.Sum(u => u.Count), string.Join(", ", _leftOutClasses.Select(u => $"{u.Folder} ({u.Count})"))));
                 return notes;
             }
         }
@@ -97,6 +103,8 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         {
             _drafts.Clear();
             _unreadable.Clear();
+            _leftOutClasses.Clear();
+            _unreadableFolders = [];
             _reconnected = false;
             _state = string.IsNullOrWhiteSpace(cursor?.State)
                 ? new Dictionary<string, long>(StringComparer.Ordinal)
@@ -152,6 +160,7 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         var session = await Task.Run(GetOrCreateSession, ct).ConfigureAwait(false);
         var store = _store!;
         var folders = await Task.Run(() => session.GetMailFolders(store), ct).ConfigureAwait(false);
+        lock (_lock) _unreadableFolders = session.UnreadableFolders.ToList();   // replaced, not added, after a reconnect
         Directory.CreateDirectory(_tempDir);
 
         foreach (var folder in folders)
@@ -230,6 +239,8 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
                 }
             }
             NoteCount(_unreadable, folder.Path, items.Skipped);
+            foreach (var (className, count) in items.LeftOutClasses)
+                NoteCount(_leftOutClasses, className, count, add: true);
             }
 
             // Pass 2: items without any receive date (invisible to the Restrict above, they would also push the cursor to year 4501).
@@ -348,11 +359,25 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
             // Outlook went away while exporting. This item is not archived and not blamed (no quarantine); the run ends here and the
             // cursor stays at the last archived item.
             DropSession();
+            TryDelete(path);
             throw new SourceUnavailableException(Loc.Get("Source.OutlookLost"), ex);
+        }
+        catch (Exception)
+        {
+            // This one item cannot be exported (IRM-protected, corrupt, class without .msg). The exception goes on to the engine, which
+            // quarantines the item and carries on with the rest; only a partial file must not stay behind.
+            TryDelete(path);
+            throw;
         }
         // Deleted when the consumer disposes the stream.
         return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
             FileOptions.DeleteOnClose | FileOptions.SequentialScan | FileOptions.Asynchronous);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp file, cleaned up with the temp dir */ }
     }
 
     /// <summary>Releases the Outlook session (COM objects and STA thread). Call when the run is over.</summary>

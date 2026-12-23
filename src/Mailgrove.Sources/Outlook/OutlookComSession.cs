@@ -15,8 +15,12 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
     private const int OlFolderDeletedItems = 3;  // OlDefaultFolders.olFolderDeletedItems
     private const int OlMsgUnicode = 9;          // OlSaveAsType.olMSGUnicode
 
-    // Item classes that make sense to archive: Mail, Post, Report, Meeting request/response.
-    private static readonly HashSet<int> ArchivableClasses = [43, 45, 46, 53];
+    private const string PrSenderSmtpAddress = "http://schemas.microsoft.com/mapi/proptag/0x5D01001F";
+    private const string PrSmtpAddress = "http://schemas.microsoft.com/mapi/proptag/0x39FE001F";
+
+    private IReadOnlyList<string> _unreadableFolders = [];
+
+    public IReadOnlyList<string> UnreadableFolders => _unreadableFolders;
 
     private const int OlStoreUnicode = 3;        // OlStoreType.olStoreUnicode
 
@@ -256,27 +260,67 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
             finally { Release(deleted); }
         }
         catch (COMException) { /* store without a Deleted Items folder */ }
-        try { Walk(root, "", result, deletedId, false); }
+        var unreadable = new List<string>();
+        try { Walk(root, "", result, deletedId, false, unreadable); }
         finally { Release(root); Release(st); }
+        _unreadableFolders = unreadable;
         return (IReadOnlyList<OutlookFolderInfo>)result;
     });
 
-    private static void Walk(dynamic folder, string parentPath, List<OutlookFolderInfo> result, string? deletedId, bool insideDeleted)
+    /// <summary>
+    /// Collects the mail folders below <paramref name="folder"/>. A folder that cannot be read (search folder, broken folder in an old
+    /// PST, no permission in an Exchange/OST store) is skipped with its subtree and its name goes into <paramref name="unreadable"/>;
+    /// the rest goes on. "Outlook is gone" still propagates.
+    /// </summary>
+    internal static void Walk(dynamic folder, string parentPath, List<OutlookFolderInfo> result, string? deletedId, bool insideDeleted, List<string> unreadable)
     {
-        dynamic children = folder.Folders;
+        dynamic? children = null;
+        try { children = folder.Folders; }
+        catch (Exception ex) when (ComRead.IsReadFailure(ex))
+        {
+            unreadable.Add(parentPath.Length == 0 ? "(root)" : parentPath);
+            return;
+        }
         try
         {
-            foreach (dynamic child in children)
+            // Enumerate by hand: MoveNext itself can throw on a broken folder collection.
+            var enumerator = ((System.Collections.IEnumerable)children).GetEnumerator();
+            while (true)
             {
+                dynamic? child = null;
                 try
                 {
-                    string name = ((string)child.Name).Replace('/', '_');
-                    var path = parentPath.Length == 0 ? name : parentPath + "/" + name;
-                    var entryId = (string)child.EntryID;
+                    if (!enumerator.MoveNext()) break;
+                    child = enumerator.Current;
+                }
+                catch (Exception ex) when (ComRead.IsReadFailure(ex))
+                {
+                    unreadable.Add((parentPath.Length == 0 ? "" : parentPath + "/") + "?");
+                    break;   // the collection cannot be advanced: the siblings behind it are unreachable
+                }
+
+                try
+                {
+                    string? name = null;
+                    string path;
+                    string entryId;
+                    bool isMail;
+                    try
+                    {
+                        name = ((string)child!.Name).Replace('/', '_');
+                        path = parentPath.Length == 0 ? name : parentPath + "/" + name;
+                        entryId = (string)child.EntryID;
+                        isMail = (int)child.DefaultItemType == OlMailItemFolder;
+                    }
+                    catch (Exception ex) when (ComRead.IsReadFailure(ex))
+                    {
+                        unreadable.Add((parentPath.Length == 0 ? "" : parentPath + "/") + (name ?? "?"));
+                        continue;
+                    }
                     var isDeleted = insideDeleted || (deletedId is not null && string.Equals(entryId, deletedId, StringComparison.Ordinal));
-                    if ((int)child.DefaultItemType == OlMailItemFolder)
+                    if (isMail)
                         result.Add(new OutlookFolderInfo(entryId, path, isDeleted));
-                    Walk(child, path, result, deletedId, isDeleted);
+                    Walk(child, path, result, deletedId, isDeleted, unreadable);
                 }
                 finally
                 {
@@ -346,6 +390,9 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
         }
         return OutlookDates.Pick(received, delivery, sentOn, created);
     }
+
+    internal static string? ComItemCursorReadSender(object item) => ComItemCursor.ReadSenderAddress(item);
+    internal static (string[] To, string[] Cc) ComItemCursorReadRecipients(object item) => ComItemCursor.ReadRecipients(item);
 
     private const string DeliveryTimeTag = "http://schemas.microsoft.com/mapi/proptag/0x0E060040";
 
@@ -528,6 +575,9 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
 
         public int Skipped { get; private set; }
 
+        private readonly Dictionary<string, int> _leftOut = new();
+        public IReadOnlyDictionary<string, int> LeftOutClasses => _leftOut;
+
         public OutlookItemInfo? Next() => _owner._sta.Invoke(() =>
         {
             while (true)
@@ -537,8 +587,17 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
                 if (item is null) return null;
                 try
                 {
-                    if (!ArchivableClasses.Contains((int)item.Class))
+                    var itemClass = (int)item.Class;
+                    if (!OutlookClasses.IsArchivable(itemClass))
+                    {
+                        // Counted once, in the dated pass (the undated pass would see the same item again).
+                        if (!_undatedPass)
+                        {
+                            var className = OutlookClasses.NameOf(itemClass);
+                            _leftOut[className] = _leftOut.GetValueOrDefault(className) + 1;
+                        }
                         continue;
+                    }
                     return Describe(item, _undatedPass);
                 }
                 catch (Exception ex) when (!OutlookRpc.IsServerGone(ex)
@@ -567,7 +626,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
 
             string from;
             var senderName = ComRead.Optional<string>(() => (string?)item.SenderName);
-            var senderAddress = ComRead.Optional<string>(() => (string?)item.SenderEmailAddress);
+            var senderAddress = ReadSenderAddress(item);
             from = senderName is null && senderAddress is null ? "" : $"{senderName} <{senderAddress}>";
 
             // Dated pass: only a real receive date counts; an item without one gets the "no date" sentinel and is skipped by the source
@@ -578,17 +637,90 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
             if (undatedPass && (int)item.Class == 43)
                 isDraft = ComRead.Optional<bool?>(() => (bool)item.Sent) == false;   // Sent == false: never sent, a real draft
 
+            var recipients = ReadRecipients(item);
+
             return new OutlookItemInfo(
                 EntryId: (string)item.EntryID,
                 Subject: ComRead.Optional<string>(() => (string?)item.Subject) ?? "",
                 From: from,
-                To: Split(ComRead.Optional<string>(() => (string?)item.To)),
-                Cc: Split(ComRead.Optional<string>(() => (string?)item.CC)),
+                To: recipients.To,
+                Cc: recipients.Cc,
                 Received: date,
                 HasAttachments: ComRead.Optional<int?>(() => (int)item.Attachments.Count) > 0,
                 Size: ComRead.Optional<long?>(() => (long)(int)item.Size) ?? 0,
                 MessageId: messageId,
                 IsDraft: isDraft);
+        }
+
+        /// <summary>
+        /// SMTP address of the sender (like the add-in, ComMailItemData): PR_SENDER_SMTP_ADDRESS, then for Exchange senders
+        /// <c>Sender.GetExchangeUser().PrimarySmtpAddress</c>, then what Outlook reports (for "EX" the legacy DN). Every read is guarded.
+        /// </summary>
+        internal static string? ReadSenderAddress(dynamic item)
+        {
+            var type = ComRead.Optional<string>(() => (string?)item.SenderEmailType);
+            var address = ComRead.Optional<string>(() => (string?)item.SenderEmailAddress);
+            var viaProperty = ComRead.Optional<string>(() =>
+            {
+                dynamic pa = item.PropertyAccessor;
+                try { return (string?)pa.GetProperty(PrSenderSmtpAddress); }
+                finally { Release(pa); }
+            });
+            string? viaExchange = null;
+            if (OutlookAddresses.NeedsExchangeLookup(type, viaProperty))
+            {
+                viaExchange = ComRead.Optional<string>(() =>
+                {
+                    dynamic sender = item.Sender;
+                    try
+                    {
+                        dynamic user = sender.GetExchangeUser();
+                        try { return (string?)user.PrimarySmtpAddress; }
+                        finally { Release(user); }
+                    }
+                    finally { Release(sender); }
+                });
+            }
+            return OutlookAddresses.PickSender(type, address, viaProperty, viaExchange);
+        }
+
+        /// <summary>
+        /// To and Cc with SMTP addresses: <c>Recipients</c> with PR_SMTP_ADDRESS per recipient (type 1 = To, 2 = Cc). Without a usable
+        /// Recipients collection it falls back to the display-name lists <c>To</c> / <c>CC</c>.
+        /// </summary>
+        internal static (string[] To, string[] Cc) ReadRecipients(dynamic item)
+        {
+            var to = new List<string>();
+            var cc = new List<string>();
+            var ok = ComRead.Optional<bool?>(() =>
+            {
+                dynamic recipients = item.Recipients;
+                try
+                {
+                    foreach (dynamic r in recipients)
+                    {
+                        try
+                        {
+                            var kind = ComRead.Optional<int?>(() => (int)r.Type);
+                            if (kind is not (1 or 2)) continue;
+                            var name = ComRead.Optional<string>(() => (string?)r.Name);
+                            var smtp = ComRead.Optional<string>(() =>
+                            {
+                                dynamic pa = r.PropertyAccessor;
+                                try { return (string?)pa.GetProperty(PrSmtpAddress); }
+                                finally { Release(pa); }
+                            });
+                            var text = OutlookAddresses.FormatRecipient(name, smtp);
+                            if (text.Length > 0) (kind == 1 ? to : cc).Add(text);
+                        }
+                        finally { Release(r); }
+                    }
+                    return true;
+                }
+                finally { Release(recipients); }
+            });
+            if (ok == true && (to.Count > 0 || cc.Count > 0)) return (to.ToArray(), cc.ToArray());
+            return (Split(ComRead.Optional<string>(() => (string?)item.To)), Split(ComRead.Optional<string>(() => (string?)item.CC)));
         }
 
         private static string[] Split(string? list) =>

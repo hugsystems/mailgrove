@@ -833,4 +833,8 @@ Please do not change any files in packs\ or journal\.
   <data name="Cli2.TrashConflict" xml:space="preserve"><value>Use either --include-trash or --no-trash, not both.</value></data>
   <data name="Help.Opt.include-trash" xml:space="preserve"><value>Archive the trash folder too (default)</value></data>
   <data name="Help.Opt.no-trash" xml:space="preserve"><value>Do not archive the trash folder</value></data>
+  <data name="Source.FoldersUnreadable.One" xml:space="preserve"><value>{0:N0} Outlook folder could not be read and was skipped with its subfolders: {1}</value></data>
+  <data name="Source.FoldersUnreadable.Other" xml:space="preserve"><value>{0:N0} Outlook folders could not be read and were skipped with their subfolders: {1}</value></data>
+  <data name="Source.ClassesLeftOut.One" xml:space="preserve"><value>{0:N0} Outlook item is not a message and was not archived: {1}</value></data>
+  <data name="Source.ClassesLeftOut.Other" xml:space="preserve"><value>{0:N0} Outlook items are not messages and were not archived: {1}</value></data>
 </root>

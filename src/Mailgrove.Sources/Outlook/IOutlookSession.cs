@@ -27,6 +27,14 @@ internal interface IOutlookItemCursor : IDisposable
 
     /// <summary>Items that could not be read (odd item, missing properties) and were skipped so far. The rest goes on.</summary>
     int Skipped => 0;
+
+    /// <summary>Items of a class that is not archived (class name → count), e.g. an appointment in a mail folder. Named in a notice.</summary>
+    IReadOnlyDictionary<string, int> LeftOutClasses => EmptyClasses.Value;
+}
+
+internal static class EmptyClasses
+{
+    public static readonly IReadOnlyDictionary<string, int> Value = new Dictionary<string, int>();
 }
 
 /// <summary>
@@ -45,6 +53,12 @@ internal interface IOutlookSession : IDisposable
 
     /// <summary>Mail folders of the store, recursive, '/' separated paths relative to the store root.</summary>
     IReadOnlyList<OutlookFolderInfo> GetMailFolders(OutlookStoreInfo store);
+
+    /// <summary>
+    /// Folders the last <see cref="GetMailFolders"/> could not read (search folder, broken PST folder, no permission) and skipped with
+    /// their subtree. The rest of the store was read.
+    /// </summary>
+    IReadOnlyList<string> UnreadableFolders => [];
 
     /// <summary>Items with receivedFrom &lt;= ReceivedTime &lt; receivedBefore (either bound optional), ascending.</summary>
     IOutlookItemCursor GetItems(OutlookStoreInfo store, OutlookFolderInfo folder, DateTimeOffset? receivedFrom, DateTimeOffset? receivedBefore);
