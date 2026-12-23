@@ -214,8 +214,11 @@ Das unveränderte Original liegt im Mailgrove-Archiv und hängt dieser Mail als 
   <data name="Source.NothingDeleted" xml:space="preserve"><value>Es wurde nichts gelöscht.</value></data>
   <data name="Source.OnlyOutlookItems" xml:space="preserve"><value>Hier lassen sich nur Outlook-Elemente löschen. Es wurde nichts gelöscht.</value></data>
   <data name="Source.StoreMismatch" xml:space="preserve"><value>Dieses Konto zeigt auf zwei verschiedene Outlook-Datendateien. Entferne das Konto und füge es neu hinzu.</value></data>
-  <data name="Source.Undated.One" xml:space="preserve"><value>{0:N0} Outlook-Element ohne gültiges Empfangsdatum (zum Beispiel ein Entwurf) wurde nicht archiviert: {1}</value></data>
-  <data name="Source.Undated.Other" xml:space="preserve"><value>{0:N0} Outlook-Elemente ohne gültiges Empfangsdatum (zum Beispiel Entwürfe) wurden nicht archiviert: {1}</value></data>
+  <data name="Source.Drafts.One" xml:space="preserve"><value>{0:N0} Entwurf wurde nicht archiviert: {1}</value></data>
+  <data name="Source.Drafts.Other" xml:space="preserve"><value>{0:N0} Entwürfe wurden nicht archiviert: {1}</value></data>
+  <data name="Source.Skipped.One" xml:space="preserve"><value>{0:N0} Outlook-Element ließ sich nicht lesen und wurde übersprungen: {1}</value></data>
+  <data name="Source.Skipped.Other" xml:space="preserve"><value>{0:N0} Outlook-Elemente ließen sich nicht lesen und wurden übersprungen: {1}</value></data>
+  <data name="Source.OutlookLost" xml:space="preserve"><value>Outlook wurde während des Laufs geschlossen oder reagiert nicht mehr. Der nächste Lauf macht dort weiter, wo dieser aufgehört hat.</value></data>
   <data name="Source.WrongStore" xml:space="preserve"><value>Die geöffnete Outlook-Datendatei gehört nicht zu diesem Konto. Es wurde nichts gelöscht.</value></data>
   <data name="Status.NoAnswer" xml:space="preserve"><value>Keine Antwort vom Speicherort.</value></data>
   <data name="Storage.Base.BadChar" xml:space="preserve"><value>Der Basisordner enthält ein unzulässiges Zeichen (Steuerzeichen, *, % oder \).</value></data>

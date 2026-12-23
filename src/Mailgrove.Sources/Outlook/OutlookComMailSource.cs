@@ -7,7 +7,7 @@ namespace Mailgrove.Sources.Outlook;
 
 /// <summary>
 /// Classic Outlook through COM (see <see cref="OutlookComSession"/>). Exports each item as Unicode .msg.
-/// Cursor = JSON { folderPath: lastReceivedUtcTicks }. Items are read ascending by ReceivedTime, so the
+/// Cursor = JSON { folderPath: lastReceivedUtcTicks } plus the id keys described below (docs/FORMAT.md). Items are read ascending by ReceivedTime, so the
 /// cursor is a true high-water mark even with the OlderThan filter. The Restrict literal has minute resolution, so Outlook
 /// hands back mails of the cursor's minute again; they are skipped via the EntryIDs kept in the cursor (a re-exported .msg is
 /// not byte-identical, so the store's hash de-duplication would NOT catch them).
@@ -24,14 +24,24 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
     /// </summary>
     private const char IdKeySeparator = '\u0001';
 
-    private readonly List<(string Folder, int Count)> _undated = new();
+    /// <summary>
+    /// Items without any receive date (old PST imports) are archived with their sent date and remembered by EntryID:
+    /// key = folder + <c>\u0002undated\u0002</c> + EntryID, value = the date used (UTC ticks). A different separator than
+    /// <see cref="IdKeySeparator"/>, so the pruning of the high-water-mark ids never touches them; older versions ignore the keys.
+    /// </summary>
+    private const string UndatedKeyMiddle = "\u0002undated\u0002";
+
+    private readonly List<(string Folder, int Count)> _drafts = new();
+    private readonly List<(string Folder, int Count)> _unreadable = new();
     private readonly AccountSettings _account;
     private readonly Func<IOutlookSession> _sessionFactory;
+    private readonly Func<bool> _outlookRunning;
     private readonly string _tempDir;
     private readonly object _lock = new();
     private Dictionary<string, long> _state = new(StringComparer.Ordinal);
     private IOutlookSession? _session;
     private OutlookStoreInfo? _store;
+    private bool _reconnected;
 
     /// <summary>Uses real Outlook COM.</summary>
     public OutlookComMailSource(AccountSettings account)
@@ -39,10 +49,11 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
     {
     }
 
-    internal OutlookComMailSource(AccountSettings account, Func<IOutlookSession> sessionFactory, string? tempDir)
+    internal OutlookComMailSource(AccountSettings account, Func<IOutlookSession> sessionFactory, string? tempDir, Func<bool>? outlookRunning = null)
     {
         _account = account ?? throw new ArgumentNullException(nameof(account));
         _sessionFactory = sessionFactory;
+        _outlookRunning = outlookRunning ?? OutlookRpc.IsOutlookRunning;
         _tempDir = tempDir ?? Path.Combine(Launcher.MailTempFiles.DefaultRoot, "outlook-export");
     }
 
@@ -57,33 +68,87 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         }
     }
 
-    /// <summary>Items skipped because Outlook has no receive date for them (see <see cref="ISourceNotes"/>).</summary>
+    /// <summary>Drafts (not archived) and items that could not be read (skipped), see <see cref="ISourceNotes"/>.</summary>
     public IReadOnlyList<string> Notes
     {
         get
         {
             lock (_lock)
             {
-                if (_undated.Count == 0) return [];
-                var total = _undated.Sum(u => u.Count);
-                var folders = string.Join(", ", _undated.Select(u => $"{u.Folder} ({u.Count})"));
-                return [Loc.Plural("Source.Undated", total, folders)];
+                var notes = new List<string>();
+                if (_drafts.Count > 0)
+                    notes.Add(Loc.Plural("Source.Drafts", _drafts.Sum(u => u.Count), string.Join(", ", _drafts.Select(u => $"{u.Folder} ({u.Count})"))));
+                if (_unreadable.Count > 0)
+                    notes.Add(Loc.Plural("Source.Skipped", _unreadable.Sum(u => u.Count), string.Join(", ", _unreadable.Select(u => $"{u.Folder} ({u.Count})"))));
+                return notes;
             }
         }
     }
 
+    /// <summary>
+    /// Runs the enumeration. When Outlook goes away mid-run (RPC server unavailable) the dead session is dropped and, only if an Outlook
+    /// process is running again, a new session is opened once and the enumeration goes on from the state reached so far (never starts Outlook).
+    /// Otherwise it ends with a <see cref="SourceUnavailableException"/>; the cursor then covers everything handed out before.
+    /// </summary>
     public async IAsyncEnumerable<SourceMessage> EnumerateAsync(
         SourceCursor? cursor, SourceFilter filter, [EnumeratorCancellation] CancellationToken ct)
     {
         lock (_lock)
         {
-            _undated.Clear();
+            _drafts.Clear();
+            _unreadable.Clear();
+            _reconnected = false;
             _state = string.IsNullOrWhiteSpace(cursor?.State)
                 ? new Dictionary<string, long>(StringComparer.Ordinal)
                 : new Dictionary<string, long>(
                     JsonSerializer.Deserialize<Dictionary<string, long>>(cursor!.State) ?? [], StringComparer.Ordinal);
         }
 
+        while (true)
+        {
+            var lost = false;
+            Exception? cause = null;
+            await using (var inner = EnumerateCore(filter, ct).GetAsyncEnumerator(ct))
+            {
+                while (true)
+                {
+                    var has = false;
+                    try { has = await inner.MoveNextAsync().ConfigureAwait(false); }
+                    catch (Exception ex) when (OutlookRpc.IsServerGone(ex)) { lost = true; cause = ex; }
+                    if (lost || !has) break;
+                    yield return inner.Current;
+                }
+            }
+            if (!lost) yield break;
+
+            DropSession();
+            bool again;
+            lock (_lock)
+            {
+                again = !_reconnected;
+                _reconnected = true;
+            }
+            if (again && _outlookRunning()) continue;     // one new session; the state kept so far is the cursor
+            throw new SourceUnavailableException(Loc.Get("Source.OutlookLost"), cause);
+        }
+    }
+
+    /// <summary>Drops a session whose Outlook is gone. Never throws.</summary>
+    private void DropSession()
+    {
+        IOutlookSession? dead;
+        lock (_lock)
+        {
+            dead = _session;
+            _session = null;
+            _store = null;
+        }
+        try { dead?.Dispose(); }
+        catch (Exception) { /* the server is gone, there is nothing left to release */ }
+    }
+
+    private async IAsyncEnumerable<SourceMessage> EnumerateCore(SourceFilter filter, [EnumeratorCancellation] CancellationToken ct)
+    {
         var session = await Task.Run(GetOrCreateSession, ct).ConfigureAwait(false);
         var store = _store!;
         var folders = await Task.Run(() => session.GetMailFolders(store), ct).ConfigureAwait(false);
@@ -113,13 +178,9 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
                 }
             }
 
-            // Items without a receive date (year 4501) never match a Restrict on a real date, and with an open upper bound they
-            // would push the cursor to year 4501 and hide every later mail. Count them for a notice instead.
-            var undated = await Task.Run(() => session.CountUndatedItems(store, folder), ct).ConfigureAwait(false);
-            if (undated > 0)
-                lock (_lock) _undated.Add((folder.Path, undated));
-
-            using var items = await Task.Run(() => session.GetItems(store, folder, from, filter.OlderThan), ct).ConfigureAwait(false);
+            // Pass 1: items with a receive date, ascending, the cursor is the high-water mark of this pass.
+            using (var items = await Task.Run(() => session.GetItems(store, folder, from, filter.OlderThan), ct).ConfigureAwait(false))
+            {
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -168,6 +229,63 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
                     seenAtMark.Add(item.EntryId);
                 }
             }
+            NoteCount(_unreadable, folder.Path, items.Skipped);
+            }
+
+            // Pass 2: items without any receive date (invisible to the Restrict above, they would also push the cursor to year 4501).
+            // Archived with their sent date, each once: the EntryID is kept in the cursor. Real drafts (never sent) are counted, not archived.
+            var draftCount = 0;
+            using (var undated = await Task.Run(() => session.GetUndatedItems(store, folder), ct).ConfigureAwait(false))
+            {
+                while (true)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var item = await Task.Run(undated.Next, ct).ConfigureAwait(false);
+                    if (item is null) break;
+                    if (item.IsDraft) { draftCount++; continue; }
+
+                    var key = folder.Path + UndatedKeyMiddle + item.EntryId;
+                    lock (_lock)
+                        if (_state.ContainsKey(key)) continue;
+                    if (filter.OlderThan is { } limit && item.Received >= limit) continue;
+
+                    var envelope = new MessageEnvelope
+                    {
+                        AccountId = _account.Id,
+                        FolderPath = folder.Path,
+                        Source = SourceKind.OutlookStore,
+                        SourceItemId = item.EntryId,
+                        Format = MessageFormat.Msg,
+                        Date = item.Received,
+                        Subject = item.Subject,
+                        From = item.From,
+                        To = item.To,
+                        Cc = item.Cc,
+                        MessageIdHeader = item.MessageId,
+                        HasAttachments = item.HasAttachments,
+                        Size = item.Size,
+                    };
+                    var entryId = item.EntryId;
+                    yield return new SourceMessage(envelope, token => ExportAsync(session, store, entryId, token), folder.IsDeletedItems);
+
+                    lock (_lock) _state[key] = item.Received.UtcTicks;
+                }
+                NoteCount(_unreadable, folder.Path, undated.Skipped, add: true);
+            }
+            NoteCount(_drafts, folder.Path, draftCount);
+        }
+    }
+
+    /// <summary>Remembers a per-folder count for a notice. A folder that is read again after a reconnect replaces its count.</summary>
+    private void NoteCount(List<(string Folder, int Count)> list, string folder, int count, bool add = false)
+    {
+        lock (_lock)
+        {
+            var at = list.FindIndex(e => e.Folder == folder);
+            var previous = at >= 0 ? list[at].Count : 0;
+            if (at >= 0) list.RemoveAt(at);
+            var total = add ? previous + count : count;
+            if (total > 0) list.Add((folder, total));
         }
     }
 
@@ -194,7 +312,15 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         var targets = items.Where(i => !trashPaths.Contains(i.FolderPath))
             .Select(i => new OutlookDeleteTarget(i.SourceItemId, i.Date, i.Subject, i.MessageIdHeader)).ToList();
         if (targets.Count == 0) return;
-        await Task.Run(() => session.Delete(store, targets, permanent), ct).ConfigureAwait(false);
+        try
+        {
+            await Task.Run(() => session.Delete(store, targets, permanent), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (OutlookRpc.IsServerGone(ex))
+        {
+            DropSession();
+            throw new SourceUnavailableException(Loc.Get("Source.OutlookLost"), ex);
+        }
     }
 
     private IOutlookSession GetOrCreateSession()
@@ -213,7 +339,17 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
     private async Task<Stream> ExportAsync(IOutlookSession session, OutlookStoreInfo store, string entryId, CancellationToken ct)
     {
         var path = Path.Combine(_tempDir, Guid.NewGuid().ToString("N") + ".msg");
-        await Task.Run(() => session.ExportMsg(store, entryId, path), ct).ConfigureAwait(false);
+        try
+        {
+            await Task.Run(() => session.ExportMsg(store, entryId, path), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (OutlookRpc.IsServerGone(ex))
+        {
+            // Outlook went away while exporting. This item is not archived and not blamed (no quarantine); the run ends here and the
+            // cursor stays at the last archived item.
+            DropSession();
+            throw new SourceUnavailableException(Loc.Get("Source.OutlookLost"), ex);
+        }
         // Deleted when the consumer disposes the stream.
         return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
             FileOptions.DeleteOnClose | FileOptions.SequentialScan | FileOptions.Asynchronous);

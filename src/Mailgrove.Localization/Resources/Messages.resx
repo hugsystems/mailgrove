@@ -214,8 +214,11 @@ The unchanged original is in the Mailgrove archive and attached to this email.</
   <data name="Source.NothingDeleted" xml:space="preserve"><value>Nothing was deleted.</value></data>
   <data name="Source.OnlyOutlookItems" xml:space="preserve"><value>Only Outlook items can be deleted here. Nothing was deleted.</value></data>
   <data name="Source.StoreMismatch" xml:space="preserve"><value>This account points to two different Outlook data files. Remove the account and add it again.</value></data>
-  <data name="Source.Undated.One" xml:space="preserve"><value>{0:N0} Outlook item without a valid received date (for example a draft) was not archived: {1}</value></data>
-  <data name="Source.Undated.Other" xml:space="preserve"><value>{0:N0} Outlook items without a valid received date (for example drafts) were not archived: {1}</value></data>
+  <data name="Source.Drafts.One" xml:space="preserve"><value>{0:N0} draft was not archived: {1}</value></data>
+  <data name="Source.Drafts.Other" xml:space="preserve"><value>{0:N0} drafts were not archived: {1}</value></data>
+  <data name="Source.Skipped.One" xml:space="preserve"><value>{0:N0} Outlook item could not be read and was skipped: {1}</value></data>
+  <data name="Source.Skipped.Other" xml:space="preserve"><value>{0:N0} Outlook items could not be read and were skipped: {1}</value></data>
+  <data name="Source.OutlookLost" xml:space="preserve"><value>Outlook was closed or stopped responding during the run. The next run continues where this one stopped.</value></data>
   <data name="Source.WrongStore" xml:space="preserve"><value>The Outlook data file that was opened is not the one of this account. Nothing was deleted.</value></data>
   <data name="Status.NoAnswer" xml:space="preserve"><value>No response from the storage location.</value></data>
   <data name="Storage.Base.BadChar" xml:space="preserve"><value>The base folder contains an invalid character (control character, *, % or \).</value></data>

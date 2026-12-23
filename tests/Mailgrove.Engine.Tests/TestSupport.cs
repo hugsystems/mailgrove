@@ -54,6 +54,10 @@ public class FakeMailSource : IMailSource
     public SourceFilter? ReceivedFilter { get; private set; }
     /// <summary>Throw an IOException when the (n+1)-th item is requested.</summary>
     public int? ThrowAfterYield { get; set; }
+    /// <summary>The exception <see cref="ThrowAfterYield"/> throws (default: IOException "connection lost").</summary>
+    public Func<Exception>? ThrowWith { get; set; }
+    /// <summary>What opening the content of a <see cref="FakeItem.FailOpen"/> item throws (default: IOException "cannot open item").</summary>
+    public Func<Exception>? OpenFailsWith { get; set; }
     public Action<int>? OnYield { get; set; }
     /// <summary>Item ids whose content was opened (in call order).</summary>
     public List<string> OpenedIds { get; } = [];
@@ -71,7 +75,7 @@ public class FakeMailSource : IMailSource
         while (_position < Items.Count)
         {
             if (ThrowAfterYield is { } n && _yielded >= n)
-                throw new IOException("connection lost");
+                throw ThrowWith?.Invoke() ?? new IOException("connection lost");
             // IMAP cursor semantics: content must be opened before the next MoveNextAsync.
             if (_lastYieldedId is not null && !_lastOpened) UnopenedBeforeNext.Add(_lastYieldedId);
             var item = Items[_position];
@@ -102,7 +106,7 @@ public class FakeMailSource : IMailSource
                 OpenedIds.Add(item.ItemId);
                 if (_lastYieldedId == item.ItemId) _lastOpened = true;
                 return item.FailOpen
-                    ? throw new IOException("cannot open item")
+                    ? throw (OpenFailsWith?.Invoke() ?? new IOException("cannot open item"))
                     : Task.FromResult<Stream>(new MemoryStream(bytes));
             });
         }

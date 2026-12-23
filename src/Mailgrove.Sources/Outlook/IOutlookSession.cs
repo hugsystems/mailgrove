@@ -17,12 +17,16 @@ internal sealed record OutlookItemInfo(
     DateTimeOffset Received,
     bool HasAttachments,
     long Size,
-    string? MessageId);
+    string? MessageId,
+    bool IsDraft = false);
 
 /// <summary>Forward-only, ascending by ReceivedTime.</summary>
 internal interface IOutlookItemCursor : IDisposable
 {
     OutlookItemInfo? Next();
+
+    /// <summary>Items that could not be read (odd item, missing properties) and were skipped so far. The rest goes on.</summary>
+    int Skipped => 0;
 }
 
 /// <summary>
@@ -46,10 +50,11 @@ internal interface IOutlookSession : IDisposable
     IOutlookItemCursor GetItems(OutlookStoreInfo store, OutlookFolderInfo folder, DateTimeOffset? receivedFrom, DateTimeOffset? receivedBefore);
 
     /// <summary>
-    /// Number of mail items in the folder without a valid ReceivedTime (Outlook stores "no date" as year 4501): they are
-    /// invisible to a Restrict on [ReceivedTime] and are not archived.
+    /// Items of the folder without a receive date (no PR_MESSAGE_DELIVERY_TIME; Outlook stores "no date" as year 4501): they are
+    /// invisible to a Restrict on [ReceivedTime], so they are read in their own pass. <see cref="OutlookItemInfo.Received"/> is the
+    /// fallback date (SentOn, then CreationTime); <see cref="OutlookItemInfo.IsDraft"/> marks unsent mails (drafts).
     /// </summary>
-    int CountUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder);
+    IOutlookItemCursor GetUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder);
 
     /// <summary>Export the item as Unicode .msg to <paramref name="targetPath"/> (olMSGUnicode = 9).</summary>
     void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath);
