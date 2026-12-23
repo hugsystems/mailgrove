@@ -593,18 +593,31 @@ internal sealed class FakeOutlookSession : IOutlookSession
             .Where(i => (receivedFrom is null || i.Received >= receivedFrom) && (receivedBefore is null || i.Received < receivedBefore))
             .OrderBy(i => i.Received).ToList();
         return new ListCursor(items, SkippedPerFolder.GetValueOrDefault(folder.Path),
+            LeftOut.TryGetValue(folder.Path, out var left) ? left : null,
             () => { if (RpcFailAfterItems is { } n && _handedOut++ >= n) { RpcFailAfterItems = null; throw Rpc(); } });
     }
 
     public IOutlookItemCursor GetUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder) =>
-        new ListCursor(Undated.TryGetValue(folder.Path, out var list) ? list.ToList() : [], 0, null);
+        new ListCursor(Undated.TryGetValue(folder.Path, out var list) ? list.ToList() : [], 0, null, null);
 
     internal static System.Runtime.InteropServices.COMException Rpc() =>
         new("Der RPC-Server ist nicht verfügbar. (0x800706BA)", unchecked((int)0x800706BA));
 
+    public List<string> UnreadableFoldersList { get; } = new();
+    public IReadOnlyList<string> UnreadableFolders => UnreadableFoldersList;
+    /// <summary>Per folder: classes the cursor reports as left out (name → count).</summary>
+    public Dictionary<string, Dictionary<string, int>> LeftOut { get; } = new();
+    /// <summary>ExportMsg fails for these entry ids with a non-RPC error (IRM-protected, corrupt).</summary>
+    public HashSet<string> ExportFails { get; } = new();
+
     public void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath)
     {
         if (RpcFailOnExport) throw Rpc();
+        if (ExportFails.Contains(entryId))
+        {
+            File.WriteAllText(targetPath, "partial");   // SaveAs can leave a half-written file behind
+            throw new System.Runtime.InteropServices.COMException("Der Vorgang ist fehlgeschlagen.", unchecked((int)0x80004005));
+        }
         File.WriteAllText(targetPath, "MSG:" + entryId);
     }
 
@@ -619,10 +632,11 @@ internal sealed class FakeOutlookSession : IOutlookSession
 
     public void Dispose() => Disposed = true;
 
-    private sealed class ListCursor(List<OutlookItemInfo> items, int skipped, Action? beforeEach) : IOutlookItemCursor
+    private sealed class ListCursor(List<OutlookItemInfo> items, int skipped, Dictionary<string, int>? leftOut, Action? beforeEach) : IOutlookItemCursor
     {
         private int _next;
         public int Skipped => skipped;
+        public IReadOnlyDictionary<string, int> LeftOutClasses => leftOut ?? new Dictionary<string, int>();
         public OutlookItemInfo? Next()
         {
             beforeEach?.Invoke();
