@@ -1,4 +1,4 @@
-using Mailgrove.Localization;
+﻿using Mailgrove.Localization;
 using System.Runtime.InteropServices;
 using Mailgrove.Contracts;
 
@@ -83,7 +83,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
                 try
                 {
                     if (string.Equals((string)store.StoreID, storeId, StringComparison.Ordinal))
-                        return new OutlookStoreInfo(storeId, (string)store.DisplayName, ReadFilePath(store), Classify(store));
+                        return new OutlookStoreInfo(storeId, (string)store.DisplayName, ReadFilePath((object)store), Classify((object)store));
                 }
                 finally { Release(store); }
             }
@@ -109,9 +109,9 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
             {
                 try
                 {
-                    var path = ReadFilePath(store);
+                    var path = ReadFilePath((object)store);
                     string name = store.DisplayName;
-                    var info = new OutlookStoreInfo((string)store.StoreID, name, path, Classify(store));
+                    var info = new OutlookStoreInfo((string)store.StoreID, name, path, Classify((object)store));
                     if (wantedPath is not null && path is not null && SamePath(path, wantedPath))
                         return info;
                     if (!string.IsNullOrWhiteSpace(displayName) && string.Equals(name, displayName, StringComparison.OrdinalIgnoreCase))
@@ -137,8 +137,9 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
     /// Store.FilePath, or null when the store has no file. Exchange/online stores report an EMPTY string (measured with
     /// Microsoft 365 Outlook), some providers throw: both mean "no file".
     /// </summary>
-    internal static string? ReadFilePath(dynamic store)
+    internal static string? ReadFilePath(object storeObject)
     {
+        dynamic store = storeObject;   // late-bound inside; the parameter is object so callers bind statically (1.2.4: a dynamic argument made the tuple result dynamic)
         string? path = null;
         try { path = (string?)store.FilePath; } catch (COMException) { /* store without a file */ }
         return string.IsNullOrWhiteSpace(path) ? null : path;
@@ -155,11 +156,12 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
     /// Kind of the store. <c>ExchangeStoreType</c>: 0 primary mailbox, 1 further mailbox (online archive, shared mailbox), 2 public
     /// folders, 3 not Exchange (PST, IMAP/POP OST). MEASURED: an IMAP OST reports type 3 and an EMPTY FilePath.
     /// </summary>
-    internal static OutlookStoreType Classify(dynamic store)
+    internal static OutlookStoreType Classify(object storeObject)
     {
+        dynamic store = storeObject;   // late-bound inside; the parameter is object so callers bind statically (1.2.4: a dynamic argument made the tuple result dynamic)
         int exchange = 3;
         try { exchange = (int)store.ExchangeStoreType; } catch (COMException) { /* property missing: treat as non-Exchange */ }
-        return ClassifyStore(exchange, ReadFilePath(store));
+        return ClassifyStore(exchange, ReadFilePath((object)store));
     }
 
     internal static OutlookStoreType ClassifyStore(int exchangeStoreType, string? filePath) => exchangeStoreType switch
@@ -236,7 +238,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
                     {
                         var id = (string)store.StoreID;
                         var acc = accounts.FirstOrDefault(a => string.Equals(a.DeliveryStoreId, id, StringComparison.Ordinal));
-                        list.Add(new OutlookStoreDescriptor(id, (string)store.DisplayName, Classify(store), ReadFilePath(store),
+                        list.Add(new OutlookStoreDescriptor(id, (string)store.DisplayName, Classify((object)store), ReadFilePath((object)store),
                             acc is null ? null : new OutlookAccountInfo(acc.EmailAddress, acc.DisplayName, acc.Type)));
                     }
                     finally { Release(store); }
@@ -365,8 +367,9 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
     /// property. Then PR_MESSAGE_DELIVERY_TIME (0x0E060040), and only when <paramref name="allowFallback"/> is set SentOn, then CreationTime.
     /// Year 4501 and later counts as "no date". Null: the item has no usable date.
     /// </summary>
-    internal static DateTimeOffset? ReceivedOf(dynamic item, bool allowFallback)
+    internal static DateTimeOffset? ReceivedOf(object itemObject, bool allowFallback)
     {
+        dynamic item = itemObject;   // late-bound inside; the parameter is object so callers bind statically (1.2.4: a dynamic argument made the tuple result dynamic)
         DateTime? received = ComRead.Optional<DateTime?>(() => (DateTime)item.ReceivedTime);
         DateTime? delivery = null, sentOn = null, created = null;
         if (OutlookDates.PickReceived(received, null) is null)
@@ -393,6 +396,8 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
 
     internal static string? ComItemCursorReadSender(object item) => ComItemCursor.ReadSenderAddress(item);
     internal static (string[] To, string[] Cc) ComItemCursorReadRecipients(object item) => ComItemCursor.ReadRecipients(item);
+    internal static OutlookItemInfo ComItemCursorDescribe(object item, bool undatedPass) => ComItemCursor.Describe(item, undatedPass);
+    internal static void AssertItemMatchesForTest(object item, OutlookDeleteTarget target) => AssertItemMatches(item, target);
 
     private const string DeliveryTimeTag = "http://schemas.microsoft.com/mapi/proptag/0x0E060040";
 
@@ -408,7 +413,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
         dynamic st = _namespace!.GetStoreFromID(store.StoreId);
         // Deleting is only live-tested for PST files: OST (IMAP) and Exchange stores stay locked. Classified afresh from Outlook, not
         // taken from the caller, so a wrongly labelled OutlookStoreInfo cannot unlock it.
-        var type = Classify(st);
+        var type = Classify((object)st);
         if (type != OutlookStoreType.Pst)
         {
             Release(st);
@@ -423,8 +428,8 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
                 dynamic check = _namespace!.GetItemFromID(target.EntryId, store.StoreId);
                 try
                 {
-                    AssertItemInStore(check, store);
-                    AssertItemMatches(check, target);
+                    AssertItemInStore((object)check, store);
+                    AssertItemMatches((object)check, target);
                 }
                 finally { Release(check); }
             }
@@ -438,7 +443,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
                 {
                     // Second safety net: never delete anything that is not in the expected store. (Measured: Outlook itself already
                     // refuses a foreign EntryID in GetItemFromID(id, storeId) with "Das Element konnte nicht geöffnet werden" (L10N-DATA: Outlook's German error text).)
-                    AssertItemInStore(item, store);
+                    AssertItemInStore((object)item, store);
                     if (permanent)
                     {
                         // Move to "Deleted Items" first, then delete that copy for good (below, with a fresh object).
@@ -475,7 +480,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
         dynamic fresh = _namespace!.GetItemFromID(entryId, store.StoreId);
         try
         {
-            AssertItemInStore(fresh, store);
+            AssertItemInStore((object)fresh, store);
             fresh.Delete();
         }
         finally { Release(fresh); }
@@ -493,8 +498,9 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
     }
 
     /// <summary>Throws unless the item still has the received time and Message-ID (or subject) the archive recorded.</summary>
-    private static void AssertItemMatches(dynamic item, OutlookDeleteTarget target)
+    private static void AssertItemMatches(object itemObject, OutlookDeleteTarget target)
     {
+        dynamic item = itemObject;   // late-bound inside; the parameter is object so callers bind statically (1.2.4: a dynamic argument made the tuple result dynamic)
         string? messageId = null;
         try
         {
@@ -504,15 +510,16 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
         }
         catch (COMException) { /* property not set */ }
         // Same date rule as the archive (incl. the SentOn fallback for undated items), so what was archived can be recognised.
-        var received = ReceivedOf(item, allowFallback: true);
+        var received = ReceivedOf((object)item, allowFallback: true);
         var subject = (string?)item.Subject;
         if (received is null || !OutlookDeleteCheck.Matches(target, received.Value, subject, messageId))
             throw new InvalidOperationException(Loc.Get("Source.ItemChanged"));
     }
 
     /// <summary>Throws unless the (saved) item's folder belongs to the store: compared by Store.StoreID, not by name.</summary>
-    private static void AssertItemInStore(dynamic item, OutlookStoreInfo store)
+    private static void AssertItemInStore(object itemObject, OutlookStoreInfo store)
     {
+        dynamic item = itemObject;   // late-bound inside; the parameter is object so callers bind statically (1.2.4: a dynamic argument made the tuple result dynamic)
         dynamic? parent = null;
         dynamic? itemStore = null;
         try
@@ -578,43 +585,71 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
         private readonly Dictionary<string, int> _leftOut = new();
         public IReadOnlyDictionary<string, int> LeftOutClasses => _leftOut;
 
-        public OutlookItemInfo? Next() => _owner._sta.Invoke(() =>
+        private readonly Dictionary<string, int> _reasons = new(StringComparer.Ordinal);
+        /// <summary>Why items were skipped: "ExceptionType: message" → count (no mail content; the message is cut to 160 characters).</summary>
+        public IReadOnlyDictionary<string, int> SkipReasons => _reasons;
+
+        private enum StepKind { Item, Skip, End }
+
+        /// <summary>
+        /// One item per STA call, so every item gets the full COM time limit. 1.2.4 skipped thousands of items inside one call and ran
+        /// into the 120 s limit of that single call; the run then ended with a TimeoutException.
+        /// </summary>
+        public OutlookItemInfo? Next()
         {
             while (true)
             {
-                dynamic? item = _started ? _scoped!.GetNext() : _scoped!.GetFirst();
-                _started = true;
-                if (item is null) return null;
-                try
-                {
-                    var itemClass = (int)item.Class;
-                    if (!OutlookClasses.IsArchivable(itemClass))
-                    {
-                        // Counted once, in the dated pass (the undated pass would see the same item again).
-                        if (!_undatedPass)
-                        {
-                            var className = OutlookClasses.NameOf(itemClass);
-                            _leftOut[className] = _leftOut.GetValueOrDefault(className) + 1;
-                        }
-                        continue;
-                    }
-                    return Describe(item, _undatedPass);
-                }
-                catch (Exception ex) when (!OutlookRpc.IsServerGone(ex)
-                                           && ex is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException or FormatException)
-                {
-                    // One odd item must never stop a folder or an account: skip it, count it (the source reports the count).
-                    Skipped++;
-                }
-                finally
-                {
-                    Release(item);
-                }
+                var (kind, info) = _owner._sta.Invoke(Step);
+                if (kind == StepKind.Skip) continue;
+                return kind == StepKind.End ? null : info;
             }
-        });
+        }
 
-        private static OutlookItemInfo Describe(dynamic item, bool undatedPass)
+        private (StepKind, OutlookItemInfo?) Step()
         {
+            dynamic? item = _started ? _scoped!.GetNext() : _scoped!.GetFirst();
+            _started = true;
+            if (item is null) return (StepKind.End, null);
+            try
+            {
+                var itemClass = (int)item.Class;
+                if (!OutlookClasses.IsArchivable(itemClass))
+                {
+                    // Counted once, in the dated pass (the undated pass would see the same item again).
+                    if (!_undatedPass)
+                    {
+                        var className = OutlookClasses.NameOf(itemClass);
+                        _leftOut[className] = _leftOut.GetValueOrDefault(className) + 1;
+                    }
+                    return (StepKind.Skip, null);
+                }
+                return (StepKind.Item, Describe((object)item, _undatedPass));
+            }
+            catch (Exception ex) when (!OutlookRpc.IsServerGone(ex)
+                                       && ex is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException or FormatException)
+            {
+                // One odd item must never stop a folder or an account: skip it, count it and why (the source reports both).
+                Skipped++;
+                var reason = SkipReason(ex);
+                _reasons[reason] = _reasons.GetValueOrDefault(reason) + 1;
+                return (StepKind.Skip, null);
+            }
+            finally
+            {
+                Release(item);
+            }
+        }
+
+        internal static string SkipReason(Exception ex)
+        {
+            var message = (ex.Message ?? "").ReplaceLineEndings(" ").Trim();
+            if (message.Length > 160) message = message[..160] + "…";
+            return ex is COMException com ? $"{ex.GetType().Name} 0x{com.HResult:X8}: {message}" : $"{ex.GetType().Name}: {message}";
+        }
+
+        internal static OutlookItemInfo Describe(object itemObject, bool undatedPass)
+        {
+            dynamic item = itemObject;   // late-bound inside; the parameter is object so callers bind statically (1.2.4: a dynamic argument made the tuple result dynamic)
             string? messageId = null;
             try
             {
@@ -626,18 +661,18 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
 
             string from;
             var senderName = ComRead.Optional<string>(() => (string?)item.SenderName);
-            var senderAddress = ReadSenderAddress(item);
+            var senderAddress = ReadSenderAddress((object)item);
             from = senderName is null && senderAddress is null ? "" : $"{senderName} <{senderAddress}>";
 
             // Dated pass: only a real receive date counts; an item without one gets the "no date" sentinel and is skipped by the source
             // (the undated pass picks it up). Undated pass: SentOn, then CreationTime.
-            var date = ReceivedOf(item, allowFallback: undatedPass)
+            var date = ReceivedOf((object)item, allowFallback: undatedPass)
                        ?? throw new FormatException("Outlook item without a usable date");
             var isDraft = false;
             if (undatedPass && (int)item.Class == 43)
                 isDraft = ComRead.Optional<bool?>(() => (bool)item.Sent) == false;   // Sent == false: never sent, a real draft
 
-            var recipients = ReadRecipients(item);
+            var recipients = ReadRecipients((object)item);
 
             return new OutlookItemInfo(
                 EntryId: (string)item.EntryID,
@@ -656,8 +691,9 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
         /// SMTP address of the sender (like the add-in, ComMailItemData): PR_SENDER_SMTP_ADDRESS, then for Exchange senders
         /// <c>Sender.GetExchangeUser().PrimarySmtpAddress</c>, then what Outlook reports (for "EX" the legacy DN). Every read is guarded.
         /// </summary>
-        internal static string? ReadSenderAddress(dynamic item)
+        internal static string? ReadSenderAddress(object itemObject)
         {
+            dynamic item = itemObject;   // late-bound inside; the parameter is object so callers bind statically (1.2.4: a dynamic argument made the tuple result dynamic)
             var type = ComRead.Optional<string>(() => (string?)item.SenderEmailType);
             var address = ComRead.Optional<string>(() => (string?)item.SenderEmailAddress);
             var viaProperty = ComRead.Optional<string>(() =>
@@ -688,8 +724,9 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
         /// To and Cc with SMTP addresses: <c>Recipients</c> with PR_SMTP_ADDRESS per recipient (type 1 = To, 2 = Cc). Without a usable
         /// Recipients collection it falls back to the display-name lists <c>To</c> / <c>CC</c>.
         /// </summary>
-        internal static (string[] To, string[] Cc) ReadRecipients(dynamic item)
+        internal static (string[] To, string[] Cc) ReadRecipients(object itemObject)
         {
+            dynamic item = itemObject;   // late-bound inside; the parameter is object so callers bind statically (1.2.4: a dynamic argument made the tuple result dynamic)
             var to = new List<string>();
             var cc = new List<string>();
             var ok = ComRead.Optional<bool?>(() =>

@@ -1,4 +1,4 @@
-using System.Dynamic;
+﻿using System.Dynamic;
 using System.Runtime.InteropServices;
 using Mailgrove.Contracts;
 using Mailgrove.Sources.Outlook;
@@ -191,6 +191,69 @@ public sealed class OutlookFoldersClassesTests : IDisposable
 
         Assert.Equal(["Anna", "Ben"], to);
         Assert.Equal(["Carl"], cc);
+    }
+
+    // ---- Describe: the path the archive run takes (regression for 1.2.4) ----------------------------
+
+    private static Dyn MailItem(Dictionary<string, object?>? extra = null)
+    {
+        var members = new Dictionary<string, object?>
+        {
+            ["Class"] = 43, ["EntryID"] = "E1", ["Subject"] = "Angebot", ["SenderName"] = "Anna", ["SenderEmailType"] = "SMTP",
+            ["SenderEmailAddress"] = "anna@example.com", ["ReceivedTime"] = new DateTime(2026, 3, 1, 9, 30, 0), ["Size"] = 1234,
+            ["Attachments"] = new Dyn(new() { ["Count"] = 1 }),
+            ["Recipients"] = new List<object> { Recipient("Ben", 1, "ben@example.com"), Recipient("Carl", 2, "carl@example.com") },
+            ["To"] = "Ben", ["CC"] = "Carl",
+            ["PropertyAccessor"] = Accessor(tag => tag.EndsWith("0x1035001F") ? "<m1@example.com>" : throw Unreadable()),
+        };
+        foreach (var (k, v) in extra ?? []) members[k] = v;
+        return new Dyn(members);
+    }
+
+    /// <summary>
+    /// 1.2.4 skipped every item: Describe got the recipients from a call with a dynamic argument, so the result was dynamic and
+    /// its tuple names (.To/.Cc) do not exist at run time (RuntimeBinderException, counted as "could not be read").
+    /// </summary>
+    [Fact]
+    public void Describe_reads_a_normal_mail_with_recipients_sender_and_date()
+    {
+        var info = OutlookComSession.ComItemCursorDescribe(MailItem(), undatedPass: false);
+
+        Assert.Equal("E1", info.EntryId);
+        Assert.Equal("Angebot", info.Subject);
+        Assert.Equal("Anna <anna@example.com>", info.From);
+        Assert.Equal(["Ben <ben@example.com>"], info.To);
+        Assert.Equal(["Carl <carl@example.com>"], info.Cc);
+        Assert.Equal(new DateTime(2026, 3, 1, 9, 30, 0), info.Received.LocalDateTime);
+        Assert.True(info.HasAttachments);
+        Assert.Equal(1234, info.Size);
+        Assert.Equal("<m1@example.com>", info.MessageId);
+    }
+
+    [Fact]
+    public void Describe_reads_a_receipt_without_ReceivedTime_and_without_recipients()
+    {
+        var report = new Dyn(new()
+        {
+            ["Class"] = 46, ["EntryID"] = "R1", ["Subject"] = "Gelesen: Angebot", ["Size"] = 10,
+            ["PropertyAccessor"] = Accessor(tag => tag.EndsWith("0x0E060040") ? new DateTime(2026, 3, 2, 8, 0, 0, DateTimeKind.Utc) : throw Unreadable()),
+        });
+
+        var info = OutlookComSession.ComItemCursorDescribe(report, undatedPass: false);
+
+        Assert.Equal("R1", info.EntryId);
+        Assert.Empty(info.To);
+        Assert.Equal(new DateTimeOffset(2026, 3, 2, 8, 0, 0, TimeSpan.Zero), info.Received.ToUniversalTime());
+    }
+
+    [Fact]
+    public void The_delete_check_recognises_the_archived_item()
+    {
+        var item = MailItem();
+        var info = OutlookComSession.ComItemCursorDescribe(item, undatedPass: false);
+
+        // Same rule the delete pass uses before it touches anything: must not throw for the very item that was archived.
+        OutlookComSession.AssertItemMatchesForTest(item, new OutlookDeleteTarget("E1", info.Received, "Angebot", "<m1@example.com>"));
     }
 
     // ---- folders ------------------------------------------------------------------------------------

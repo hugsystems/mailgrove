@@ -1,4 +1,4 @@
-using Mailgrove.Localization;
+﻿using Mailgrove.Localization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Mailgrove.Contracts;
@@ -33,6 +33,7 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
 
     private readonly List<(string Folder, int Count)> _drafts = new();
     private readonly List<(string Folder, int Count)> _unreadable = new();
+    private readonly Dictionary<string, int> _skipReasons = new(StringComparer.Ordinal);   // "ExceptionType: message" → count
     private readonly List<(string Folder, int Count)> _leftOutClasses = new();   // "Folder" here is the item class name
     private IReadOnlyList<string> _unreadableFolders = [];
     private readonly AccountSettings _account;
@@ -82,6 +83,8 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
                     notes.Add(Loc.Plural("Source.Drafts", _drafts.Sum(u => u.Count), string.Join(", ", _drafts.Select(u => $"{u.Folder} ({u.Count})"))));
                 if (_unreadable.Count > 0)
                     notes.Add(Loc.Plural("Source.Skipped", _unreadable.Sum(u => u.Count), string.Join(", ", _unreadable.Select(u => $"{u.Folder} ({u.Count})"))));
+                if (_skipReasons.Count > 0)
+                    notes.Add(Loc.Format("Source.SkipReasons", string.Join("; ", _skipReasons.OrderByDescending(r => r.Value).Take(5).Select(r => $"{r.Key} ({r.Value})"))));
                 if (_unreadableFolders.Count > 0)
                     notes.Add(Loc.Plural("Source.FoldersUnreadable", _unreadableFolders.Count, string.Join(", ", _unreadableFolders)));
                 if (_leftOutClasses.Count > 0)
@@ -103,6 +106,7 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         {
             _drafts.Clear();
             _unreadable.Clear();
+            _skipReasons.Clear();
             _leftOutClasses.Clear();
             _unreadableFolders = [];
             _reconnected = false;
@@ -239,6 +243,7 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
                 }
             }
             NoteCount(_unreadable, folder.Path, items.Skipped);
+            lock (_lock) foreach (var (reason, count) in items.SkipReasons) _skipReasons[reason] = _skipReasons.GetValueOrDefault(reason) + count;
             foreach (var (className, count) in items.LeftOutClasses)
                 NoteCount(_leftOutClasses, className, count, add: true);
             }
@@ -282,6 +287,7 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
                     lock (_lock) _state[key] = item.Received.UtcTicks;
                 }
                 NoteCount(_unreadable, folder.Path, undated.Skipped, add: true);
+                lock (_lock) foreach (var (reason, count) in undated.SkipReasons) _skipReasons[reason] = _skipReasons.GetValueOrDefault(reason) + count;
             }
             NoteCount(_drafts, folder.Path, draftCount);
         }

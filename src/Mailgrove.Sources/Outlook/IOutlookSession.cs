@@ -1,4 +1,4 @@
-using Mailgrove.Contracts;
+﻿using Mailgrove.Contracts;
 
 namespace Mailgrove.Sources.Outlook;
 
@@ -30,6 +30,9 @@ internal interface IOutlookItemCursor : IDisposable
 
     /// <summary>Items of a class that is not archived (class name → count), e.g. an appointment in a mail folder. Named in a notice.</summary>
     IReadOnlyDictionary<string, int> LeftOutClasses => EmptyClasses.Value;
+
+    /// <summary>Why items were skipped ("ExceptionType: message" → count), for the run log. No mail content.</summary>
+    IReadOnlyDictionary<string, int> SkipReasons => EmptyClasses.Value;
 }
 
 internal static class EmptyClasses
