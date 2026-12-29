@@ -83,12 +83,27 @@ public static class Program
     /// <summary>Runs one install hook. The hooks have 30 seconds on install and only 15 seconds on update (Velopack then stops the hook); a failure is logged and never fails the install or the update.</summary>
     private static void RunHook(Func<InstallHooks, Task> hook)
     {
+        // Every line goes to app-crash.log and to the normal log (agent-yyyyMMdd.log in the same folder, what "mailgrove log tail" shows):
+        // an update hook that fails must not leave its reason in one hidden file only.
+        ILog? normal = null;
+        try { normal = new FileLog(Mailgrove.App.Helpers.CrashLog.Directory); }
+        catch (Exception) { /* the log folder is not writable: app-crash.log is all there is */ }
+        void Log(string line)
+        {
+            Mailgrove.App.Helpers.CrashLog.Write(line);
+            normal?.Info("[install hook] " + line);
+        }
+
         try
         {
-            var hooks = InstallHooks.CreateForCurrentProcess(Mailgrove.App.Helpers.CrashLog.Write);
+            var hooks = InstallHooks.CreateForCurrentProcess(Log);
             if (hooks is not null) Task.Run(() => hook(hooks)).GetAwaiter().GetResult();
         }
-        catch (Exception ex) { Mailgrove.App.Helpers.CrashLog.Write($"Install hook failed: {ex}"); }
+        catch (Exception ex)
+        {
+            Mailgrove.App.Helpers.CrashLog.Write($"Install hook failed: {ex}");
+            normal?.Error("Install hook failed", ex);
+        }
     }
 
     private static void RedirectToRunningInstance(AppInstance running)

@@ -15,6 +15,35 @@ internal static class ComRead
     public static bool IsReadFailure(Exception ex) =>
         !OutlookRpc.IsServerGone(ex) && ex is COMException or RuntimeBinderException or InvalidCastException;
 
+    private const int NotFound = unchecked((int)0x8004010F);         // MAPI_E_NOT_FOUND
+    private const int ObjectDeleted = unchecked((int)0x8004010A);    // MAPI_E_OBJECT_DELETED
+    private const int MemberNotFound = unchecked((int)0x80020003);   // DISP_E_MEMBERNOTFOUND
+    private const int UnknownName = unchecked((int)0x80020006);      // DISP_E_UNKNOWNNAME
+
+    /// <summary>The object an id names does not exist (any more). Only the unambiguous codes: a general COM error proves nothing.</summary>
+    public static bool IsObjectGone(COMException ex) => ex.HResult is NotFound or ObjectDeleted;
+
+    /// <summary>
+    /// Reads a date and keeps "there is none" apart from "it could not be read": a missing member, a missing MAPI property and an empty value
+    /// are no date (both null); every other error comes back as <c>Failure</c>. "Outlook is gone" propagates.
+    /// </summary>
+    public static (DateTime? Value, Exception? Failure) Date(Func<object?> read)
+    {
+        try
+        {
+            return read() switch
+            {
+                null => (null, null),
+                DateTime d => (d, null),
+                var other => (null, new InvalidCastException("Not a date: " + other.GetType().Name)),
+            };
+        }
+        catch (RuntimeBinderException) { return (null, null); }
+        catch (COMException ex) when (ex.HResult is NotFound or MemberNotFound or UnknownName) { return (null, null); }
+        catch (COMException ex) when (!OutlookRpc.IsServerGone(ex)) { return (null, ex); }
+        catch (InvalidCastException ex) { return (null, ex); }
+    }
+
     public static T? Optional<T>(Func<T?> read)
     {
         try { return read(); }

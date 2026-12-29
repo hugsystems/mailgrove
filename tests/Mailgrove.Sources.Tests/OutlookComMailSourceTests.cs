@@ -181,6 +181,163 @@ public sealed class OutlookComMailSourceTests : IDisposable
         Assert.DoesNotContain("Anderer", note);
     }
 
+    // ---- Skipped items are retried, never lost (1.2.6) ----------------------------------------------
+
+    private const string RetryKey = "\u0002retry\u0002";
+
+    private static Dictionary<string, long> StateOf(OutlookComMailSource source) =>
+        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, long>>(source.CurrentCursor.State)!;
+
+    /// <summary>One run with a new source object on the saved cursor (like the next night's run). Returns the ids handed out and the source.</summary>
+    private async Task<(List<string> Ids, OutlookComMailSource Source)> RunAsync(FakeOutlookSession fake, SourceCursor? cursor)
+    {
+        var source = Create(fake);
+        var ids = (await source.EnvelopesAsync(cursor)).Select(e => e.SourceItemId).ToList();
+        return (ids, source);
+    }
+
+    [Fact]
+    public async Task SkippedItem_OlderThanTheNextArchivedOne_IsRetriedInTheNextRun_AndArchived()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["F"] = [Item("E1", T0), Item("E2", T0.AddDays(1)), Item("E3", T0.AddDays(2))];
+        fake.Unreadable.Add("E2");
+
+        var (first, s1) = await RunAsync(fake, null);
+        Assert.Equal(["E1", "E3"], first);                                   // E2 is skipped and the mark moves past it
+        Assert.Contains("F" + RetryKey + "E2", StateOf(s1).Keys);            // ... but the cursor remembers it
+        var cursor1 = s1.CurrentCursor;
+        s1.Dispose();
+
+        fake.Unreadable.Clear();                                             // Outlook can read it now
+        var (second, s2) = await RunAsync(fake, cursor1);
+        Assert.Equal(["E2"], second);                                        // retried by id and archived, E1/E3 not again
+        Assert.Equal(["E2"], fake.RetryCalls);
+        Assert.DoesNotContain(StateOf(s2).Keys, k => k.Contains(RetryKey));  // off the list
+        var cursor2 = s2.CurrentCursor;
+        s2.Dispose();
+
+        var (third, s3) = await RunAsync(fake, cursor2);
+        Assert.Empty(third);
+        Assert.Single(fake.RetryCalls);
+        s3.Dispose();
+    }
+
+    [Fact]
+    public async Task SkippedItem_NewerThanTheMark_IsArchivedByTheRetryExactlyOnce()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["F"] = [Item("E1", T0), Item("E2", T0.AddDays(1))];
+        fake.Unreadable.Add("E2");                                           // the newest item is the unreadable one: the mark stays at E1
+
+        var (first, s1) = await RunAsync(fake, null);
+        Assert.Equal(["E1"], first);
+        var cursor1 = s1.CurrentCursor;
+        s1.Dispose();
+
+        fake.Unreadable.Clear();
+        var (second, s2) = await RunAsync(fake, cursor1);
+        Assert.Equal(["E2"], second);                                        // once: the retry archives it, the normal pass must not hand it out again
+        var cursor2 = s2.CurrentCursor;
+        s2.Dispose();
+
+        var (third, s3) = await RunAsync(fake, cursor2);
+        Assert.Empty(third);                                                 // and not in the run after that either
+        s3.Dispose();
+    }
+
+    [Fact]
+    public async Task StillFailing_IsKeptWithACounter_GivenUpAfterTheLimit_AndStaysInTheNotice()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["F"] = [Item("E1", T0), Item("E2", T0.AddDays(1)), Item("E3", T0.AddDays(2))];
+        fake.Unreadable.Add("E2");
+
+        var (_, s) = await RunAsync(fake, null);
+        var cursor = s.CurrentCursor;
+        s.Dispose();
+
+        for (var attempt = 1; attempt <= OutlookComMailSource.MaxRetryAttempts; attempt++)
+        {
+            var (ids, next) = await RunAsync(fake, cursor);
+            Assert.Empty(ids);
+            Assert.Equal(attempt, fake.RetryCalls.Count);                    // one read by id per run
+            Assert.Equal(attempt, StateOf(next)["F" + RetryKey + "E2"] % 10); // the counter
+            Assert.Contains("F" + RetryKey + "E2", StateOf(next).Keys);      // kept
+            var notice = string.Join(" | ", ((ISourceNotes)next).Notes);
+            Assert.Contains("F (1)", notice);                                // while it is retried, it is in the notice too
+            cursor = next.CurrentCursor;
+            next.Dispose();
+        }
+
+        // The limit is reached: no further read, but nothing is silent.
+        var (after, last) = await RunAsync(fake, cursor);
+        Assert.Empty(after);
+        Assert.Equal(OutlookComMailSource.MaxRetryAttempts, fake.RetryCalls.Count);
+        Assert.Contains("F" + RetryKey + "E2", StateOf(last).Keys);
+        var notes = ((ISourceNotes)last).Notes;
+        Assert.Contains(notes, n => n.Contains("F (1)"));
+        Assert.Contains(notes, n => n.Contains(FakeOutlookSession.UnreadableReason));     // with the reason
+        Assert.Contains(notes, n => n.Contains(OutlookComMailSource.MaxRetryAttempts.ToString()));   // and that it is not retried any more
+        last.Dispose();
+    }
+
+    [Fact]
+    public async Task SkippedItem_WhoseEntryIdCannotBeRead_IsOnlyCounted()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["F"] = [Item("E1", T0), Item("E2", T0.AddDays(1)), Item("E3", T0.AddDays(2))];
+        fake.UnreadableWithoutId.Add("E2");
+
+        var (ids, s) = await RunAsync(fake, null);
+
+        Assert.Equal(["E1", "E3"], ids);
+        Assert.DoesNotContain(StateOf(s).Keys, k => k.Contains(RetryKey));
+        Assert.Contains(((ISourceNotes)s).Notes, n => n.Contains("F (1)"));
+        var cursor = s.CurrentCursor;
+        s.Dispose();
+        var (again, s2) = await RunAsync(fake, cursor);
+        Assert.Empty(again);
+        Assert.Empty(fake.RetryCalls);                                       // nothing to read by id
+        s2.Dispose();
+    }
+
+    [Fact]
+    public async Task CursorOfVersion125_WithoutRetryKeys_StillLoads()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Folders["F"] = [Item("E1", T0), Item("E2", T0.AddDays(1))];
+        var old = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, long> { ["F"] = T0.UtcTicks, ["F\u0001E1"] = T0.UtcTicks });
+
+        var (ids, s) = await RunAsync(fake, new SourceCursor("ol", old));
+
+        Assert.Equal(["E2"], ids);
+        Assert.Empty(fake.RetryCalls);
+        Assert.DoesNotContain(StateOf(s).Keys, k => k.Contains(RetryKey));
+        s.Dispose();
+    }
+
+    [Fact]
+    public async Task RetryList_IsCappedPerFolder_TheOldestAreDropped_AndSaidInANotice()
+    {
+        var fake = new FakeOutlookSession();
+        var total = OutlookComMailSource.MaxRetriesPerFolder + 3;
+        var items = Enumerable.Range(0, total).Select(i => Item("S" + i, T0.AddMinutes(i))).ToList();
+        items.Add(Item("OK", T0.AddMinutes(total + 1)));
+        fake.Folders["F"] = items;
+        foreach (var i in items.Where(i => i.EntryId != "OK")) fake.Unreadable.Add(i.EntryId);
+
+        var (_, s) = await RunAsync(fake, null);
+
+        var kept = StateOf(s).Keys.Where(k => k.StartsWith("F" + RetryKey, StringComparison.Ordinal)).ToList();
+        Assert.Equal(OutlookComMailSource.MaxRetriesPerFolder, kept.Count);
+        Assert.DoesNotContain("F" + RetryKey + "S0", kept);
+        Assert.DoesNotContain("F" + RetryKey + "S2", kept);
+        Assert.Contains("F" + RetryKey + "S3", kept);
+        Assert.Contains(((ISourceNotes)s).Notes, n => n.Contains(" 3 ") && n.Contains(OutlookComMailSource.MaxRetriesPerFolder.ToString()));
+        s.Dispose();
+    }
+
     // ---- Outlook goes away mid-run (RPC server unavailable) ----------------------------------------
 
     private static readonly DateTimeOffset T0 = new(2023, 1, 1, 10, 0, 0, TimeSpan.Zero);
@@ -533,6 +690,57 @@ public sealed class OutlookComMailSourceTests : IDisposable
     }
 
     [Fact]
+    public void StaTimeout_NamesTheStepAndTheFolder_InEnglish_AndFailsFastWithTheSameStep()
+    {
+        using var scope = Mailgrove.Localization.Loc.Scope("en");
+        using var sta = new StaThread("test");
+
+        var ex = Assert.Throws<TimeoutException>(() => sta.Invoke(() => Thread.Sleep(3000), TimeSpan.FromSeconds(1),
+            step: () => Mailgrove.Localization.Loc.Format("Step.NextItem", "Inbox/Projects")));
+
+        Assert.Equal("Outlook did not answer within 1 s (next item in \"Inbox/Projects\")", ex.Message);
+        var again = Assert.Throws<TimeoutException>(() => sta.Invoke(() => 1, step: () => "another step"));
+        Assert.Contains("next item in \"Inbox/Projects\"", again.Message);      // the step that hung, not the one that was asked for now
+    }
+
+    [Fact]
+    public void StaTimeout_IsInGerman_WhenTheLanguageIsGerman()
+    {
+        using var scope = Mailgrove.Localization.Loc.Scope("de");
+        using var sta = new StaThread("test");
+
+        var ex = Assert.Throws<TimeoutException>(() => sta.Invoke(() => Thread.Sleep(2000), TimeSpan.FromMilliseconds(100),
+            step: () => Mailgrove.Localization.Loc.Format("Step.RestrictFolder", "Posteingang/Projekte")));
+
+        Assert.StartsWith("Outlook hat nicht innerhalb von", ex.Message);
+        Assert.Contains("Posteingang/Projekte", ex.Message);
+    }
+
+    [Fact]
+    public void StaTimeout_WithoutAStepName_StillSaysWhatTimedOut()
+    {
+        using var scope = Mailgrove.Localization.Loc.Scope("en");
+        using var sta = new StaThread("test");
+
+        var ex = Assert.Throws<TimeoutException>(() => sta.Invoke(() => Thread.Sleep(2000), TimeSpan.FromMilliseconds(100)));
+
+        Assert.Equal("Outlook did not answer within 0 s (Outlook call)", ex.Message);
+    }
+
+    [Fact]
+    public async Task ExportTimeout_EndsTheAccountWithTheStepInTheMessage_AndIsNotBlamedOnTheItem()
+    {
+        var fake = new FakeOutlookSession { TimeoutOnExport = "Outlook did not answer within 120 s (export item)" };
+        fake.Folders["F"] = [Item("E1", T0)];
+        using var source = Create(fake);
+
+        var ex = await Assert.ThrowsAsync<SourceUnavailableException>(() => source.ReadAllAsync(null));
+
+        Assert.Equal("Outlook did not answer within 120 s (export item)", ex.Message);
+        Assert.IsType<TimeoutException>(ex.InnerException);
+    }
+
+    [Fact]
     public void StaThread_RunsOnStaThread_AndTimesOut()
     {
         using var sta = new StaThread("test") { DefaultTimeout = TimeSpan.FromSeconds(5) };
@@ -592,9 +800,36 @@ internal sealed class FakeOutlookSession : IOutlookSession
         var items = Folders[folder.Path]
             .Where(i => (receivedFrom is null || i.Received >= receivedFrom) && (receivedBefore is null || i.Received < receivedBefore))
             .OrderBy(i => i.Received).ToList();
-        return new ListCursor(items, SkippedPerFolder.GetValueOrDefault(folder.Path),
+        // An item the fake cannot read is not handed out; the cursor counts it and, when its EntryID is readable, reports it.
+        var unreadable = items.Where(i => Unreadable.Contains(i.EntryId) || UnreadableWithoutId.Contains(i.EntryId)).ToList();
+        var readable = items.Except(unreadable).ToList();
+        var reported = unreadable.Where(i => Unreadable.Contains(i.EntryId)).Select(i => new OutlookSkippedItem(i.EntryId, UnreadableReason)).ToList();
+        return new ListCursor(readable, SkippedPerFolder.GetValueOrDefault(folder.Path) + unreadable.Count,
             LeftOut.TryGetValue(folder.Path, out var left) ? left : null,
-            () => { if (RpcFailAfterItems is { } n && _handedOut++ >= n) { RpcFailAfterItems = null; throw Rpc(); } });
+            () => { if (RpcFailAfterItems is { } n && _handedOut++ >= n) { RpcFailAfterItems = null; throw Rpc(); } },
+            reported, UnreadableReason, unreadable.Count);
+    }
+
+    /// <summary>Items that exist but cannot be read right now (the cursor skips them and reports their EntryID).</summary>
+    public HashSet<string> Unreadable { get; } = new();
+    /// <summary>Like <see cref="Unreadable"/>, but even the EntryID cannot be read: the cursor only counts them.</summary>
+    public HashSet<string> UnreadableWithoutId { get; } = new();
+    public const string UnreadableReason = "COMException 0x80004005: item unreadable";
+    /// <summary>EntryIDs <see cref="GetItemById"/> was called with, in order.</summary>
+    public List<string> RetryCalls { get; } = new();
+
+    /// <summary>With <see cref="StillUnreadableInThePass"/>: GetItemById reads every item through this, only the pass over the folder cannot.</summary>
+    public Func<string, OutlookRetriedItem>? FindById { get; set; }
+    public bool StillUnreadableInThePass { get; set; }
+
+    public OutlookRetriedItem? GetItemById(OutlookStoreInfo store, string entryId)
+    {
+        RetryCalls.Add(entryId);
+        if (FindById is not null && StillUnreadableInThePass) return FindById(entryId);
+        if (Unreadable.Contains(entryId) || UnreadableWithoutId.Contains(entryId))
+            throw new System.Runtime.InteropServices.COMException("item unreadable", unchecked((int)0x80004005));
+        var (path, items) = Folders.First(f => f.Value.Any(i => i.EntryId == entryId));
+        return new OutlookRetriedItem(items.First(i => i.EntryId == entryId), "FID:" + path, path);
     }
 
     public IOutlookItemCursor GetUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder) =>
@@ -610,8 +845,12 @@ internal sealed class FakeOutlookSession : IOutlookSession
     /// <summary>ExportMsg fails for these entry ids with a non-RPC error (IRM-protected, corrupt).</summary>
     public HashSet<string> ExportFails { get; } = new();
 
+    /// <summary>ExportMsg runs into the COM time limit; the text is what the real session would say.</summary>
+    public string? TimeoutOnExport { get; set; }
+
     public void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath)
     {
+        if (TimeoutOnExport is { } timeout) throw new TimeoutException(timeout);
         if (RpcFailOnExport) throw Rpc();
         if (ExportFails.Contains(entryId))
         {
@@ -632,10 +871,14 @@ internal sealed class FakeOutlookSession : IOutlookSession
 
     public void Dispose() => Disposed = true;
 
-    private sealed class ListCursor(List<OutlookItemInfo> items, int skipped, Dictionary<string, int>? leftOut, Action? beforeEach) : IOutlookItemCursor
+    private sealed class ListCursor(List<OutlookItemInfo> items, int skipped, Dictionary<string, int>? leftOut, Action? beforeEach,
+        List<OutlookSkippedItem>? reported = null, string? reason = null, int reasonCount = 0) : IOutlookItemCursor
     {
         private int _next;
         public int Skipped => skipped;
+        public IReadOnlyList<OutlookSkippedItem> SkippedItems => reported ?? [];
+        public IReadOnlyDictionary<string, int> SkipReasons =>
+            reason is not null && reasonCount > 0 ? new Dictionary<string, int> { [reason] = reasonCount } : new Dictionary<string, int>();
         public IReadOnlyDictionary<string, int> LeftOutClasses => leftOut ?? new Dictionary<string, int>();
         public OutlookItemInfo? Next()
         {

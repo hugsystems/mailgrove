@@ -180,6 +180,8 @@ public sealed class ArchiveRunner
     {
         /// <summary>This many consecutive unreadable items look like a lost connection, not like broken mails.</summary>
         private const int MaxConsecutiveFailures = 20;
+        /// <summary>So many failed exports of retried items are named one by one; the notice of the source counts all of them.</summary>
+        private const int MaxReportedRetryErrors = 20;
         private const int MaxReportedDeleteErrors = 5;
         private const int MinDeleteOlderThanDays = 1;
         private const int MinCopiesForPermanentDelete = 2;
@@ -190,10 +192,12 @@ public sealed class ArchiveRunner
         private readonly List<IndexDocument> _docs = [];
         private readonly List<(string Sha, MessageEnvelope Envelope)> _locations = [];
         private readonly List<SourceMapRecord> _mapNew = [];
+        private readonly Dictionary<string, string> _mapNewById = new(StringComparer.Ordinal);   // item id -> hash of the records in _mapNew
         private readonly HashSet<string> _batchShas = [];
         private readonly string _cursorKey = options.CursorKey ?? account.Id;
         private long _added, _duplicates, _deleted, _wouldDelete, _processed, _bytes, _deleteBatchFailures, _docChars, _unconfirmed, _trashSkipped;
-        private int _consecutiveFailures, _streakStart;
+        private int _consecutiveFailures, _streakStart, _retryFailures;
+        private bool _notesCollected;
         private bool _cursorBlocked, _dirty, _canDelete, _deleteSuspended, _deletePassRan, _deletePassFailed;
         private DateTimeOffset _lastFlush;
         private IMailSource? _source;
@@ -216,6 +220,7 @@ public sealed class ArchiveRunner
                 _dedup = RunDedup.TryOpen(r._localDataDir, r._index, r._log);
                 await EnsureArchiveBindingAsync(atStart: true, ct);
                 await ArchiveAsync(ct);
+                CollectSourceNotes();   // now: the delete pass enumerates the same source again, which starts its notes afresh
                 await DeleteStepAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -235,10 +240,11 @@ public sealed class ArchiveRunner
             return new AccountRunResult(account.Id, _added, _duplicates, _deleted, _wouldDelete, _errors, cancelled, _deletePassRan, _deletePassFailed, _trashSkipped);
         }
 
-        /// <summary>What the source skipped on purpose (e.g. Outlook items without a date) becomes notices of the run.</summary>
+        /// <summary>What the source skipped on purpose (e.g. Outlook items without a date) becomes notices of the run. Once: those of the archive pass.</summary>
         private void CollectSourceNotes()
         {
-            if (_source is not ISourceNotes withNotes) return;
+            if (_notesCollected || _source is not ISourceNotes withNotes) return;
+            _notesCollected = true;
             try
             {
                 foreach (var note in withNotes.Notes) _errors.Add(RunNotice.Make(note));
@@ -347,7 +353,14 @@ public sealed class ArchiveRunner
                 {
                     ct.ThrowIfCancellationRequested();
                     var envelope = message.Envelope;
-                    if (_quarantine.IsQuarantined(envelope.FolderPath, envelope.SourceItemId))
+                    // An item from the list of the source: it may be archived already. Then it is not opened, and the source takes it off the list.
+                    // The quarantine does not apply to it: skipping it here would take it off the list as well.
+                    if (message.IsRetry && await IsRetryArchivedAsync(envelope, ct))
+                    {
+                        r._log.Info($"Account '{account.Id}': item {envelope.SourceItemId} is archived already, skipped");
+                        continue;
+                    }
+                    if (!message.IsRetry && _quarantine.IsQuarantined(envelope.FolderPath, envelope.SourceItemId))
                     {
                         r._log.Info($"Account '{account.Id}': item {envelope.SourceItemId} is quarantined, skipped");
                         continue;
@@ -366,9 +379,11 @@ public sealed class ArchiveRunner
             }
             catch (SourceUnavailableException ex)
             {
-                // The source went away (Outlook closed or stopped responding). What was archived so far stays: flush and save the cursor, which
+                // The source went away (Outlook closed) or stopped answering (a COM call ran into its time limit; its message names the step).
+                // What was archived so far stays: flush and save the cursor, which
                 // covers exactly the items that were handed over and finished (the failing one is not in it). The next run continues there.
-                if (_dirty)
+                // Also when only the cursor changed: it counts the failed attempts of an item that Outlook hangs on.
+                if (_dirty || source.CurrentCursor.State != cursor?.State)
                 {
                     try { await CheckpointAsync(saveCursor: true, CancellationToken.None); }
                     catch (Exception saveEx)
@@ -376,7 +391,7 @@ public sealed class ArchiveRunner
                         r._log.Warn($"Account '{account.Id}': progress before the source failure could not be saved ({saveEx.GetType().Name}); the next run repeats it");
                     }
                 }
-                r._log.Warn($"Account '{account.Id}': source became unavailable ({ex.InnerException?.GetType().Name ?? "no inner error"})");
+                r._log.Warn($"Account '{account.Id}': source became unavailable ({ex.InnerException?.GetType().Name ?? ex.GetType().Name}): {ex.Message}");
                 throw;
             }
             ct.ThrowIfCancellationRequested();
@@ -395,10 +410,19 @@ public sealed class ArchiveRunner
             catch (Exception ex) when (ex is not OperationCanceledException and not SourceUnavailableException)
             {
                 // (A source that is gone is not the item's fault: it ends the account, see ArchiveAsync.)
+                if (message.IsRetry && ex is SourceExportException)
+                {
+                    // The source knows that this item is not archived and counts the attempt in its cursor: the cursor is saved, no quarantine, and
+                    // many of them are no sign of a lost connection.
+                    if (++_retryFailures <= MaxReportedRetryErrors) _errors.Add($"{envelope.FolderPath} [{envelope.SourceItemId}]: {ex.Message}");
+                    r._log.Warn($"Account '{account.Id}': retried item {envelope.SourceItemId} not readable ({ex.InnerException?.GetType().Name})");
+                    return null;
+                }
                 // Do not advance the cursor past an item we could not read; keep archiving the rest.
                 if (_consecutiveFailures == 0) _streakStart = _quarantine.PendingFailureCount;
                 // A failure that reaches the limit in this run does not block the cursor: the item is skipped from now on.
-                if (!_quarantine.RecordFailure(envelope.FolderPath, envelope.SourceItemId, ex.Message))
+                // A retried item always blocks it: its export worked, so the source takes it for archived.
+                if (message.IsRetry || !_quarantine.RecordFailure(envelope.FolderPath, envelope.SourceItemId, ex.Message))
                     _cursorBlocked = true;
                 _errors.Add($"{envelope.FolderPath} [{envelope.SourceItemId}]: {ex.Message}");
                 r._log.Warn($"Account '{account.Id}': item {envelope.SourceItemId} not readable ({ex.GetType().Name})");
@@ -418,19 +442,19 @@ public sealed class ArchiveRunner
                 // A mail from the trash is archived only if the archive does not hold it yet (deleted before Mailgrove saw it): when it is
                 // known by its bytes or by its Message-ID it is skipped completely, with no extra location and not counted as a duplicate
                 // (every mail the retention pass moved to the trash would otherwise raise the duplicates).
-                if (message.FromTrash && await KnownToTheArchiveAsync(content, envelope, ct) is { } known)
+                if (message.FromTrash && await KnownToTheArchiveAsync(content, envelope, ct) is { } known && await IsTrustedAsync(message, known, ct))
                 {
                     _trashSkipped++;
                     return known;
                 }
 
                 // RC1 secondary dedup: new bytes, but the archive already holds this message (e.g. an Outlook .msg exported again).
-                if (_dedup is not null && await _dedup.TryResolveAsync(content, envelope, _batchShas, ct) is { } existing)
+                if (_dedup is not null && await _dedup.TryResolveAsync(content, envelope, _batchShas, ct) is { } existing && await IsTrustedAsync(message, existing, ct))
                 {
                     _duplicates++;
                     _dirty = true;
                     _locations.Add((existing, envelope));
-                    _mapNew.Add(new SourceMapRecord(envelope.FolderPath, envelope.SourceItemId, existing, envelope.Date));
+                    RecordInMap(envelope, existing);
                     return existing;
                 }
 
@@ -466,8 +490,55 @@ public sealed class ArchiveRunner
                         await WriteDocumentsAsync(ct);
                 }
                 // Recorded for every archived message (also duplicates, also when deletion is off): the user may enable it later.
-                _mapNew.Add(new SourceMapRecord(envelope.FolderPath, envelope.SourceItemId, sha, envelope.Date));
+                RecordInMap(envelope, sha);
                 return sha;
+            }
+        }
+
+        private void RecordInMap(MessageEnvelope envelope, string sha)
+        {
+            _mapNew.Add(new SourceMapRecord(envelope.FolderPath, envelope.SourceItemId, sha, envelope.Date));
+            _mapNewById[envelope.SourceItemId] = sha;
+        }
+
+        /// <summary>
+        /// Is this item of the source's list (<see cref="SourceMessage.IsRetry"/>) archived already? By its id, also under another folder and also
+        /// when it was archived in this run: a new export has other bytes, so neither the hash nor (without a Message-ID) the secondary dedup
+        /// would recognise it.
+        /// </summary>
+        private async Task<bool> IsRetryArchivedAsync(MessageEnvelope envelope, CancellationToken ct)
+        {
+            if (_mapNewById.TryGetValue(envelope.SourceItemId, out var pending)) return await ArchiveHasAsync(pending, ct);
+            if (await _map.TryGetAsync(envelope.FolderPath, envelope.SourceItemId, ct) is { } here) return await ArchiveHasAsync(here.Sha256, ct);
+            if (await _map.FindInAnyFolderAsync(envelope.SourceItemId, ct) is not { } moved || !await ArchiveHasAsync(moved.Sha256, ct)) return false;
+            RecordInMap(envelope, moved.Sha256);   // the delete pass looks it up under the folder it is in now
+            return true;
+        }
+
+        /// <summary>For a retried item, what the index knows is no proof either (the archive may have been rolled back); for all others as before.</summary>
+        private async Task<bool> IsTrustedAsync(SourceMessage message, string sha, CancellationToken ct) =>
+            !message.IsRetry || await ArchiveHasAsync(sha, ct);
+
+        /// <summary>
+        /// Does the archive really hold this message? The source map and the index are only claims: the location may have been replaced or restored
+        /// from an older state. Any copy counts, also when another required location does not have it yet. When no location can answer, the item is
+        /// neither archived twice nor taken for archived: true, but the cursor is not saved.
+        /// </summary>
+        private async Task<bool> ArchiveHasAsync(string sha, CancellationToken ct)
+        {
+            if (_batchShas.Contains(sha)) return true;                       // stored in this run, the cursor is saved only after the flush
+            try
+            {
+                if ((await r._store.VerifyDurableOnShareAsync([sha], ct)).Contains(sha)) return true;
+                await using var copy = await r._store.OpenAsync(sha, ct);
+                return true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (ex is FileNotFoundException && await r._store.GetArchiveIdAsync(ct) is not null) return false;
+                r._log.Warn($"Account '{account.Id}': the archive did not say whether it holds {sha} ({ex.GetType().Name}); the cursor is not saved");
+                _cursorBlocked = true;
+                return true;
             }
         }
 
@@ -521,6 +592,7 @@ public sealed class ArchiveRunner
             _docs.Clear();
             _locations.Clear();
             _mapNew.Clear();
+            _mapNewById.Clear();
             _batchShas.Clear();
             _bytes = 0;
             _dirty = false;
@@ -610,6 +682,9 @@ public sealed class ArchiveRunner
                 if (_quarantine.IsQuarantined(envelope.FolderPath, envelope.SourceItemId)) continue;
 
                 var known = await _map.TryGetAsync(envelope.FolderPath, envelope.SourceItemId, ct);
+                // Still on the list of the source and not archived: the archive pass takes care of it. Tried here as well, it would count twice,
+                // go into the quarantine, and many of them would end the pass.
+                if (known is null && message.IsRetry) continue;
                 var sha = known?.Sha256 ?? await ProcessAsync(message, ct);
                 if (sha is null) continue;
 

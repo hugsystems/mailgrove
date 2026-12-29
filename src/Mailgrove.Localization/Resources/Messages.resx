@@ -219,6 +219,27 @@ The unchanged original is in the Mailgrove archive and attached to this email.</
   <data name="Source.Skipped.One" xml:space="preserve"><value>{0:N0} Outlook item could not be read and was skipped: {1}</value></data>
   <data name="Source.Skipped.Other" xml:space="preserve"><value>{0:N0} Outlook items could not be read and were skipped: {1}</value></data>
   <data name="Source.SkipReasons" xml:space="preserve"><value>Why items were skipped: {0}</value></data>
+  <data name="Scheduler.AccessDenied" xml:space="preserve"><value>Windows refused access to the scheduled task "{0}". It probably belongs to another user or was created as administrator. First remove the old task in Task Scheduler, then click Fix in Mailgrove or run: mailgrove schedule repair ({1})</value></data>
+  <data name="Source.RetryGaveUp.One" xml:space="preserve"><value>{0:N0} Outlook item still could not be read after {1} attempts and is not retried any more: {2}</value></data>
+  <data name="Source.RetryGaveUp.Other" xml:space="preserve"><value>{0:N0} Outlook items still could not be read after {1} attempts and are not retried any more: {2}</value></data>
+  <data name="Source.RetryNotFound.One" xml:space="preserve"><value>{0:N0} unreadable Outlook item no longer exists under its ID and is not retried any more: {1}. It was deleted or moved. If it was moved, check whether it is in the archive.</value></data>
+  <data name="Source.RetryNotFound.Other" xml:space="preserve"><value>{0:N0} unreadable Outlook items no longer exist under their IDs and are not retried any more: {1}. They were deleted or moved. If they were moved, check whether they are in the archive.</value></data>
+  <data name="Source.RetryDropped" xml:space="preserve"><value>The list of unreadable Outlook items is limited to {2} per folder. {0} older entries were dropped and are not retried: {1}</value></data>
+  <data name="Source.ComTimeout" xml:space="preserve"><value>Outlook did not answer within {0} s ({1})</value></data>
+  <data name="Source.ComFaulted" xml:space="preserve"><value>An earlier Outlook call did not answer ({0}). The Outlook connection of this run can no longer be used.</value></data>
+  <data name="Step.Unnamed" xml:space="preserve"><value>Outlook call</value></data>
+  <data name="Step.Connect" xml:space="preserve"><value>start Outlook</value></data>
+  <data name="Step.OpenStore" xml:space="preserve"><value>open store</value></data>
+  <data name="Step.Profile" xml:space="preserve"><value>read Outlook profile</value></data>
+  <data name="Step.Accounts" xml:space="preserve"><value>list accounts</value></data>
+  <data name="Step.Stores" xml:space="preserve"><value>list stores</value></data>
+  <data name="Step.ListFolders" xml:space="preserve"><value>list folders</value></data>
+  <data name="Step.RestrictFolder" xml:space="preserve"><value>restrict and sort folder "{0}"</value></data>
+  <data name="Step.NextItem" xml:space="preserve"><value>next item in "{0}"</value></data>
+  <data name="Step.RetryById" xml:space="preserve"><value>retry item by id</value></data>
+  <data name="Step.Export" xml:space="preserve"><value>export item</value></data>
+  <data name="Step.Delete" xml:space="preserve"><value>delete items</value></data>
+  <data name="Step.Close" xml:space="preserve"><value>close Outlook session</value></data>
   <data name="Source.OutlookLost" xml:space="preserve"><value>Outlook was closed or stopped responding during the run. The next run continues where this one stopped.</value></data>
   <data name="Source.WrongStore" xml:space="preserve"><value>The Outlook data file that was opened is not the one of this account. Nothing was deleted.</value></data>
   <data name="Status.NoAnswer" xml:space="preserve"><value>No response from the storage location.</value></data>
@@ -670,6 +691,18 @@ Please do not change any files in packs\ or journal\.
   <data name="Help.storage.refill" xml:space="preserve"><value>Copy missing archive files to a location</value></data>
   <data name="Help.storage.status" xml:space="preserve"><value>Show what each location holds and lacks</value></data>
   <data name="Help.schedule.show" xml:space="preserve"><value>Show the schedule</value></data>
+  <data name="Help.schedule.repair" xml:space="preserve"><value>Create the Windows task again if it is missing</value></data>
+  <data name="Cli2.RepairDone" xml:space="preserve"><value>The Windows task was created again.</value></data>
+  <data name="Cli2.RepairOk" xml:space="preserve"><value>The Windows task is in place. Nothing was changed.</value></data>
+  <data name="Cli2.RepairOff" xml:space="preserve"><value>The schedule is off, so no Windows task is needed.</value></data>
+  <data name="Cli2.RepairUnknown" xml:space="preserve"><value>The Windows task could not be read. Nothing was changed.</value></data>
+  <data name="Cli2.RepairNoSettings" xml:space="preserve"><value>There is no settings file yet, so there is no schedule to repair. Run: mailgrove setup</value></data>
+  <data name="Cli2.ScheduleRepairFailed" xml:space="preserve"><value>The Windows task could not be created: {0} First remove the old task in Task Scheduler, then run again: mailgrove schedule repair</value></data>
+  <data name="Cli2.TaskOk" xml:space="preserve"><value>Windows task: in place.</value></data>
+  <data name="Cli2.TaskOff" xml:space="preserve"><value>Windows task: not needed, the schedule is off.</value></data>
+  <data name="Cli2.TaskUnknown" xml:space="preserve"><value>Windows task: could not be checked.</value></data>
+  <data name="Cli2.TaskMissing" xml:space="preserve"><value>Scheduled runs are off: the Windows task is missing. Run: mailgrove schedule repair</value></data>
+  <data name="Cli2.TaskWrongAgent" xml:space="preserve"><value>Scheduled runs may not work: the Windows task starts another program ({0}). Run: mailgrove schedule repair</value></data>
   <data name="Help.schedule.set" xml:space="preserve"><value>Set the schedule: hourly, daily or manual</value></data>
   <data name="Help.retention.show" xml:space="preserve"><value>Show the retention settings</value></data>
   <data name="Help.retention.set" xml:space="preserve"><value>Change archiving age and deleting from the source</value></data>

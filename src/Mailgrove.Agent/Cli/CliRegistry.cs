@@ -17,7 +17,7 @@ public static class CliRegistry
         new ImportListCommand(), new ImportRemoveCommand(),
         new StorageListCommand(), new StorageAddCommand(), new StorageSetCommand(), new StorageRemoveCommand(), new StorageTestCommand(),
         new StorageAnalyzeCommand(), new StorageRefillCommand(), new StorageStatusCommand(),
-        new ScheduleShowCommand(), new ScheduleSetCommand(),
+        new ScheduleShowCommand(), new ScheduleSetCommand(), new ScheduleRepairCommand(),
         new RetentionShowCommand(), new RetentionSetCommand(),
         new GobdOnCommand(), new GobdOffCommand(), new GobdStatusCommand(), new GobdExportCommand(), new GobdProcedureDocCommand(),
         new ConfigShowCommand(), new ConfigGetCommand(), new ConfigSetCommand(), new ConfigExportCommand(), new ConfigImportCommand(), new ConfigValidateCommand(),

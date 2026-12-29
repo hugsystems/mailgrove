@@ -14,6 +14,29 @@ public interface IProcessRunner
     Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments, CancellationToken ct);
 }
 
+/// <summary>
+/// The code page console programs write in when their output is redirected and they have no visible console (schtasks.exe, the .NET Framework
+/// Register tool). It is a setting of Windows, not of the culture or the console of this process. MEASURED: with a UTF-8 console, "schtasks /?"
+/// on a German Windows still writes code page 850; read as UTF-8 every umlaut is lost.
+/// </summary>
+internal static class OemText
+{
+    public static Encoding Encoding { get; } = Create();
+
+    /// <summary>What is left of a text after such a program wrote it (letters the code page does not have are replaced).</summary>
+    public static string RoundTrip(string text) => Encoding.GetString(Encoding.GetBytes(text));
+
+    private static Encoding Create()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        try { return Encoding.GetEncoding(OperatingSystem.IsWindows() ? (int)GetOEMCP() : 65001); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return Encoding.UTF8; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint GetOEMCP();
+}
+
 public sealed class SystemProcessRunner : IProcessRunner
 {
     public async Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments, CancellationToken ct)
@@ -24,17 +47,38 @@ public sealed class SystemProcessRunner : IProcessRunner
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
+            StandardOutputEncoding = OemText.Encoding,
+            StandardErrorEncoding = OemText.Encoding,
         };
         foreach (var a in arguments) psi.ArgumentList.Add(a);
         using var process = Process.Start(psi) ?? throw new InvalidOperationException($"{fileName} could not be started.");
-        var stdout = process.StandardOutput.ReadToEndAsync(ct);
-        var stderr = process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct);
-        return new ProcessResult(process.ExitCode, (await stdout) + (await stderr));
+        try
+        {
+            var stdout = process.StandardOutput.ReadToEndAsync(ct);
+            var stderr = process.StandardError.ReadToEndAsync(ct);
+            await process.WaitForExitAsync(ct);
+            return new ProcessResult(process.ExitCode, (await stdout) + (await stderr));
+        }
+        catch (OperationCanceledException)
+        {
+            // Given up on: it must not finish its work later, after the caller has gone on.
+            try { process.Kill(); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* it has ended by itself */ }
+            throw;
+        }
     }
 }
 
 public sealed record SchedulerTaskInfo(bool Exists, string? Xml);
+
+/// <summary>
+/// Windows refused to create or replace the task (access denied): it exists and belongs to another user or was created elevated, or the
+/// task folder is not writable. The message says what to do. The task that was there before is left as it was.
+/// </summary>
+public sealed class SchedulerAccessDeniedException : InvalidOperationException
+{
+    public SchedulerAccessDeniedException(string message, Exception? inner = null) : base(message, inner) { }
+}
 
 /// <summary>Builds the Task Scheduler definition and installs/removes/queries it through schtasks.exe.</summary>
 public sealed class SchedulerService
@@ -130,22 +174,93 @@ public sealed class SchedulerService
         return new DateTimeOffset(candidate, tz.GetUtcOffset(candidate));
     }
 
-    public async Task InstallAsync(ScheduleSettings schedule, string agentExePath, CancellationToken ct)
+    /// <summary>Time limit for each schtasks call once the old task is being replaced; the caller's cancellation no longer counts there.</summary>
+    private static readonly TimeSpan ReplaceStepLimit = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Creates the task, or replaces the one that is there. If Windows says "access denied" (the old task was created elevated or by another
+    /// user), the old task is read, deleted and the new one created; when that fails too, the old task is put back and a
+    /// <see cref="SchedulerAccessDeniedException"/> says what to do. Nothing is deleted when the definition of the old task could not be read
+    /// (it could not be put back), when <paramref name="mayDelete"/> is false, or for any other failure (<see cref="InvalidOperationException"/>).
+    /// </summary>
+    /// <param name="mayDelete">False in the update hook: it has little time and may be killed between delete and create. The app repairs the task at its start.</param>
+    public async Task InstallAsync(ScheduleSettings schedule, string agentExePath, CancellationToken ct, bool mayDelete = true)
+    {
+        var xml = BuildTaskXml(schedule, agentExePath);
+        var create = await CreateFromXmlAsync(xml, ct);
+        if (create.ExitCode == 0) return;
+        if (!mayDelete || !IsAccessDenied(create)) throw CreateFailed(create);
+
+        var old = await QueryAsync(ct);
+        if (old.Xml is not { } oldXml || !CanBePutBack(oldXml)) throw CreateFailed(create);
+        ct.ThrowIfCancellationRequested();
+
+        // From here on the PC may be without its task: finish or put the old one back, whatever the caller does meanwhile.
+        try
+        {
+            var delete = await LimitedAsync(limit => _runner.RunAsync("schtasks.exe", ["/Delete", "/TN", TaskName, "/F"], limit));
+            if (delete.ExitCode != 0) throw CreateFailed(create);   // the old task is untouched; the first answer is the reason
+        }
+        catch (TimeoutException) { /* it may be deleted or not: creating it settles both */ }
+
+        try
+        {
+            create = await LimitedAsync(limit => CreateFromXmlAsync(xml, limit));
+            if (create.ExitCode == 0) return;
+        }
+        catch (Exception)
+        {
+            await PutBackAsync(oldXml);
+            throw;
+        }
+        await PutBackAsync(oldXml);
+        throw CreateFailed(create);
+    }
+
+    /// <summary>The definition is complete XML and its program path lost no character on the way through the code page of schtasks ('?' is not allowed in a path).</summary>
+    private static bool CanBePutBack(string xml) => ScheduleGuard.AgentPathOf(xml) is { } path && path.IndexOfAny(['?', '\uFFFD']) < 0;
+
+    private async Task PutBackAsync(string oldXml)
+    {
+        try { await LimitedAsync(limit => CreateFromXmlAsync(oldXml, limit)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+        {
+            /* best effort; the error of the create is the one that counts */
+        }
+    }
+
+    private static async Task<ProcessResult> LimitedAsync(Func<CancellationToken, Task<ProcessResult>> step)
+    {
+        using var limit = new CancellationTokenSource(ReplaceStepLimit);
+        try { return await step(limit.Token); }
+        catch (OperationCanceledException ex) { throw new TimeoutException($"schtasks did not answer within {ReplaceStepLimit.TotalSeconds:0} s", ex); }
+    }
+
+    private async Task<ProcessResult> CreateFromXmlAsync(string xml, CancellationToken ct)
     {
         var xmlPath = Path.Combine(Path.GetTempPath(), "mailgrove-task-" + Guid.NewGuid().ToString("N") + ".xml");
         try
         {
             // schtasks expects UTF-16 with BOM for /XML.
-            await File.WriteAllTextAsync(xmlPath, BuildTaskXml(schedule, agentExePath), Encoding.Unicode, ct);
-            var result = await _runner.RunAsync("schtasks.exe", ["/Create", "/TN", TaskName, "/XML", xmlPath, "/F"], ct);
-            if (result.ExitCode != 0)
-                throw new InvalidOperationException($"schtasks /Create failed (exit {result.ExitCode}): {result.Output.Trim()}");
+            await File.WriteAllTextAsync(xmlPath, xml, Encoding.Unicode, ct);
+            return await _runner.RunAsync("schtasks.exe", ["/Create", "/TN", TaskName, "/XML", xmlPath, "/F"], ct);
         }
         finally
         {
             AtomicFile.TryDelete(xmlPath);
         }
     }
+
+    private static readonly string[] AccessDeniedTexts =
+        ["access is denied", "access denied", "zugriff verweigert", "zugriff wurde verweigert", "0x80070005"];   // L10N-DATA: what schtasks says in English and German
+
+    internal static bool IsAccessDenied(ProcessResult result) =>
+        result.ExitCode != 0 && AccessDeniedTexts.Any(t => result.Output.Contains(t, StringComparison.OrdinalIgnoreCase));
+
+    private static InvalidOperationException CreateFailed(ProcessResult result) =>
+        IsAccessDenied(result)
+            ? new SchedulerAccessDeniedException(Loc.Format("Scheduler.AccessDenied", TaskName, result.Output.Trim()))
+            : new InvalidOperationException($"schtasks /Create failed (exit {result.ExitCode}): {result.Output.Trim()}");
 
     /// <summary>True if the task existed and was removed.</summary>
     public async Task<bool> UninstallAsync(CancellationToken ct) =>

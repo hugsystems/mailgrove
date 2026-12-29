@@ -25,7 +25,8 @@ public sealed partial class MainViewModel : ObservableObject
         _storage = storage;
         Archive = archive;
         _run.StatusChanged += (_, s) => _ui.Post(() => Apply(s));
-        _settings.Changed += (_, _) => _ = RefreshStorageAsync();
+        _settings.Changed += (_, _) => { _ = RefreshStorageAsync(); _ui.Post(RefreshSchedule); };
+        ScheduleWarning = _settings.ScheduleProblem ?? "";
         Apply(_run.Status);
         RefreshCounts();
         // Reachability of the storage targets: now, after every settings change and then once a minute.
@@ -64,7 +65,7 @@ public sealed partial class MainViewModel : ObservableObject
         "Enumerate" => L10n.Get("Phase.Enumerate"), "Flush" => L10n.Get("Phase.Flush"), "Delete" => L10n.Get("Phase.Delete"), _ => phase,
     };
 
-    private string ComposeStatus() => string.Join(" · ", new[] { LastRunText, NewMailsText, ArchiveCountText, ShareText, CheckWarning() }.Where(x => x.Length > 0));
+    private string ComposeStatus() => string.Join(" · ", new[] { LastRunText, NewMailsText, ArchiveCountText, ShareText, CheckWarning(), ScheduleWarning }.Where(x => x.Length > 0));
 
     /// <summary>
     /// "990 emails (1,189 in the mailbox, 199 duplicates)": what the archive holds against what was read from the mailboxes. The archive
@@ -106,6 +107,25 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private void CancelRun() => _run.Cancel();
+
+    /// <summary>Set while the schedule is on but the Windows task is missing and could not be created again; shown in the status bar with a [Fix] button.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasScheduleWarning))] private string _scheduleWarning = "";
+
+    public bool HasScheduleWarning => ScheduleWarning.Length > 0;
+
+    /// <summary>[Fix]: creates the Windows task again. On failure the settings service has put the reason and the hint into the warning.</summary>
+    [RelayCommand]
+    private async Task FixScheduleAsync()
+    {
+        try { await _settings.RepairScheduleAsync(CancellationToken.None); }
+        finally { _ui.Post(RefreshSchedule); }
+    }
+
+    private void RefreshSchedule()
+    {
+        ScheduleWarning = _settings.ScheduleProblem ?? "";
+        StatusText = ComposeStatus();
+    }
 
     private bool _wasRunning;
 

@@ -115,10 +115,16 @@ namespace Mailgrove.Agent.Commands
                 IReplicaStore? view = null;
                 try { view = ctx.Settings.ActiveStorages().Count == 0 ? null : ctx.Root.CreateView(ctx.Settings); }
                 catch (Exception ex) when (ex is IOException or InvalidOperationException) { Console.Error.WriteLine(Loc.Format("Cli.StorageUnknown", ex.Message)); }
-                try { return await AgentProgram.StatusCommand(ctx.Settings, view, ctx.Out, ctx.Ct); }
+                try
+                {
+                    var exit = await AgentProgram.StatusCommand(ctx.Settings, view, ctx.Out, ctx.Ct);
+                    ctx.Out.WriteLine(ScheduleLine(await ScheduleHealthAsync(ctx)));
+                    return exit;
+                }
                 finally { if (view is not null) await view.DisposeAsync(); }
             }
 
+            var task = await ScheduleHealthAsync(ctx);
             var status = new RunStatusStore(ctx.Settings.LocalDataDir).Read();
             var states = await CopyStatesAsync(ctx);
             var counted = AgentProgram.AccountCounts(ctx.Settings);
@@ -137,6 +143,13 @@ namespace Mailgrove.Agent.Commands
                 storages = states.Select(CopyView).ToList(),
                 lastRuns = history.Select(RunsListCommand.RunView).ToList(),
                 deletePaused = DeletePause.IsActive(ctx.Settings.LocalDataDir),
+                schedule = new
+                {
+                    mode = ctx.Settings.Schedule.Mode.ToString().ToLowerInvariant(),
+                    active = ctx.Settings.Schedule.IsActive,
+                    task = task.State,
+                    repairCommand = task.NeedsRepair ? "mailgrove schedule repair" : null,
+                },
                 verification = new
                 {
                     enabled = ctx.Settings.Schedule.Verification.Enabled,
@@ -150,6 +163,22 @@ namespace Mailgrove.Agent.Commands
                 },
             }, _ => { });
         }
+
+        /// <summary>The state of the Windows task. Without a settings file (before the setup) there is no schedule yet, only its default.</summary>
+        private static async Task<ScheduleHealth> ScheduleHealthAsync(Cli.CliContext ctx) =>
+            File.Exists(ctx.SettingsFile.FilePath)
+                ? await ctx.Platform.CheckScheduleAsync(ctx.Settings.Schedule, ctx.Ct)
+                : new ScheduleHealth(ScheduleHealthState.NotScheduled);
+
+        /// <summary>The line of "status" for the Windows task: a warning with the command that fixes it when the task is missing or starts another program.</summary>
+        internal static string ScheduleLine(ScheduleHealth health) => health.State switch
+        {
+            ScheduleHealthState.TaskMissing => Loc.Get("Cli2.TaskMissing"),
+            ScheduleHealthState.WrongAgentPath => Loc.Format("Cli2.TaskWrongAgent", health.ActualAgentPath ?? ""),
+            ScheduleHealthState.NotScheduled => Loc.Get("Cli2.TaskOff"),
+            ScheduleHealthState.Unknown => Loc.Get("Cli2.TaskUnknown"),
+            _ => Loc.Get("Cli2.TaskOk"),
+        };
 
         /// <summary>The copy state of each active storage location (empty if none is configured or the view cannot be opened).</summary>
         internal static async Task<IReadOnlyList<TargetCopyState>> CopyStatesAsync(Cli.CliContext ctx)

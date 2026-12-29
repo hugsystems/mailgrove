@@ -40,14 +40,21 @@ public static class ServiceRegistration
         return s;
     }
 
+    /// <summary>The Velopack installation, not the portable zip or a build from source: only it takes the scheduled task over by itself.</summary>
+    private static bool RunsFromInstallation()
+    {
+        try { return Mailgrove.Updates.UpdateClientFactory.Create() is { IsInstalled: true, IsPortable: false }; }
+        catch (Exception) { return false; }   // Velopack cannot tell
+    }
+
     /// <summary>
     /// The real backend: SQLite index and archive store from the settings, MimeKit/MsgReader parser, Windows Credential Manager,
     /// Outlook launcher, and the services that start the agent process. The store follows changes of the share path.
     /// </summary>
     public static IServiceCollection AddRealBackend(this IServiceCollection s)
     {
-        s.AddSingleton<ISchedulerApplier, WindowsSchedulerApplier>();
-        s.AddSingleton<ISettingsService, RealSettingsService>();
+        s.AddSingleton<ISchedulerApplier>(_ => new WindowsSchedulerApplier(isInstallation: RunsFromInstallation));
+        s.AddSingleton<ISettingsService>(p => new RealSettingsService(p.GetRequiredService<ISchedulerApplier>(), null, Mailgrove.App.Helpers.CrashLog.Write));
         s.AddSingleton<ISearchIndex>(p => RealBackend.CreateIndex(p.GetRequiredService<ISettingsService>().Current));
         s.AddSingleton<IArchiveStore>(p =>
         {

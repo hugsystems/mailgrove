@@ -34,6 +34,10 @@ run.shareReachable:boolean
 run.startedAt:string
 run.state:string
 run.total:null
+schedule.active:boolean
+schedule.mode:string
+schedule.repairCommand:null
+schedule.task:string
 storages[].complete:boolean
 storages[].error:null
 storages[].foreignArchive:boolean

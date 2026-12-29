@@ -223,13 +223,24 @@ public sealed class InstallHooks
     private async Task RefreshScheduleAsync(CancellationToken ct)
     {
         if (!_useScheduler) return;
-        var scheduler = new SchedulerService(_runner);
-        var schedule = _loadSchedule();
-        // Fresh install: the setup assistant creates the schedule. Update or reinstall: bring the existing one to this install.
-        if (schedule is null && !(await scheduler.QueryAsync(ct)).Exists) { _log("No schedule yet; left to the setup assistant."); return; }
-        schedule ??= new ScheduleSettings();
-        await scheduler.ApplyAsync(schedule, _layout.AgentExe, ct);
-        _log("Scheduled task refreshed.");
+        try
+        {
+            var scheduler = new SchedulerService(_runner);
+            var schedule = _loadSchedule();
+            // Fresh install: the setup assistant creates the schedule. Update or reinstall: bring the existing one to this install.
+            if (schedule is null && !(await scheduler.QueryAsync(ct)).Exists) { _log("No schedule yet; left to the setup assistant."); return; }
+            schedule ??= new ScheduleSettings();
+            // The hook never deletes a task: it has little time and may be stopped in between. The app repairs the task at its start.
+            if (!schedule.IsActive) { _log("The schedule is off; the scheduled task is left as it is."); return; }
+            await scheduler.InstallAsync(schedule, _layout.AgentExe, ct, mayDelete: false);
+            _log("Scheduled task refreshed.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The task is not touched when the settings cannot be read or Windows refuses it.
+            // This must not stop the rest of the hook (PATH, old programs). The app checks the task when it starts and creates it again if it is missing.
+            _log($"Scheduled task could not be refreshed ({ex.GetType().Name}): {ex.Message}");
+        }
     }
 
     private IReadOnlyList<string> WithRoot(IReadOnlyList<string> args) =>

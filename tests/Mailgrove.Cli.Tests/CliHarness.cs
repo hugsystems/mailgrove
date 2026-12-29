@@ -20,6 +20,20 @@ internal sealed class FakePlatform : ICliPlatform
 {
     public List<ScheduleSettings> AppliedSchedules { get; } = [];
     public Task<string?> ApplyScheduleAsync(ScheduleSettings schedule, CancellationToken ct) { AppliedSchedules.Add(schedule); return Task.FromResult<string?>(null); }
+
+    /// <summary>What the pretend Task Scheduler holds: the answer of <see cref="CheckScheduleAsync"/> (the default is a healthy task).</summary>
+    public ScheduleHealth Health { get; set; } = new(ScheduleHealthState.Ok);
+    /// <summary>The answer of <see cref="RepairScheduleAsync"/>; null: derived from <see cref="Health"/> (a broken task is repaired).</summary>
+    public ScheduleRepairResult? RepairResult { get; set; }
+    public int RepairCalls { get; private set; }
+    public Task<ScheduleHealth> CheckScheduleAsync(ScheduleSettings schedule, CancellationToken ct) =>
+        Task.FromResult(schedule.IsActive ? Health : new ScheduleHealth(ScheduleHealthState.NotScheduled));
+    public Task<ScheduleRepairResult> RepairScheduleAsync(ScheduleSettings schedule, CancellationToken ct)
+    {
+        RepairCalls++;
+        var before = schedule.IsActive ? Health : new ScheduleHealth(ScheduleHealthState.NotScheduled);
+        return Task.FromResult(RepairResult ?? new ScheduleRepairResult(before.NeedsRepair ? ScheduleRepairOutcome.Repaired : ScheduleRepairOutcome.NotNeeded, before));
+    }
     public string? ApplyAutostart(bool on) => null;
     public bool? AutostartEnabled() => null;
     public bool AddinToolAvailable => false;

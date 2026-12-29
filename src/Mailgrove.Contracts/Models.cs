@@ -109,9 +109,12 @@ public sealed record FolderNode(string AccountId, string AccountName, string Fol
 /// <summary>
 /// One message produced by a source. OpenContent yields the raw .eml/.msg bytes. <paramref name="FromTrash"/>: the message sits in the trash
 /// folder (or below it; only read when <see cref="SourceFilter.IncludeTrash"/> asked for it). The engine archives such a message only if the
-/// archive does not hold it yet, from any folder.
+/// archive does not hold it yet, from any folder. <paramref name="IsRetry"/>: the source could not read this item in an earlier run and keeps it
+/// on a list of its own. It may have been archived before that, so the engine asks its source map before it opens the content (the item id of
+/// such a message is unique in the whole source, not only in its folder). Not opening the content tells the source "is archived": the item
+/// leaves the list. An export that fails (<see cref="SourceExportException"/>) is counted by the list, not by the engine.
 /// </summary>
-public sealed record SourceMessage(MessageEnvelope Envelope, Func<CancellationToken, Task<Stream>> OpenContent, bool FromTrash = false);
+public sealed record SourceMessage(MessageEnvelope Envelope, Func<CancellationToken, Task<Stream>> OpenContent, bool FromTrash = false, bool IsRetry = false);
 
 /// <summary>Opaque per-account progress marker persisted by the engine (e.g. JSON of IMAP UIDs per folder).</summary>
 public sealed record SourceCursor(string AccountId, string State);

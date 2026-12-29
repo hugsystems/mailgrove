@@ -193,6 +193,71 @@ public sealed class InstallHooksTests : IDisposable
         Assert.Contains(withSettings.Calls, c => c.Args[0] == "/Create");
     }
 
+    [Fact]
+    public async Task An_update_never_deletes_the_scheduled_task_when_it_can_be_refreshed()
+    {
+        var layout = Layout(withAddin: false);
+        var scheduler = new FakeRunner { Answer = (_, _) => new ProcessResult(0, "<Task/>") };
+
+        await new InstallHooks(_reg.Root, scheduler, _stopper, layout, () => new ScheduleSettings(), () => false, () => { }, _log.Add).AfterInstallOrUpdateAsync("1.2.6");
+
+        Assert.Single(scheduler.Calls, c => c.Args[0] == "/Create");
+        Assert.DoesNotContain(scheduler.Calls, c => c.Args[0] == "/Delete");
+    }
+
+    [Fact]
+    public async Task A_scheduler_that_says_access_denied_is_logged_with_its_reason_and_does_not_stop_the_rest_of_the_update()
+    {
+        var layout = Layout(withAddin: false);
+        var scheduler = new FakeRunner
+        {
+            Answer = (_, args) => args[0] == "/Query" ? new ProcessResult(0, "<Task/>") : new ProcessResult(1, "FEHLER: Zugriff verweigert"),
+        };
+
+        await new InstallHooks(_reg.Root, scheduler, _stopper, layout, () => new ScheduleSettings(), () => false, () => _broadcasts++, _log.Add).AfterInstallOrUpdateAsync("1.2.6");
+
+        Assert.Contains(_log, l => l.Contains("Scheduled task could not be refreshed") && l.Contains("Zugriff verweigert"));
+        using var env = _reg.Root.OpenSubKey("Environment")!;
+        Assert.Equal(layout.CurrentDir, env.GetValue("Path"));                       // the steps after the scheduler still ran
+        Assert.Equal(1, _broadcasts);
+        Assert.True(new ProtocolRegistration(_reg.Root.CreateSubKey("Software")!).GetStatus().IsRegistered);
+    }
+
+    [Theory]
+    [InlineData(true)]      // on, but Windows refuses to replace the task (deleting it would work)
+    [InlineData(false)]     // off
+    public async Task An_update_never_deletes_the_scheduled_task(bool scheduleOn)
+    {
+        var layout = Layout(withAddin: false);
+        var scheduler = new FakeRunner
+        {
+            Answer = (_, args) => args[0] switch
+            {
+                "/Query" => new ProcessResult(0, SchedulerService.BuildTaskXml(new ScheduleSettings(), @"C:\old\Mailgrove.Agent.exe")),
+                "/Create" => new ProcessResult(1, "FEHLER: Zugriff verweigert"),
+                _ => new ProcessResult(0, "OK"),
+            },
+        };
+        var schedule = new ScheduleSettings { Mode = scheduleOn ? ScheduleMode.Hourly : ScheduleMode.Manual };
+
+        await new InstallHooks(_reg.Root, scheduler, _stopper, layout, () => schedule, () => false, () => { }, _log.Add).AfterInstallOrUpdateAsync("1.2.6");
+
+        Assert.DoesNotContain(scheduler.Calls, c => c.Args[0] == "/Delete");
+    }
+
+    [Fact]
+    public async Task Settings_that_cannot_be_read_never_touch_the_scheduled_task()
+    {
+        var layout = Layout(withAddin: false);
+        var scheduler = new FakeRunner();
+
+        await new InstallHooks(_reg.Root, scheduler, _stopper, layout, () => throw new InvalidDataException("settings.json is damaged"), () => false, () => { }, _log.Add)
+            .AfterInstallOrUpdateAsync("1.2.6");
+
+        Assert.DoesNotContain(scheduler.Calls, c => c.File == "schtasks.exe");
+        Assert.Contains(_log, l => l.Contains("Scheduled task could not be refreshed") && l.Contains("settings.json is damaged"));
+    }
+
     /// <summary>The state 1.1.0 leaves behind: protocol, autostart, PATH and add-in point to Mailgrove.App.exe; a task runs Mailgrove.Agent.exe.</summary>
     private async Task<(InstallLayout Layout, FakeRunner Scheduler)> UpdateFrom110Async()
     {
