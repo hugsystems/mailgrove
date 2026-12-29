@@ -162,7 +162,14 @@ public partial class App : Application
                 try { JumpListBuilder.Apply(Environment.ProcessPath!); }
                 catch (Exception ex) { LogCrash("The jump list could not be set: " + ex.Message); }
             if (LegacyData.Outcome == LegacyDataOutcome.Failed) LogCrash(LegacyData.Message ?? "Taking over the old data failed.");
-            if (!IsIsolatedRun) _ = Task.Run(() => RemoveLegacyRegistrationsAsync(settings.Current.Schedule));
+            // One after the other (both may change the Windows task): first the clean-up of the old product name, then the check of the task.
+            // The task may be gone (an update hook that was refused, an old install folder): it is created again now, or the status bar warns.
+            if (!IsIsolatedRun)
+                _ = Task.Run(async () =>
+                {
+                    await RemoveLegacyRegistrationsAsync(settings.Current.Schedule);
+                    await settings.CheckScheduleAsync(CancellationToken.None);
+                });
             if (!IsIsolatedRun) GetService<UpdateController>().Start();
             var quick = GetService<QuickSearchController>();
             quick.Start();

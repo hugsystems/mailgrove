@@ -84,13 +84,19 @@
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Grid ColumnSpacing="8" VerticalAlignment="Center">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
           <FontIcon Glyph="&#xE73E;" FontSize="14" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShareReachable), Mode=OneWay}"
                     Foreground="{ThemeResource MailgroveSuccessBrush}" />
           <FontIcon Glyph="&#xE7BA;" FontSize="14" Visibility="{x:Bind helpers:Vis.Hide(ViewModel.ShareReachable), Mode=OneWay}"
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-          <TextBlock x:Name="StatusTextBlock" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" VerticalAlignment="Center" />
-        </StackPanel>
+          <!-- One line; a long error is cut off and complete in the tooltip -->
+          <TextBlock x:Name="StatusTextBlock" Grid.Column="1" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+        </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
                     Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsRunning), Mode=OneWay}">
           <ProgressRing Width="18" Height="18" VerticalAlignment="Center" IsActive="{x:Bind ViewModel.IsRunning, Mode=OneWay}" IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
@@ -99,6 +105,7 @@
           <TextBlock Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Uid="Main_ScheduleFix" VerticalAlignment="Center" Command="{x:Bind ViewModel.FixScheduleCommand}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasScheduleWarning), Mode=OneWay}" />
           <Button x:Uid="Main_Cancel"  VerticalAlignment="Center" Command="{x:Bind ViewModel.CancelRunCommand}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsRunning), Mode=OneWay}" />
           <Button x:Uid="Main_ArchiveNow" x:Name="RunNowButton"  Command="{x:Bind ViewModel.StartRunCommand}" Style="{StaticResource AccentButtonStyle}">
             <StackPanel Orientation="Horizontal" Spacing="8">

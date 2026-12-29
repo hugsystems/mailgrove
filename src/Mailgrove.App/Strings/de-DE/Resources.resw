@@ -422,6 +422,11 @@ Details stehen im Protokoll.</value></data>
   <data name="Real.AgentMissing" xml:space="preserve"><value>Mailgrove.Agent.exe wurde nicht neben der App gefunden.</value></data>
   <data name="Real.AgentStart" xml:space="preserve"><value>Der Agent ließ sich nicht starten.</value></data>
   <data name="Real.IndexProgress" xml:space="preserve"><value>{0} Journal-Einträge verarbeitet …</value></data>
+  <data name="Real.ScheduleOff" xml:space="preserve"><value>Geplante Läufe sind aus: die Windows-Aufgabe fehlt.</value></data>
+  <data name="Real.ScheduleOtherProgram" xml:space="preserve"><value>Geplante Läufe starten ein anderes Programm: {0}</value></data>
+  <data name="Real.ScheduleFixFailed" xml:space="preserve"><value>Die Aufgabe ließ sich nicht anlegen: {0} Entferne zuerst die alte Aufgabe in der Aufgabenplanung und klicke dann noch einmal auf „Beheben“.</value></data>
+  <data name="Real.ScheduleFixFailedShort" xml:space="preserve"><value>Die Aufgabe ließ sich nicht anlegen: {0}</value></data>
+  <data name="Main_ScheduleFix.Content" xml:space="preserve"><value>Beheben</value></data>
   <data name="Real.SchedulerFailed" xml:space="preserve"><value>Die Windows-Aufgabenplanung ließ sich nicht aktualisieren: {0}</value></data>
   <data name="Real.SettingsBackup" xml:space="preserve"><value>{0} Beim Speichern legt Mailgrove eine Sicherungskopie an.</value></data>
   <data name="Retention.AppliesMany" xml:space="preserve"><value>Gilt für {0} Konten gemeinsam.</value></data>

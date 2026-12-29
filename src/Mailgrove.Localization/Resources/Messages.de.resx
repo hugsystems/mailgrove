@@ -219,6 +219,27 @@ Das unveränderte Original liegt im Mailgrove-Archiv und hängt dieser Mail als 
   <data name="Source.Skipped.One" xml:space="preserve"><value>{0:N0} Outlook-Element ließ sich nicht lesen und wurde übersprungen: {1}</value></data>
   <data name="Source.Skipped.Other" xml:space="preserve"><value>{0:N0} Outlook-Elemente ließen sich nicht lesen und wurden übersprungen: {1}</value></data>
   <data name="Source.SkipReasons" xml:space="preserve"><value>Gründe für übersprungene Elemente: {0}</value></data>
+  <data name="Scheduler.AccessDenied" xml:space="preserve"><value>Windows hat den Zugriff auf die geplante Aufgabe „{0}“ verweigert. Die Aufgabe gehört wahrscheinlich einem anderen Benutzer oder wurde als Administrator angelegt. Entferne zuerst die alte Aufgabe in der Aufgabenplanung. Klicke dann in Mailgrove auf „Beheben“ oder führe aus: mailgrove schedule repair ({1})</value></data>
+  <data name="Source.RetryGaveUp.One" xml:space="preserve"><value>{0:N0} Outlook-Element ließ sich auch nach {1} Versuchen nicht lesen und wird nicht mehr erneut versucht: {2}</value></data>
+  <data name="Source.RetryGaveUp.Other" xml:space="preserve"><value>{0:N0} Outlook-Elemente ließen sich auch nach {1} Versuchen nicht lesen und werden nicht mehr erneut versucht: {2}</value></data>
+  <data name="Source.RetryNotFound.One" xml:space="preserve"><value>{0:N0} unlesbares Outlook-Element gibt es unter seiner ID nicht mehr, es wird nicht erneut versucht: {1}. Es wurde gelöscht oder verschoben. Falls du es verschoben hast, prüfe, ob es im Archiv ist.</value></data>
+  <data name="Source.RetryNotFound.Other" xml:space="preserve"><value>{0:N0} unlesbare Outlook-Elemente gibt es unter ihrer ID nicht mehr, sie werden nicht erneut versucht: {1}. Die Elemente wurden gelöscht oder verschoben. Falls du sie verschoben hast, prüfe, ob sie im Archiv sind.</value></data>
+  <data name="Source.RetryDropped" xml:space="preserve"><value>Die Liste unlesbarer Outlook-Elemente ist auf {2} je Ordner begrenzt. {0} ältere Einträge wurden entfernt und werden nicht erneut versucht: {1}</value></data>
+  <data name="Source.ComTimeout" xml:space="preserve"><value>Outlook hat nicht innerhalb von {0} s geantwortet ({1})</value></data>
+  <data name="Source.ComFaulted" xml:space="preserve"><value>Ein früherer Outlook-Aufruf hat nicht geantwortet ({0}). Die Outlook-Verbindung dieses Laufs lässt sich nicht mehr verwenden.</value></data>
+  <data name="Step.Unnamed" xml:space="preserve"><value>Outlook-Aufruf</value></data>
+  <data name="Step.Connect" xml:space="preserve"><value>Outlook starten</value></data>
+  <data name="Step.OpenStore" xml:space="preserve"><value>Datendatei öffnen</value></data>
+  <data name="Step.Profile" xml:space="preserve"><value>Outlook-Profil lesen</value></data>
+  <data name="Step.Accounts" xml:space="preserve"><value>Konten auflisten</value></data>
+  <data name="Step.Stores" xml:space="preserve"><value>Datendateien auflisten</value></data>
+  <data name="Step.ListFolders" xml:space="preserve"><value>Ordner auflisten</value></data>
+  <data name="Step.RestrictFolder" xml:space="preserve"><value>Ordner „{0}“ einschränken und sortieren</value></data>
+  <data name="Step.NextItem" xml:space="preserve"><value>nächstes Element in „{0}“</value></data>
+  <data name="Step.RetryById" xml:space="preserve"><value>Element erneut über die ID lesen</value></data>
+  <data name="Step.Export" xml:space="preserve"><value>Element exportieren</value></data>
+  <data name="Step.Delete" xml:space="preserve"><value>Elemente löschen</value></data>
+  <data name="Step.Close" xml:space="preserve"><value>Outlook-Sitzung schließen</value></data>
   <data name="Source.OutlookLost" xml:space="preserve"><value>Outlook wurde während des Laufs geschlossen oder reagiert nicht mehr. Der nächste Lauf macht dort weiter, wo dieser aufgehört hat.</value></data>
   <data name="Source.WrongStore" xml:space="preserve"><value>Die geöffnete Outlook-Datendatei gehört nicht zu diesem Konto. Es wurde nichts gelöscht.</value></data>
   <data name="Status.NoAnswer" xml:space="preserve"><value>Keine Antwort vom Speicherort.</value></data>
@@ -670,6 +691,18 @@ Bitte ändere keine Dateien in packs\ oder journal\.
   <data name="Help.storage.refill" xml:space="preserve"><value>Fehlende Archivdateien auf einen Speicherort kopieren</value></data>
   <data name="Help.storage.status" xml:space="preserve"><value>Zeigen, was jeder Speicherort hat und was ihm fehlt</value></data>
   <data name="Help.schedule.show" xml:space="preserve"><value>Den Zeitplan zeigen</value></data>
+  <data name="Help.schedule.repair" xml:space="preserve"><value>Die Windows-Aufgabe wieder anlegen, wenn sie fehlt</value></data>
+  <data name="Cli2.RepairDone" xml:space="preserve"><value>Die Windows-Aufgabe wurde neu angelegt.</value></data>
+  <data name="Cli2.RepairOk" xml:space="preserve"><value>Die Windows-Aufgabe ist vorhanden. Es wurde nichts geändert.</value></data>
+  <data name="Cli2.RepairOff" xml:space="preserve"><value>Der Zeitplan ist aus, deshalb ist keine Windows-Aufgabe nötig.</value></data>
+  <data name="Cli2.RepairUnknown" xml:space="preserve"><value>Die Windows-Aufgabe ließ sich nicht lesen. Es wurde nichts geändert.</value></data>
+  <data name="Cli2.RepairNoSettings" xml:space="preserve"><value>Es gibt noch keine Einstellungsdatei und damit keinen Zeitplan. Führe aus: mailgrove setup</value></data>
+  <data name="Cli2.ScheduleRepairFailed" xml:space="preserve"><value>Die Windows-Aufgabe ließ sich nicht anlegen: {0} Entferne zuerst die alte Aufgabe in der Aufgabenplanung und führe dann noch einmal aus: mailgrove schedule repair</value></data>
+  <data name="Cli2.TaskOk" xml:space="preserve"><value>Windows-Aufgabe: vorhanden.</value></data>
+  <data name="Cli2.TaskOff" xml:space="preserve"><value>Windows-Aufgabe: nicht nötig, der Zeitplan ist aus.</value></data>
+  <data name="Cli2.TaskUnknown" xml:space="preserve"><value>Windows-Aufgabe: ließ sich nicht prüfen.</value></data>
+  <data name="Cli2.TaskMissing" xml:space="preserve"><value>Geplante Läufe sind aus: die Windows-Aufgabe fehlt. Führe aus: mailgrove schedule repair</value></data>
+  <data name="Cli2.TaskWrongAgent" xml:space="preserve"><value>Geplante Läufe funktionieren vielleicht nicht: die Windows-Aufgabe startet ein anderes Programm ({0}). Führe aus: mailgrove schedule repair</value></data>
   <data name="Help.schedule.set" xml:space="preserve"><value>Den Zeitplan setzen: hourly, daily oder manual</value></data>
   <data name="Help.retention.show" xml:space="preserve"><value>Die Aufbewahrungs-Einstellungen zeigen</value></data>
   <data name="Help.retention.set" xml:space="preserve"><value>Archivierungsalter und das Löschen aus der Quelle ändern</value></data>

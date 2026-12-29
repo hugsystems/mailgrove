@@ -45,7 +45,7 @@ Options can stand anywhere after the command. `--name=value` works too. `--` end
 { "version": 1, "error": { "code": "not-found", "message": "No account 'x'." } }
 ```
 
-Codes: `usage`, `not-found`, `exists`, `invalid`, `blocked`, `confirmation-required`, `settings-invalid`, `already-running`, `share-unreachable`, `cancelled`, `not-supported`, `failed`. Messages are translated. Scripts should use `code` and the exit code.
+Codes: `usage`, `not-found`, `exists`, `invalid`, `blocked`, `confirmation-required`, `settings-invalid`, `settings-missing`, `already-running`, `share-unreachable`, `cancelled`, `not-supported`, `failed`. Messages are translated. Scripts should use `code` and the exit code.
 
 Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields are only added, never renamed or removed, unless `version` goes up. What each command prints:
 
@@ -58,6 +58,7 @@ Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields ar
 | `storage list` | `storages[]`: `id`, `displayName`, `kind`, `path`, `required`, `enabled`, `host`, `port`, `ssl`, `user`, `baseFolder`, `credentialTarget`, `credentialStored` |
 | `storage status` | `storages[]`: `id`, `name`, `reachable`, `imap`, `packs`, `messages`, `totalPacks`, `totalMessages`, `missingPacks`, `missingBytes`, `complete`, `foreignArchive`, `error` |
 | `schedule show` | `schedule`: `mode`, `dailyAt`, `active`, `runAtLogon`, `runOnIdle`, `catchUpMissedRuns`, `nextRunAt` |
+| `schedule repair` | `schedule`: `mode`, `active`, `task` (the state before the repair: `ok`, `taskMissing`, `wrongAgentPath`, `notScheduled`, `unknown`), `repaired`. When the task cannot be created: exit 1 and `error` with the code `scheduleRepairFailed`. Without a `settings.json` nothing is created: exit 1, code `settings-missing` |
 | `retention show` | `accounts[]`: `id`, `name`, `retention`; `requiredCopies`, `deletePaused`, `deletePausedReason` |
 | `retention set` | `accounts[]`: `id`, `retention`; `warnings[]` (only when there are warnings), `dryRun` |
 | `gobd on` / `gobd off` | `gobd`: `enabled`, `retentionYears`, `enabledAt`, `disabledAt`, `locksActive`; `on`: `anchored[]`, `notAnchoredYet[]`; `off`: `changed`; `dryRun` |
@@ -66,7 +67,7 @@ Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields ar
 | `gobd procedure-doc` | `file`, `language`, `placeholders` |
 | `config show` | `path`, `settings` (the whole `settings.json`, never a password) |
 | `config validate` | `valid`, `problems[]` |
-| `status` | `run`, `storages[]`, `lastRuns[]`, `deletePaused` |
+| `status` | `run`, `storages[]`, `lastRuns[]`, `deletePaused`, `schedule`: `mode`, `active`, `task` (`ok`, `taskMissing`, `wrongAgentPath`, `notScheduled`, `unknown`), `repairCommand` (`mailgrove schedule repair` when the task needs repair, else `null`) |
 | `runs list` / `runs show` | `runs[]` / `run`: `kind`, `state`, `startedAt`, `finishedAt`, `added`, `duplicates`, `deleted`, `wouldDelete`, `packs`, `bytes`, `scheduled`, `target`, `errors[]` |
 | `run` | `outcome`, `ok`, `added`, `duplicates`, `deleted`, `wouldDelete`, `errors[]`, `message` |
 | `search` | `total`, `shown`, `elapsedMs`, `hits[]`: `sha256`, `accountId`, `folder`, `date`, `from`, `subject`, `snippet`, `format`, `hasAttachments`, `messageId` |
@@ -135,7 +136,7 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `storage test [<id>]` | `--path` `--size-mb` |
 | `storage analyze [<id>]` | `--path` |
 | `storage refill [<id>]` | `--dry-run` |
-| `schedule show` / `schedule set <hourly\|daily\|manual>` | `set`: `--at HH:mm` `--dry-run` |
+| `schedule show` / `schedule set <hourly\|daily\|manual>` / `schedule repair` | `set`: `--at HH:mm` `--dry-run`; `repair`: creates the Windows task again if it is missing or starts another program, also from a portable copy (no options) |
 | `retention show [<account-id>]` | |
 | `retention set [<account-id>...]` | `--archive-older-than <days>` `--delete` `--no-delete` `--delete-older-than <days>` `--permanent` `--no-permanent` `--dry-run` (no account = all accounts) |
 | `gobd on` / `gobd off` / `gobd status` | `on`: `--years 6\|8\|10` (default 10; asked at a terminal) `--dry-run`. `off`: `--dry-run`. `status`: `--probe` (also tests what the storage location allows). Details: [gobd.md](gobd.md) |
@@ -182,6 +183,7 @@ This table is `ParityMap` in `Mailgrove.Composition`. `ParityTests` fails when a
 | CancelStorageTest | `Ctrl+C` | A running command is cancelled with Ctrl+C or by 'mailgrove cancel'. |
 | UseSuggestedHotkey | `mailgrove hotkey set <keys>` |  |
 | ResetHotkey | `mailgrove hotkey set Win+Shift+F` |  |
+| FixSchedule | `mailgrove schedule repair` | The [Fix] button of the status bar: creates the Windows task again. |
 | TurnOn | `mailgrove gobd on [--years 6\|8\|10]` | GoBD mode (Settings). Asks for the retention period. |
 | TurnOff | `mailgrove gobd off` | GoBD mode. Only stops new protection; existing locks stay. |
 | Setup assistant | `mailgrove setup` |  |

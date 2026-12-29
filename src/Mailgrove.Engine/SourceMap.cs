@@ -33,6 +33,7 @@ public sealed class SourceMap : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly SqliteCommand _get;
+    private SqliteCommand? _find;
 
     public string FilePath { get; }
 
@@ -203,10 +204,38 @@ public sealed class SourceMap : IDisposable
         ct.ThrowIfCancellationRequested();
         _get.Parameters["$f"].Value = folder;
         _get.Parameters["$i"].Value = itemId;
-        using var reader = _get.ExecuteReader();
-        if (!reader.Read()) return Task.FromResult<SourceMapEntry?>(null);
+        return Task.FromResult(ReadEntry(_get));
+    }
+
+    private static SourceMapEntry? ReadEntry(SqliteCommand command)
+    {
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return null;
         DateTimeOffset? date = reader.IsDBNull(1) ? null : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1));
-        return Task.FromResult<SourceMapEntry?>(new SourceMapEntry(reader.GetString(0), date));
+        return new SourceMapEntry(reader.GetString(0), date);
+    }
+
+    /// <summary>
+    /// The entry of an item whose id is unique in the whole source, in whatever folder it was recorded (it may have been moved since). Steps from
+    /// folder to folder through the primary key, so it does not read the entries of a folder.
+    /// </summary>
+    public Task<SourceMapEntry?> FindInAnyFolderAsync(string itemId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_find is null)
+        {
+            _find = _connection.CreateCommand();
+            _find.CommandText = """
+                WITH RECURSIVE f(folder) AS (
+                    SELECT MIN(folder) FROM map
+                    UNION ALL
+                    SELECT (SELECT MIN(folder) FROM map WHERE folder > f.folder) FROM f WHERE f.folder IS NOT NULL)
+                SELECT m.sha, m.date FROM f CROSS JOIN map m ON m.folder = f.folder AND m.item_id = $i LIMIT 1
+                """;
+            _find.Parameters.Add("$i", SqliteType.Text);
+        }
+        _find.Parameters["$i"].Value = itemId;
+        return Task.FromResult(ReadEntry(_find));
     }
 
     /// <summary>Inserts or replaces the records in one transaction.</summary>
@@ -241,6 +270,7 @@ public sealed class SourceMap : IDisposable
     public void Dispose()
     {
         _get.Dispose();
+        _find?.Dispose();
         _connection.Dispose();
     }
 }

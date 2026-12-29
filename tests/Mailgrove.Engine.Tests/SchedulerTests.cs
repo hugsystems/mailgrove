@@ -152,10 +152,16 @@ public class SchedulerTests
     {
         var runner = new FakeProcessRunner { Result = new ProcessResult(1, "Zugriff verweigert") };
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        // Since 1.2.6 "access denied" is a typed exception (the old test expected a plain InvalidOperationException); every other failure stays one.
+        var ex = await Assert.ThrowsAsync<SchedulerAccessDeniedException>(() =>
             new SchedulerService(runner).InstallAsync(new ScheduleSettings(), Exe, default));
 
         Assert.Contains("Zugriff verweigert", ex.Message);
+
+        var other = new FakeProcessRunner { Result = new ProcessResult(1, "FEHLER: ungültig") };
+        var plain = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new SchedulerService(other).InstallAsync(new ScheduleSettings(), Exe, default));
+        Assert.Contains("ungültig", plain.Message);
     }
 
     [Fact]

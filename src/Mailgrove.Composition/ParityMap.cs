@@ -21,6 +21,7 @@ public static class ParityMap
         new("CancelStorageTest", "Ctrl+C", "A running command is cancelled with Ctrl+C or by 'mailgrove cancel'."),
         new("UseSuggestedHotkey", "mailgrove hotkey set <keys>"),
         new("ResetHotkey", "mailgrove hotkey set Win+Shift+F"),
+        new("FixSchedule", "mailgrove schedule repair", "The [Fix] button of the status bar: creates the Windows task again."),
         new("TurnOn", "mailgrove gobd on [--years 6|8|10]", "GoBD mode (Settings). Asks for the retention period."),
         new("TurnOff", "mailgrove gobd off", "GoBD mode. Only stops new protection; existing locks stay."),
 

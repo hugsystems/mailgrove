@@ -15,6 +15,12 @@ public interface ICliPlatform
     /// <summary>Creates, changes or removes the scheduled task to match <paramref name="schedule"/>. Returns a note for the user, or null.</summary>
     Task<string?> ApplyScheduleAsync(ScheduleSettings schedule, CancellationToken ct);
 
+    /// <summary>Looks at the scheduled task without changing anything (see <see cref="ScheduleGuard"/>).</summary>
+    Task<ScheduleHealth> CheckScheduleAsync(ScheduleSettings schedule, CancellationToken ct);
+
+    /// <summary>Creates the scheduled task again when the schedule is on and the task is missing or starts another agent. The result says what happened.</summary>
+    Task<ScheduleRepairResult> RepairScheduleAsync(ScheduleSettings schedule, CancellationToken ct);
+
     /// <summary>Sets or removes the autostart entry. Returns a note (why nothing was done, or the error), or null when it was applied.</summary>
     string? ApplyAutostart(bool on);
 
@@ -56,6 +62,24 @@ public sealed class WindowsCliPlatform : ICliPlatform
         {
             return Mailgrove.Localization.Loc.Format("Cli2.ScheduleNotApplied", ex.Message);
         }
+    }
+
+    private static string AgentExe => Path.Combine(BaseDir, "Mailgrove.Agent.exe");
+
+    public async Task<ScheduleHealth> CheckScheduleAsync(ScheduleSettings schedule, CancellationToken ct)
+    {
+        // Without the scheduler (test runs) or without the agent next to this program there is nothing that could be compared.
+        if (Environment.GetEnvironmentVariable(NoSchedulerVariable) == "1" || !File.Exists(AgentExe)) return new ScheduleHealth(ScheduleHealthState.Unknown);
+        return await new ScheduleGuard(new SchedulerService()).CheckAsync(schedule, AgentExe, ct).ConfigureAwait(false);
+    }
+
+    public async Task<ScheduleRepairResult> RepairScheduleAsync(ScheduleSettings schedule, CancellationToken ct)
+    {
+        if (Environment.GetEnvironmentVariable(NoSchedulerVariable) == "1")
+            return new ScheduleRepairResult(ScheduleRepairOutcome.NotNeeded, new ScheduleHealth(ScheduleHealthState.Unknown));
+        if (!File.Exists(AgentExe))
+            return new ScheduleRepairResult(ScheduleRepairOutcome.Failed, new ScheduleHealth(ScheduleHealthState.Unknown), Mailgrove.Localization.Loc.Get("Cli2.AgentExeMissing"));
+        return await new ScheduleGuard(new SchedulerService()).RepairAsync(schedule, AgentExe, ct).ConfigureAwait(false);
     }
 
     public string? ApplyAutostart(bool on)

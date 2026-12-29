@@ -126,7 +126,8 @@ public sealed class InMemoryArchiveStore : IArchiveStore
     {
         lock (_gate)
         {
-            if (!_blobs.TryGetValue(sha256, out var bytes)) throw new FileNotFoundException($"Not in the archive: {sha256}");
+            // Like the real store: what vanished from the share cannot be opened, only what is there or still staged.
+            if (!_blobs.TryGetValue(sha256, out var bytes) || !(_onShare.Contains(sha256) || _staged.Any(s => s.Sha256 == sha256))) throw new FileNotFoundException($"Not in the archive: {sha256}");
             return Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
         }
     }

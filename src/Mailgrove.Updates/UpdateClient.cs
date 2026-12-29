@@ -9,6 +9,8 @@ public interface IUpdateClient
 {
     /// <summary>False when the app does not run from a Velopack install (development build, portable zip): there is nothing to update.</summary>
     bool IsInstalled { get; }
+    /// <summary>The unpacked portable zip: it can update itself, but it is not the installation that owns the scheduled task.</summary>
+    bool IsPortable => false;
     string CurrentVersion { get; }
     Task<UpdateOffer?> CheckAsync(CancellationToken ct);
     Task DownloadAsync(UpdateOffer offer, Action<int> progress, CancellationToken ct);
@@ -36,6 +38,7 @@ public sealed class VelopackUpdateClient : IUpdateClient
     }
 
     public bool IsInstalled => _manager.IsInstalled;
+    public bool IsPortable => _manager.IsPortable;
     public string CurrentVersion => _manager.CurrentVersion?.ToString() ?? "0.0.0";
     public string? PendingVersion => _manager.UpdatePendingRestart?.Version.ToString();
 

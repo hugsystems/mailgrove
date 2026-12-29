@@ -114,6 +114,203 @@ public class ArchiveRunnerTests
     }
 
     [Fact]
+    public async Task ComTimeout_FromTheSource_KeepsTheArchivedItemsInTheCursor_AndTheErrorNamesTheStep()
+    {
+        using var f = new Fixture();
+        var src = f.Add("a", Item("1"), Item("2"), Item("3"), Item("4"), Item("5"));
+        src.ThrowAfterYield = 3;
+        const string text = "Outlook did not answer within 120 s (next item in \"Inbox/Projects\")";
+        src.ThrowWith = () => new SourceUnavailableException(text, new TimeoutException(text));   // what the Outlook source makes of a COM timeout
+
+        var report = await f.Runner().RunAsync([Account("a")]);
+
+        Assert.Equal(3, report.Summary.Added);
+        Assert.Equal("a: " + text, Assert.Single(report.Summary.Errors));            // the run notice names the step and the folder
+        Assert.True(f.Store.FlushCount >= 1);
+        var cursor = await new CursorStore(f.Dir.Path).LoadAsync("a", default);
+        Assert.Equal("3", cursor!.State);                                            // up to the last archived item
+    }
+
+    /// <summary>The Outlook source counts a failed retry in its cursor: without this save an item that hangs would never be given up.</summary>
+    [Fact]
+    public async Task SourceGone_WithNothingArchivedInThisRun_StillSavesACursorThatChanged()
+    {
+        using var f = new Fixture();
+        var src = new CursorOnlySource { ThrowWith = () => new SourceUnavailableException("Outlook did not answer") };
+        await new CursorStore(f.Dir.Path).SaveAsync("a", new SourceCursor("a", "tries=0"), default);
+
+        var report = await f.RunnerFor(new DelegateMailSourceFactory(_ => src)).RunAsync([Account("a")]);
+
+        Assert.Equal(0, report.Summary.Added);
+        Assert.Single(report.Summary.Errors);
+        Assert.Equal("tries=1", (await new CursorStore(f.Dir.Path).LoadAsync("a", default))!.State);
+    }
+
+    private sealed class CursorOnlySource : IMailSource
+    {
+        private string _state = "";
+        public required Func<Exception> ThrowWith { get; init; }
+        public SourceKind Kind => SourceKind.OutlookStore;
+        public SourceCursor CurrentCursor => new("a", _state);
+        public async IAsyncEnumerable<SourceMessage> EnumerateAsync(SourceCursor? cursor, SourceFilter filter,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            await Task.CompletedTask;
+            _state = "tries=1";
+            if (_state.Length > 0) throw ThrowWith();
+            yield break;
+        }
+    }
+
+    [Fact]
+    public async Task ATimeoutOfTheStorageLocation_IsNotReportedAsASourceThatIsGone()
+    {
+        using var f = new Fixture();
+        f.Add("a", Item("1"), Item("2"));
+        var log = new Lines();
+        f.Store.BeforeFlush = () => throw new TimeoutException("storage did not answer");
+        var runner = new ArchiveRunner(f.Store, f.Index, f.Parser, new DelegateMailSourceFactory(a => f.Sources[a.Id]), f.Dir.Path,
+            new RunnerOptions { FlushEveryBytes = 1 }, f.Clock, log);
+
+        var report = await runner.RunAsync([Account("a")]);
+
+        Assert.Contains(report.Summary.Errors, e => e.Contains("storage did not answer"));
+        Assert.DoesNotContain(log.All, l => l.Contains("source became unavailable"));
+        Assert.False(File.Exists(f.CursorFile("a")));
+    }
+
+    private sealed class Lines : ILog
+    {
+        public List<string> All { get; } = [];
+        public void Info(string message) => All.Add(message);
+        public void Warn(string message) => All.Add(message);
+        public void Error(string message, Exception? ex = null) => All.Add(message);
+    }
+
+    /// <summary>The delete pass enumerates the same source again, which starts its notes afresh.</summary>
+    [Fact]
+    public async Task NotesOfTheArchivePass_SurviveTheDeletePass_AndAreReportedOnce()
+    {
+        using var f = new Fixture();
+        var src = new NotingSource("a", [Item("1", date: f.Clock.GetUtcNow().AddDays(-100))]);
+        f.Sources["a"] = src;
+
+        var report = await f.Runner().RunAsync([Account("a", DeleteAfter(30))]);
+
+        Assert.Equal(2, src.EnumerateCalls);
+        var note = Assert.Single(report.Summary.Errors, e => e.Contains("note of pass"));
+        Assert.Contains("note of pass 1", note);
+    }
+
+    private sealed class NotingSource(string id, IEnumerable<FakeItem> items) : FakeDeletableSource(id, items), ISourceNotes
+    {
+        public IReadOnlyList<string> Notes => ["note of pass " + EnumerateCalls];
+    }
+
+    [Fact]
+    public async Task ExportFailure_IsRetriedInTheNextRuns_AndNotLostWhenLaterItemsGoOn()
+    {
+        using var f = new Fixture();
+        var src = f.Add("a", Item("1"), Item("2") with { FailOpen = true }, Item("3"));
+
+        var first = await f.Runner().RunAsync([Account("a")]);
+
+        Assert.Equal(2, first.Summary.Added);                                        // 1 and 3 are archived, 2 failed to open
+        Assert.Contains(first.Summary.Errors, e => e.Contains("cannot open item"));
+        Assert.False(File.Exists(f.CursorFile("a")));                                // the cursor does not move past the failing item
+
+        src.Items[1] = Item("2");                                                    // Outlook can export it now
+        var second = await f.Runner().RunAsync([Account("a")]);
+
+        Assert.Empty(second.Summary.Errors);
+        Assert.Equal(3, f.Store.BlobCount);                                          // item 2 was offered again and archived
+        Assert.True(File.Exists(f.CursorFile("a")));
+    }
+
+    [Fact]
+    public async Task ExportFailure_ThatNeverGoesAway_IsQuarantinedAfterThreeRuns_AndThenTheCursorMovesOn()
+    {
+        using var f = new Fixture();
+        f.Add("a", Item("1"), Item("2") with { FailOpen = true }, Item("3"));
+
+        for (var run = 1; run <= QuarantineStore.MaxFailedRuns; run++)
+        {
+            var report = await f.Runner().RunAsync([Account("a")]);
+            Assert.Contains(report.Summary.Errors, e => e.Contains("cannot open item"));
+            Assert.Equal(run == QuarantineStore.MaxFailedRuns, File.Exists(f.CursorFile("a")));   // blocked until the item is given up
+        }
+
+        Assert.Contains("\"sourceItemId\":\"2\"", File.ReadAllText(new QuarantineStore(f.Dir.Path).QuarantinePath));   // kept in the list, not lost
+        var next = await f.Runner().RunAsync([Account("a")]);
+        Assert.Empty(next.Summary.Errors);                                           // quarantined: skipped, no error every night
+    }
+
+    /// <summary>Hands out the given messages; <c>Retry</c> marks one from the source's own list of unreadable items.</summary>
+    private sealed class RetrySource(params (string Id, string Folder, bool Retry, Func<Exception>? Fails)[] messages) : IMailSource
+    {
+        public List<string> Opened { get; } = [];
+        public SourceKind Kind => SourceKind.OutlookStore;
+        public SourceCursor CurrentCursor => new("a", "done");
+        public async IAsyncEnumerable<SourceMessage> EnumerateAsync(SourceCursor? cursor, SourceFilter filter,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            await Task.CompletedTask;
+            foreach (var (id, folder, retry, fails) in messages)
+                yield return new SourceMessage(new MessageEnvelope
+                {
+                    AccountId = "a", FolderPath = folder, Source = SourceKind.OutlookStore, SourceItemId = id, Format = MessageFormat.Msg, Subject = id,
+                }, _ =>
+                {
+                    Opened.Add(id);
+                    if (fails is not null) throw fails();
+                    return Task.FromResult<Stream>(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(id + Guid.NewGuid())));   // never the same bytes
+                }, IsRetry: retry);
+        }
+    }
+
+    [Theory]
+    [InlineData("F")]
+    [InlineData("G")]     // moved meanwhile
+    public async Task RetriedItem_ArchivedEarlierInTheSameRun_IsNotOpenedAgain(string folder)
+    {
+        using var f = new Fixture();
+        var src = new RetrySource(("1", "F", false, null), ("1", folder, true, null));
+
+        var report = await f.RunnerFor(new DelegateMailSourceFactory(_ => src)).RunAsync([Account("a")]);   // nothing is written to the source map before the end
+
+        Assert.Equal(["1"], src.Opened);
+        Assert.Equal(1, report.Summary.Added);
+        Assert.Equal(0, report.Summary.Duplicates);
+        Assert.Empty(report.Summary.Errors);
+    }
+
+    [Fact]
+    public async Task RetriedItems_OnlyAnExportFailureOfTheSourceLetsTheCursorBeSaved()
+    {
+        using var f = new Fixture();
+        async Task<RunReport> Run(params (string Id, string Folder, bool Retry, Func<Exception>? Fails)[] messages) =>
+            await f.RunnerFor(new DelegateMailSourceFactory(_ => new RetrySource(messages))).RunAsync([Account("a")]);
+
+        for (var run = 0; run < QuarantineStore.MaxFailedRuns + 1; run++)
+        {
+            var report = await Run(("1", "F", true, () => new IOException("disk full")));
+            Assert.Contains(report.Summary.Errors, e => e.Contains("F [1]: disk full"));
+            Assert.False(File.Exists(f.CursorFile("a")));
+        }
+        for (var run = 0; run < QuarantineStore.MaxFailedRuns; run++)
+        {
+            var report = await Run(Enumerable.Range(0, 30).Select<int, (string, string, bool, Func<Exception>?)>(i => ("r" + i, "F", true, () => new SourceExportException("no export"))).ToArray());
+            Assert.Contains(report.Summary.Errors, e => e.Contains("F [r0]: no export"));
+            Assert.True(File.Exists(f.CursorFile("a")));
+        }
+        Assert.False(File.Exists(new QuarantineStore(f.Dir.Path).QuarantinePath));
+
+        File.Delete(f.CursorFile("a"));                                              // an item that is not from the list: as before
+        await Run(("2", "F", false, () => new SourceExportException("no export")));
+        Assert.False(File.Exists(f.CursorFile("a")));
+    }
+
+    [Fact]
     public async Task SourceGoneWhileOpeningAnItem_IsNotQuarantined_AndTheCursorKeepsTheEarlierItems()
     {
         using var f = new Fixture();

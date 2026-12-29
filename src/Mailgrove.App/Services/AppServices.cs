@@ -16,6 +16,18 @@ public interface ISettingsService
     event EventHandler? Changed;
     /// <summary>Hint from the last save that did not stop it (e.g. the Task Scheduler entry could not be updated); null if none.</summary>
     string? LastWarning { get; }
+
+    /// <summary>
+    /// Set while the schedule is on but the Windows task is missing or starts another program, and was not created again: the text for the
+    /// status bar (it names the two cases differently), with the reason and the hint after a failed fix. Null when all is well.
+    /// </summary>
+    string? ScheduleProblem => null;
+
+    /// <summary>Looks at the Windows task (when the app starts) and creates it again, silently, if it is missing or starts another program.</summary>
+    Task CheckScheduleAsync(CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>The [Fix] button of the status bar: creates the task again from the saved schedule. Null if it worked, otherwise the reason with the hint.</summary>
+    Task<string?> RepairScheduleAsync(CancellationToken ct) => Task.FromResult<string?>(null);
 }
 
 /// <summary>Snapshot of the archive run state, shown in the status bar and tray.</summary>
