@@ -218,6 +218,7 @@ The unchanged original is in the Mailgrove archive and attached to this email.</
   <data name="Source.Drafts.Other" xml:space="preserve"><value>{0:N0} drafts were not archived: {1}</value></data>
   <data name="Source.Skipped.One" xml:space="preserve"><value>{0:N0} Outlook item could not be read and was skipped: {1}</value></data>
   <data name="Source.Skipped.Other" xml:space="preserve"><value>{0:N0} Outlook items could not be read and were skipped: {1}</value></data>
+  <data name="Source.SkipReasons" xml:space="preserve"><value>Why items were skipped: {0}</value></data>
   <data name="Source.OutlookLost" xml:space="preserve"><value>Outlook was closed or stopped responding during the run. The next run continues where this one stopped.</value></data>
   <data name="Source.WrongStore" xml:space="preserve"><value>The Outlook data file that was opened is not the one of this account. Nothing was deleted.</value></data>
   <data name="Status.NoAnswer" xml:space="preserve"><value>No response from the storage location.</value></data>
