@@ -64,7 +64,21 @@ public sealed class PackArchiveStore : IArchiveStore
     private readonly PackReaderCache _packReaders;
 
     private string? _cachedArchiveId;
+    /// <summary>
+    /// The archive this instance works with, once it was seen or created. From then on a location without it (gone, empty, another archive) is an
+    /// outage, never a reason to start a new archive: a run that began with one archive must not end with another one. A location that was
+    /// emptied on purpose is empty when the next run starts, and gets its new archive then.
+    /// </summary>
+    private string? _boundArchiveId;
     private bool _initialized, _disposed;
+    /// <summary>
+    /// The last look at the journal was complete: this instance has read every journal file that is there to its end (or the location holds no
+    /// archive). Only then is what is not known not there. Files that only the local cache vouches for do not count, see <see cref="MissingAsync"/>.
+    /// </summary>
+    private bool _journalRead;
+    /// <summary>Journal files that this instance has read to their end or written itself.</summary>
+    private readonly HashSet<string> _readJournals = new(StringComparer.OrdinalIgnoreCase);
+    private long? _fullReadTriedAt;
 
     private string? _openId;
     private long _openBytes;
@@ -163,6 +177,9 @@ public sealed class PackArchiveStore : IArchiveStore
 
     /// <summary>Test hook for failure injection.</summary>
     internal Action<StoreStage, string>? FaultHook { get; set; }
+
+    /// <summary>Pause before a second look at a pack or journal file that seems to be gone or damaged (see <see cref="LossIsProven"/>).</summary>
+    internal TimeSpan LossRecheckDelay { get; set; } = TimeSpan.FromSeconds(2);
 
     // ------------------------------------------------------------------ Put
 
@@ -293,7 +310,16 @@ public sealed class PackArchiveStore : IArchiveStore
             var batches = ListBatches();
 
             // One archive set id for all copies: an existing one wins, otherwise the set gets a new one with its first copy.
-            var setId = ResolveSetId(targets);
+            string? setId;
+            try { setId = ResolveSetId(targets); }
+            catch (FormatFileMissingException ex)
+            {
+                // Its set id is not known right now. A new one for the other targets could never be joined with it: nothing is written this time.
+                LastFlushError = ex.Message;
+                LastTargetResults = targets.Select(t => new TargetFlushResult(t._targetKey, t._share, true, ex.Message)).ToList();
+                _needsBackfill = true;
+                return;
+            }
             if (targets.Count > 1) setId ??= Guid.NewGuid().ToString("D");
 
             // Always check every target, also with nothing to upload: a flush before a delete pass must notice an outage.
@@ -414,8 +440,10 @@ public sealed class PackArchiveStore : IArchiveStore
     private string BatchPath(string batch) => Path.Combine(_batchDir, batch);
     private string BatchDoneMarker(string batch, string? key = null) => BatchPath(batch) + ".done." + (key ?? _targetKey);
 
-    private string? ResolveSetId(IEnumerable<PackArchiveStore> targets)
+    /// <summary>The set id of the first target that says one, or null. Throws when none does and one of them holds an archive without a visible format.json.</summary>
+    private static string? ResolveSetId(IEnumerable<PackArchiveStore> targets)
     {
+        FormatFileMissingException? hidden = null;
         foreach (var t in targets)
         {
             try
@@ -423,9 +451,10 @@ public sealed class PackArchiveStore : IArchiveStore
                 if (!Directory.Exists(t._share)) continue;
                 if (t.ReadFormatFile() is { } fmt) return fmt.EffectiveSetId;
             }
+            catch (FormatFileMissingException ex) { hidden ??= ex; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { }
         }
-        return null;
+        return hidden is null ? null : throw hidden;
     }
 
     /// <summary>Deletes sealed packs and journal batches that every required target has confirmed (any target, if none is required).</summary>
@@ -715,9 +744,37 @@ public sealed class PackArchiveStore : IArchiveStore
         ArgumentNullException.ThrowIfNull(sha256);
         var confirmed = new HashSet<string>(StringComparer.Ordinal);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
+        OpenPack? open = null;
+        // The pack is there as recorded, and the entry of this message still hashes to its name.
+        async Task<bool> HoldsAsync(Sha256Key key, string packId)
+        {
+            if (PackIntactOnShare(packId))
+            {
+                // Existence and length are not enough: the entry itself must still hash to its name (bit rot, truncated
+                // copy with the right size). Done once per message and process; a mismatch is handled like a lost pack.
+                if (_entryHashVerifiedAt.TryGetValue(key, out var hashedAt) && Environment.TickCount64 - hashedAt < PackCheckTtlMs) return true;
+                if (open?.PackId != packId)
+                {
+                    if (open is not null) await open.DisposeAsync().ConfigureAwait(false);
+                    open = null;
+                    open = TryOpenPack(packId);
+                }
+                if (open is not null && await EntryHashMatchesAsync(open.Zip, key, ct).ConfigureAwait(false))
+                {
+                    _entryHashVerifiedAt[key] = Environment.TickCount64;
+                    return true;
+                }
+                if (open is not null) await open.DisposeAsync().ConfigureAwait(false);
+                open = null;
+            }
+            _packVerifiedAt.Remove(packId);                        // the next look asks the location again
+            return false;
+        }
         try
         {
             EnsureInit();
+            // Pack by pack, so that each one is opened once and not once per message.
+            if (sha256.Count > 1) sha256 = sha256.OrderBy(s => Sha256Key.TryParse(s, out var k) && _known.TryGetValue(k, out var i) ? i : -1).ToList();
             try
             {
                 if (!Directory.Exists(_share)) return confirmed;
@@ -729,33 +786,33 @@ public sealed class PackArchiveStore : IArchiveStore
                     return confirmed;
                 }
 
+                var doubtful = new Dictionary<string, List<(string Sha, Sha256Key Key)>>(StringComparer.Ordinal);   // pack -> messages, the one that failed first
                 foreach (var sha in sha256)
                 {
                     ct.ThrowIfCancellationRequested();
                     if (!Sha256Key.TryParse(sha, out var key)) continue;
                     if (!_known.TryGetValue(key, out var idx) || idx < 0) continue;
                     var packId = _packIds[idx];
-                    if (PackIntactOnShare(packId))
-                    {
-                        // Existence and length are not enough: the entry itself must still hash to its name (bit rot, truncated
-                        // copy with the right size). Done once per message and process; a mismatch is handled like a lost pack.
-                        if (_entryHashVerifiedAt.TryGetValue(key, out var hashedAt) && Environment.TickCount64 - hashedAt < PackCheckTtlMs)
-                        { confirmed.Add(sha); continue; }
-                        if (await EntryHashMatchesAsync(packId, key, ct).ConfigureAwait(false))
-                        {
-                            _entryHashVerifiedAt[key] = Environment.TickCount64;
-                            confirmed.Add(sha);
-                            continue;
-                        }
-                        if (!Directory.Exists(_share)) return confirmed;
-                        _packVerifiedAt.Remove(packId);
-                        InvalidatePack(packId);
-                        continue;
-                    }
-                    // The share vanished between the checks: an outage is not a reset, keep the cache.
-                    if (!Directory.Exists(_share)) return confirmed;
-                    InvalidatePack(packId);
+                    if (doubtful.TryGetValue(packId, out var others)) others.Add((sha, key));
+                    else if (await HoldsAsync(key, packId).ConfigureAwait(false)) confirmed.Add(sha);
+                    else doubtful[packId] = [(sha, key)];
                 }
+                if (doubtful.Count == 0) return confirmed;
+
+                // One look proves nothing: a network drive can say for a moment that a file is not there. What is discarded is archived again, so
+                // look again after a pause (once per call), and discard only what is gone or damaged then as well.
+                await Task.Delay(LossRecheckDelay, ct).ConfigureAwait(false);
+                RequireArchive();
+                var listings = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (packId, messages) in doubtful)
+                    for (var i = 0; i < messages.Count; i++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (await HoldsAsync(messages[i].Key, packId).ConfigureAwait(false)) { confirmed.Add(messages[i].Sha); continue; }
+                        if (i > 0) continue;                       // seen for the first time: not confirmed, and the next check decides
+                        if (LossIsProven(packId, listings)) InvalidatePack(packId);
+                        break;
+                    }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
@@ -765,6 +822,7 @@ public sealed class PackArchiveStore : IArchiveStore
         }
         finally
         {
+            if (open is not null) await open.DisposeAsync().ConfigureAwait(false);
             _gate.Release();
         }
     }
@@ -772,32 +830,68 @@ public sealed class PackArchiveStore : IArchiveStore
     /// <summary>When the zip entry of a message was last hashed on the share (same trust window as <see cref="PackCheckTtlMs"/>).</summary>
     private readonly Dictionary<Sha256Key, long> _entryHashVerifiedAt = new();
 
-    /// <summary>
-    /// Opens the entry of the message in its pack on the share and compares the SHA-256 of its content with the name.
-    /// False: entry missing or hash differs. IO errors propagate (the caller treats them as an outage).
-    /// </summary>
-    private async Task<bool> EntryHashMatchesAsync(string packId, Sha256Key key, CancellationToken ct)
+    private sealed record OpenPack(string PackId, FileStream File, ZipArchive Zip) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            Zip.Dispose();
+            await File.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The pack on the share, freshly opened. Null: its name or its ZIP directory is damaged. IO errors propagate (the caller treats them as an outage).</summary>
+    private OpenPack? TryOpenPack(string packId)
     {
         string path;
         try { path = PackPath(packId); }
-        catch (InvalidDataException) { return false; }
-        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+        catch (InvalidDataException) { return null; }
+        var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
             BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        ZipArchive zip;
-        try { zip = new ZipArchive(fs, ZipArchiveMode.Read, leaveOpen: true); }
-        catch (InvalidDataException) { return false; }
-        using (zip)
+        try { return new OpenPack(packId, fs, new ZipArchive(fs, ZipArchiveMode.Read, leaveOpen: true)); }
+        catch (InvalidDataException) { fs.Dispose(); return null; }
+        catch { fs.Dispose(); throw; }
+    }
+
+    /// <summary>Compares the SHA-256 of the message's entry with its name. False: entry missing or hash differs. IO errors propagate (an outage).</summary>
+    private static async Task<bool> EntryHashMatchesAsync(ZipArchive zip, Sha256Key key, CancellationToken ct)
+    {
+        var hex = key.ToHex();
+        try
         {
-            var hex = key.ToHex();
             var entry = zip.GetEntry(hex + ".eml") ?? zip.GetEntry(hex + ".msg");
             if (entry is null) return false;
-            try
+            await using var s = entry.Open();
+            var hash = await SHA256.HashDataAsync(s, ct).ConfigureAwait(false);
+            return Sha256Key.FromBytes(hash) == key;
+        }
+        catch (InvalidDataException) { return false; }   // damaged directory or deflate stream
+    }
+
+    public async Task<IReadOnlySet<string>?> MissingAsync(IReadOnlyCollection<string> sha256, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(sha256);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            EnsureInit();
+            HashSet<string> Unknown() => sha256.Where(s => !(Sha256Key.TryParse(s, out var key) && _known.ContainsKey(key))).ToHashSet(StringComparer.Ordinal);
+            var missing = Unknown();
+            if (missing.Count == 0 || _journalRead) return missing;
+
+            // So far this is only what the local cache and an incomplete look say. Missing mails are archived again, so all journal files that are
+            // there must have been read to their end first. Tried once in a while, never per message.
+            if (_fullReadTriedAt is null || Environment.TickCount64 - _fullReadTriedAt >= PackCheckTtlMs)
             {
-                await using var s = entry.Open();
-                var hash = await SHA256.HashDataAsync(s, ct).ConfigureAwait(false);
-                return Sha256Key.FromBytes(hash) == key;
+                _fullReadTriedAt = Environment.TickCount64;
+                try { SyncJournalCore(null, ct, full: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { }
+                missing = Unknown();
             }
-            catch (InvalidDataException) { return false; }   // damaged deflate stream
+            return missing.Count > 0 && !_journalRead ? null : missing;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -857,6 +951,32 @@ public sealed class PackArchiveStore : IArchiveStore
         }
         _packVerifiedAt[packId] = Environment.TickCount64;
         return true;
+    }
+
+    /// <summary>
+    /// After a second look failed as well: is the pack (or its journal file) really gone or damaged? Only when the folders can be listed and the
+    /// listing says the same as the question for the single file. A folder that cannot be listed throws (an outage).
+    /// </summary>
+    private bool LossIsProven(string packId, Dictionary<string, HashSet<string>> listings)
+    {
+        bool Listed(params string[] parts)
+        {
+            var dir = _share;
+            foreach (var part in parts)
+            {
+                if (!listings.TryGetValue(dir, out var names))
+                    listings[dir] = names = Directory.EnumerateFileSystemEntries(dir).Select(e => Path.GetFileName(e)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (!names.Contains(part)) return false;
+                dir = Path.Combine(dir, part);
+            }
+            return true;
+        }
+        var path = PackPath(packId);
+        var there = Listed("packs", Path.GetFileName(Path.GetDirectoryName(path)!), Path.GetFileName(path));
+        if (there != File.Exists(path)) return false;
+        if (!there) return true;
+        return !(_packInfo.TryGetValue(packId, out var meta) && meta.JournalKey is { } journal)
+               || Listed(["journal", .. journal.Split('/')]) == File.Exists(Path.Combine(_share, "journal", journal));
     }
 
     /// <summary>The pack (or its journal) is gone from a reachable share: its messages are no longer durable and get stored again.</summary>
@@ -1253,6 +1373,7 @@ public sealed class PackArchiveStore : IArchiveStore
     {
         foreach (var k in _known.Where(kv => kv.Value >= 0).Select(kv => kv.Key).ToList()) _known.Remove(k);
         _seenJournals.Clear();
+        _readJournals.Clear();
         _packInfo.Clear();
         _invalidPacks.Clear();
         _packVerifiedAt.Clear();
@@ -1475,12 +1596,13 @@ public sealed class PackArchiveStore : IArchiveStore
     {
         // A share that belongs to another archive (other set id) is never mixed in: nothing is created or written there.
         var existing = ReadFormatFile();
+        if (_boundArchiveId is not null) RequireArchive(existing);
         if (existing is not null && setId is not null && !string.Equals(existing.EffectiveSetId, setId, StringComparison.Ordinal))
             throw new InvalidDataException(Loc.Format("Store.ForeignArchive", _share));
 
-        Directory.CreateDirectory(Path.Combine(_share, "packs"));
-        Directory.CreateDirectory(Path.Combine(_share, "journal"));
-        Directory.CreateDirectory(Path.Combine(_share, "verify"));
+        StorageFolder.CreateBelow(_share, "packs");
+        StorageFolder.CreateBelow(_share, "journal");
+        StorageFolder.CreateBelow(_share, "verify");
 
         var fmt = existing;
         if (fmt is null)
@@ -1500,7 +1622,32 @@ public sealed class PackArchiveStore : IArchiveStore
             try { WriteNewFile(readme, new UTF8Encoding(true).GetBytes(Loc.Get("Store.Readme").ReplaceLineEndings("\r\n"))); }
             catch (IOException) when (File.Exists(readme)) { }
         }
+        _boundArchiveId = fmt.ArchiveId ?? "";
         return fmt.ArchiveId;
+    }
+
+    /// <summary>
+    /// Before anything is created in the location (once per pack and per journal file, never per message): the location is there and holds the
+    /// archive this instance works with. Otherwise it is an outage: what is staged stays staged and nothing is confirmed.
+    /// </summary>
+    private void RequireArchive() => RequireArchive(ReadFormatFile());
+
+    private void RequireArchive(FormatInfo? found)
+    {
+        if (found is not null && string.Equals(found.ArchiveId ?? "", _boundArchiveId, StringComparison.Ordinal)) return;
+        throw new DirectoryNotFoundException(Loc.Format(Directory.Exists(_share) ? "Store.ArchiveGone" : "Store.TargetUnreachable", _share));
+    }
+
+    /// <summary>
+    /// This PC has already worked with an archive in this folder. When the folder is missing now, it was moved, renamed or is offline, and must
+    /// not be created again. False after the folder was found empty (the archive was given up).
+    /// </summary>
+    public static bool KnowsArchive(string sharePath, string localDataDir)
+    {
+        var meta = Path.Combine(localDataDir, "state", PathKey(sharePath), "meta.json");
+        try { return File.Exists(meta) && !string.IsNullOrEmpty(JsonSerializer.Deserialize<CacheMeta>(File.ReadAllText(meta), StoreJson.Options)?.ArchiveId); }
+        catch (JsonException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }   // in use right now: rather not create anything
     }
 
     private static void WriteNewFile(string path, byte[] content)
@@ -1514,10 +1661,18 @@ public sealed class PackArchiveStore : IArchiveStore
         File.Move(tmp, path); // never overwrites
     }
 
+    /// <summary>The location holds packs or journal files, but its format.json is not there or cannot be seen right now.</summary>
+    private sealed class FormatFileMissingException(string message) : IOException(message);
+
+    /// <summary>
+    /// format.json of the location, or null when there is no archive (yet). It is written before the first pack and journal file, so without it none
+    /// of them can be there: if there are any, the archive is only not completely visible and must not be taken for an empty folder (throws).
+    /// </summary>
     private FormatInfo? ReadFormatFile()
     {
         var path = Path.Combine(_share, "format.json");
-        if (!File.Exists(path)) return null;
+        if (!File.Exists(path))
+            return HasFiles("journal", ".jsonl") || HasFiles("packs", ".zip") ? throw new FormatFileMissingException(Loc.Format("Store.FormatMissing", _share)) : null;
         FormatInfo? fmt;
         try { fmt = JsonSerializer.Deserialize<FormatInfo>(File.ReadAllText(path), StoreJson.Options); }
         catch (JsonException ex) { throw new InvalidDataException(Loc.Format("Store.FormatUnreadable", ex.Message)); }
@@ -1528,12 +1683,20 @@ public sealed class PackArchiveStore : IArchiveStore
         return fmt;
     }
 
+    private bool HasFiles(string folder, string extension)
+    {
+        var dir = Path.Combine(_share, folder);
+        return Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any(f => f.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>
     /// Reads journal files we have not seen yet and records sha -> pack. Throws IOException if the share is unreachable.
     /// <paramref name="archiveIdHint"/> is only used to skip a second read of format.json.
+    /// <paramref name="full"/>: also reads the files that only the local cache knows as read.
     /// </summary>
-    private void SyncJournalCore(string? archiveIdHint, CancellationToken ct)
+    private void SyncJournalCore(string? archiveIdHint, CancellationToken ct, bool full = false)
     {
+        _journalRead = false;
         if (!Directory.Exists(_share)) throw new DirectoryNotFoundException(Loc.Format("Store.TargetUnreachable", _share));
 
         var archiveId = archiveIdHint;
@@ -1545,10 +1708,12 @@ public sealed class PackArchiveStore : IArchiveStore
                 // Share exists but holds no archive (yet): a cached "durable" state would be a lie.
                 if (_known.Values.Any(v => v >= 0) || _seenJournals.Count > 0) ResetCache();
                 SetCachedArchiveId(null);
+                _journalRead = true;
                 return;
             }
             archiveId = fmt.ArchiveId ?? "";
         }
+        _boundArchiveId ??= archiveId;
 
         if (!string.Equals(_cachedArchiveId, archiveId, StringComparison.Ordinal))
         {
@@ -1560,9 +1725,11 @@ public sealed class PackArchiveStore : IArchiveStore
         var root = Path.Combine(_share, "journal");
         if (!Directory.Exists(root)) return;
 
-        foreach (var (path, key) in ListJournalFiles(root))
+        var files = ForgetLostJournals(root, ListJournalFiles(root));
+        foreach (var (path, key) in files)
         {
-            if (_seenJournals.Contains(key)) continue;
+            var seen = _seenJournals.Contains(key);
+            if (seen && (!full || _readJournals.Contains(key))) continue;
             ct.ThrowIfCancellationRequested();
 
             var cacheLines = new List<string>();
@@ -1576,12 +1743,49 @@ public sealed class PackArchiveStore : IArchiveStore
                 if (!Sha256Key.TryParse(ev.Sha256, out var sk)) throw new InvalidDataException(Loc.Format("Store.JournalBadHash", key, lineNo));
                 if (!PackIdPattern.IsMatch(ev.PackId)) throw new InvalidDataException(Loc.Format("Store.JournalBadPackId", key, lineNo));
                 if (_invalidPacks.Contains(ev.PackId)) continue;     // found missing earlier: do not trust the journal for it
+                if (seen && _known.TryGetValue(sk, out var held) && held >= 0) continue;
                 _known[sk] = PackIndex(ev.PackId);
                 cacheLines.Add(sk.ToHex() + " " + ev.PackId);
                 RememberPack(ev.PackId, -1, key);
             }
-            MarkJournalSeen(key, cacheLines);
+            // Every journal file ends with a line end. Without one it was cut off, and nobody knows what is missing: use what it says, but look again.
+            if (!EndsWithLineEnd(path)) continue;
+            if (!seen || cacheLines.Count > 0) MarkJournalSeen(key, cacheLines);
+            _readJournals.Add(key);
         }
+        _journalRead = files.All(f => _readJournals.Contains(f.Key));
+    }
+
+    private static bool EndsWithLineEnd(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        if (fs.Length == 0) return false;
+        fs.Seek(-1, SeekOrigin.End);
+        return fs.ReadByte() == '\n';
+    }
+
+    /// <summary>
+    /// Journal files are never deleted. One that was read before and is gone means that the location was restored from an older state: the packs it
+    /// announced do not count any more, exactly like a pack that <see cref="VerifyDurableOnShareAsync"/> finds missing, and like there one look is
+    /// not enough. Uses the listing that the caller has made anyway; returns it, or the newer one of the second look.
+    /// </summary>
+    private List<(string Path, string Key)> ForgetLostJournals(string root, List<(string Path, string Key)> files)
+    {
+        HashSet<string> Lost()
+        {
+            var present = files.Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return _seenJournals.Where(k => !present.Contains(k) && !File.Exists(Path.Combine(root, k.Replace('/', '\\')))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        if (_seenJournals.Count == 0 || Lost().Count == 0) return files;
+        Thread.Sleep(LossRecheckDelay);
+        RequireArchive();
+        files = ListJournalFiles(root);
+        var lost = Lost();
+        if (lost.Count == 0) return files;
+        foreach (var pack in _packInfo.Where(p => p.Value.JournalKey is { } j && lost.Contains(j)).Select(p => p.Key).ToList()) InvalidatePack(pack);
+        _seenJournals.ExceptWith(lost);
+        File.WriteAllLines(Path.Combine(_stateDir, "journal-seen.txt"), _seenJournals, Utf8NoBom);
+        return files;
     }
 
     private void SetCachedArchiveId(string? id)
@@ -1595,8 +1799,7 @@ public sealed class PackArchiveStore : IArchiveStore
     {
         Directory.CreateDirectory(_stateDir);
         if (lookupLines.Count > 0) File.AppendAllLines(Path.Combine(_stateDir, "lookup.txt"), lookupLines, Utf8NoBom);
-        File.AppendAllLines(Path.Combine(_stateDir, "journal-seen.txt"), [key], Utf8NoBom);
-        _seenJournals.Add(key);
+        if (_seenJournals.Add(key)) File.AppendAllLines(Path.Combine(_stateDir, "journal-seen.txt"), [key], Utf8NoBom);
     }
 
     private static JournalEvent ParseJournalLine(string line, string path, int lineNo)
@@ -1663,10 +1866,10 @@ public sealed class PackArchiveStore : IArchiveStore
 
     private string WriteJournal(IReadOnlyList<JournalEvent> events)
     {
+        RequireArchive();
         var now = NextJournalTime(_share);
         var month = now.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-        var dir = Path.Combine(_share, "journal", month);
-        Directory.CreateDirectory(dir);
+        var dir = StorageFolder.CreateBelow(_share, "journal", month);
         var stamp = now.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
         string name, final;
         var seq = 1;
@@ -1715,6 +1918,7 @@ public sealed class PackArchiveStore : IArchiveStore
         }
         // Our own journal is already reflected in memory; remember it so it is not re-read.
         MarkJournalSeen(journalKey, lookupLines);
+        _readJournals.Add(journalKey);
         // Local files of the sealed packs stay until every required target has them (ReleaseStaging).
     }
 
@@ -1740,9 +1944,10 @@ public sealed class PackArchiveStore : IArchiveStore
             }
         }
 
+        RequireArchive();
         var (packId, final) = ChooseNewPackId();
         var tmp = final + ".tmp";
-        Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+        StorageFolder.CreateBelow(_share, "packs", Path.GetFileName(Path.GetDirectoryName(final)!));
 
         try
         {
@@ -1976,8 +2181,8 @@ public sealed class PackArchiveStore : IArchiveStore
     {
         try
         {
-            var dir = Path.Combine(_share, "verify");
-            Directory.CreateDirectory(dir);
+            if (_boundArchiveId is not null) RequireArchive();
+            var dir = StorageFolder.CreateBelow(_share, "verify");
             var obj = new
             {
                 timestamp = DateTimeOffset.UtcNow,
@@ -1993,7 +2198,7 @@ public sealed class PackArchiveStore : IArchiveStore
             File.WriteAllText(tmp, JsonSerializer.Serialize(obj, StoreJson.IndentedOptions) + "\n", Utf8NoBom);
             File.Move(tmp, path, overwrite: true); // the only file on the share that is replaced
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             // Verify result is still returned to the caller; the status file is best effort.
         }

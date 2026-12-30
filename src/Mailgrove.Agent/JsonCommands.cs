@@ -48,6 +48,7 @@ public static class JsonCommands
             return Loc.Format("Cli.LimitRange", MaxLimit);
         if (!TryDate(cmd.Option("from"), false, out var from)) return Loc.Get("Cli.FromDate");
         if (!TryDate(cmd.Option("to"), true, out var to)) return Loc.Get("Cli.ToDate");
+        if (SearchOperators.InvalidDates(cmd.Positional) is { Count: > 0 } bad) return Loc.Format("Search.BadDate", bad[0]);
         query = new SearchQuery
         {
             Text = cmd.Positional ?? "",
@@ -61,14 +62,13 @@ public static class JsonCommands
         return null;
     }
 
-    /// <summary>Same day rules as the app: the end date is inclusive (exclusive bound = next day 00:00 local time).</summary>
+    /// <summary>Same day rules as the app: the end date is inclusive (up to its last second, local time).</summary>
     private static bool TryDate(string? text, bool endInclusive, out DateTimeOffset? value)
     {
         value = null;
         if (string.IsNullOrWhiteSpace(text)) return true;
-        if (!DateTime.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) return false;
-        if (endInclusive) d = d.AddDays(1);
-        value = new DateTimeOffset(d, TimeZoneInfo.Local.GetUtcOffset(d));
+        if (!SearchOperators.TryParseDay(text, out var d)) return false;
+        value = endInclusive ? SearchOperators.DayEnd(d) : SearchOperators.DayStart(d);
         return true;
     }
 
@@ -76,7 +76,7 @@ public static class JsonCommands
     /// <paramref name="indexProblem"/>: non-null text when the index cannot be used (file missing); it is reported as
     /// <c>index-missing</c> without opening (and thereby creating) the database.
     /// </summary>
-    public static async Task<int> SearchAsync(ParsedCommand cmd, Func<ISearchIndex> openIndex, string? indexProblem, TextWriter output, CancellationToken ct)
+    public static async Task<int> SearchAsync(ParsedCommand cmd, Func<ISearchIndex> openIndex, string? indexProblem, TextWriter output, CancellationToken ct, string? note = null)
     {
         var problem = TryBuildQuery(cmd, DefaultLimit, out var query);
         if (problem is not null) return Fail(output, Codes.Usage, problem, 2);
@@ -107,6 +107,7 @@ public static class JsonCommands
                 total = result.TotalCount,
                 shown = hits.Count,
                 elapsedMs = (long)Math.Round(result.Elapsed.TotalMilliseconds),
+                note,   // something to know about the hits (the archive was replaced, the index still has the old one), or null
                 hits,
             }, Json));
             return 0;

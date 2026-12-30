@@ -58,7 +58,7 @@ public sealed partial class OnboardingView : UserControl
     public string StepText(int number) => L10n.Format("Onb.StepOf", number, OnboardingViewModel.StepCount);
 
     public Brush StepBrush(int current, int index) => (Brush)Application.Current.Resources[
-        index == current ? "TextFillColorPrimaryBrush" : index < current ? "MailgroveSuccessBrush" : "TextFillColorTertiaryBrush"];
+        index == current ? "TextFillColorPrimaryBrush" : index < current ? "MailgroveSuccessBrush" : "TextFillColorSecondaryBrush"];
 
     public FontWeight StepWeight(int current, int index) => index == current ? FontWeights.SemiBold : FontWeights.Normal;
 

@@ -26,17 +26,28 @@ public static class PstAnalyzer
         var folders = 0;
         var sampled = 0;
         var sampleTime = TimeSpan.Zero;
+        // U6: which addresses do the mails point to? Headers only, a few hundred items of each kind are enough.
+        var sentSenders = new Dictionary<string, int>(StringComparer.Ordinal);
+        var receivedTo = new Dictionary<string, int>(StringComparer.Ordinal);
+        int sentLooked = 0, receivedLooked = 0;
 
         foreach (var (folder, path) in PstFileSource.WalkFolders(handle.File.RootFolder, ""))
         {
             ct.ThrowIfCancellationRequested();
             if (PstFolderFilter.IsDeletedItems(path)) continue;   // an import skips them too
             long inFolder = 0;
+            var sentFolder = PstFolderFilter.IsSentItems(path);
             foreach (var message in folder.Messages)
             {
                 ct.ThrowIfCancellationRequested();
                 if (!PstMessageInfo.IsMailLike(message)) continue;
                 inFolder++;
+                if (sentFolder && sentLooked < EvidenceSampleSize) { sentLooked++; Count(sentSenders, PstMessageInfo.SenderAddress(message)); }
+                else if (!sentFolder && receivedLooked < EvidenceSampleSize)
+                {
+                    receivedLooked++;
+                    foreach (var a in PstMessageInfo.RecipientAddresses(message).Distinct(StringComparer.Ordinal)) Count(receivedTo, a);
+                }
                 if (sampled >= sampleSize) continue;
                 var sw = Stopwatch.StartNew();
                 using (PstEmlBuilder.Export(message, "analysis")) { }
@@ -46,6 +57,16 @@ public static class PstAnalyzer
             }
             if (inFolder > 0) { folders++; mails += inFolder; }
         }
-        return new PstAnalysis(mails, bytes, folders, sampled, sampleTime);
+        return new PstAnalysis(mails, bytes, folders, sampled, sampleTime)
+        {
+            Evidence = new AddressEvidence(sentSenders, sentLooked, receivedTo, receivedLooked),
+        };
+    }
+
+    private const int EvidenceSampleSize = 500;
+
+    private static void Count(Dictionary<string, int> counts, string? address)
+    {
+        if (AddressDetection.Clean(address) is { } a) counts[a] = counts.GetValueOrDefault(a) + 1;
     }
 }

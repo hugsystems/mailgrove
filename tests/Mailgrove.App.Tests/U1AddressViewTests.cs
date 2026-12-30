@@ -144,7 +144,7 @@ public sealed class U1AddressViewTests
         await vm.InitializeAsync();
 
         var container = Assert.Single(vm.FolderRoots, f => f.IsContainer);
-        Assert.Equal(["alt-2019.pst", "irgendwas.pst"], container.Children.Select(c => c.Name).ToArray());   // the PST file names
+        Assert.Equal(["PST import alt-2019", "PST import irgendwas"], container.Children.Select(c => c.Name).ToArray());   // "PST import <file name>"
         Assert.DoesNotContain(vm.FolderRoots, f => f.AccountId == FakeData.Pst2019Id);
         // "Imports" itself is no search scope
         vm.SelectedFolder = container;

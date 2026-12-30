@@ -119,6 +119,7 @@ namespace Mailgrove.Agent.Commands
                 {
                     var exit = await AgentProgram.StatusCommand(ctx.Settings, view, ctx.Out, ctx.Ct);
                     ctx.Out.WriteLine(ScheduleLine(await ScheduleHealthAsync(ctx)));
+                    if (ArchiveChangeNotice.Text(ctx.Settings.LocalDataDir) is { } note) ctx.Out.WriteLine(note);
                     return exit;
                 }
                 finally { if (view is not null) await view.DisposeAsync(); }
@@ -143,6 +144,7 @@ namespace Mailgrove.Agent.Commands
                 storages = states.Select(CopyView).ToList(),
                 lastRuns = history.Select(RunsListCommand.RunView).ToList(),
                 deletePaused = DeletePause.IsActive(ctx.Settings.LocalDataDir),
+                archiveChangedAt = ArchiveChangeNotice.Read(ctx.Settings.LocalDataDir)?.NoticedAt,
                 schedule = new
                 {
                     mode = ctx.Settings.Schedule.Mode.ToString().ToLowerInvariant(),

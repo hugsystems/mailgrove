@@ -47,7 +47,8 @@ public sealed class FolderItem
             CountText = Formatting.Count(n.MessageCount),
             Glyph = isRoot ? (groupId is null ? "" : groupId.StartsWith("addr:", StringComparison.Ordinal) ? AddressGlyph : "\uE902") : "",
         };
-        foreach (var c in n.Children) item.Children.Add(FromNode(c, false, groupId));
+        // a child without a folder path is a source below an address (IMAP account, Outlook store, import): a node of its own with its own folders
+        foreach (var c in n.Children) item.Children.Add(c.FolderPath.Length == 0 ? FromNode(c, true) : FromNode(c, false, groupId));
         return item;
     }
 }

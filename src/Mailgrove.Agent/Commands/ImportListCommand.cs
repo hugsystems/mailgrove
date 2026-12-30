@@ -1,5 +1,6 @@
 using Mailgrove.Agent.Cli;
 using Mailgrove.Composition;
+using Mailgrove.Contracts;
 using Mailgrove.Localization;
 
 namespace Mailgrove.Agent.Commands;
@@ -13,13 +14,13 @@ public sealed class ImportListCommand : CliCommand
     {
         var imports = ctx.Settings.Imports.Select(i => new
         {
-            id = i.Id, name = i.DisplayName, file = i.PstFilePath, address = i.EmailAddress,
+            id = i.Id, name = i.DisplayName, file = i.PstFilePath, address = i.EmailAddress, addresses = i.AllAddresses,
             lastImportedAt = i.LastImportedAt,
         }).ToList();
         return Task.FromResult(ctx.Emit(new { imports }, o =>
         {
             if (imports.Count == 0) { o.WriteLine(Loc.Get("Cli2.NoImports")); return; }
-            foreach (var i in imports) o.WriteLine($"{i.id}  {i.name}  {i.address ?? Loc.Get("Addr.OtherSources")}");
+            foreach (var i in imports) o.WriteLine($"{i.id}  {i.name}  {(i.addresses.Count == 0 ? Loc.Get("Addr.OtherSources") : AddressGroups.JoinList(i.addresses))}");
         }));
     }
 }
@@ -39,7 +40,10 @@ public sealed class ImportRemoveCommand : CliCommand
         {
             var change = ConfigurationEdits.RemoveImport(ctx.Settings, ctx.Positional(0));
             var id = ctx.Positional(0);
-            return Task.FromResult(ctx.Apply(change, new { removed = id }, o => o.WriteLine(Loc.Format("Cli2.ImportRemoved", id))));
+            var code = ctx.Apply(change, new { removed = id }, o => o.WriteLine(Loc.Format("Cli2.ImportRemoved", id)));
+            // an import that is removed from the settings leaves the queue too (it would fail at its turn)
+            if (code == ExitCodes.Ok && !ctx.Flag("dry-run")) new Mailgrove.Engine.ImportQueueStore(ctx.Settings.LocalDataDir).Remove(id);
+            return Task.FromResult(code);
         }
         catch (ConfigurationException ex) { return Task.FromResult(ctx.Fail(ex)); }
     }

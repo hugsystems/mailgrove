@@ -22,7 +22,7 @@ public sealed partial class SettingsPage : Page
         PstImportHint.Text = SettingsViewModel.PstImportHint;
         OutlookHint.Text = SettingsViewModel.OutlookHint;
         ViewModel.Gobd.ConfirmTurnOn = async text =>
-            await ConfirmAsync(ViewModel.Gobd.Title, text, ViewModel.Gobd.TurnOnText, danger: true) == ContentDialogResult.Primary;
+            await ConfirmAsync(ViewModel.Gobd.Title, text, ViewModel.Gobd.TurnOnText) == ContentDialogResult.Primary;
         Loaded += (_, _) =>
         {
             LoadUpdateSettings();
@@ -48,7 +48,7 @@ public sealed partial class SettingsPage : Page
             }
             // --storage-dialog (only with --demo): opens "Add storage location" and runs test and analysis (screenshots).
             if (App.StartArgs.ContainsKey("storage-dialog")) _ = ShowStorageDialogAsync(null, demo: true);
-            // --dialog imap|imap-edit|remove-account|remove-import|retention-confirm|choose-store (only with --demo): opens that dialog (screenshots).
+            // --dialog imap|imap-edit|remove-account|remove-import|remove-storage|retention-confirm|retention-permanent|retention-one-copy|choose-store|update (only with --demo): opens that dialog (screenshots).
             if (App.StartArgs.TryGetValue("dialog", out var demoDialog)) _ = ShowDemoDialogAsync(demoDialog);
             // --import-dialog analysis|progress|result (only with --demo): opens the import dialog in that state (screenshots).
             if (App.StartArgs.TryGetValue("import-dialog", out var importStage))
@@ -110,14 +110,13 @@ public sealed partial class SettingsPage : Page
     private void SelectAllRetention_Click(object sender, RoutedEventArgs e) => RetentionList.SelectAll();
     private void SelectNoRetention_Click(object sender, RoutedEventArgs e) => RetentionList.SelectedItems.Clear();
 
-    private async Task<ContentDialogResult> ConfirmAsync(string title, string text, string primary, bool danger)
+    private async Task<ContentDialogResult> ConfirmAsync(string title, string text, string primary)
     {
         var dlg = DialogLayout.Apply(new ContentDialog
         {
             XamlRoot = Root, Title = title, Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = primary, CloseButtonText = L10n.Get("Common.Cancel"), DefaultButton = ContentDialogButton.Close,
         });
-        if (danger) dlg.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"];
         return await dlg.ShowAsync();
     }
 
@@ -141,7 +140,7 @@ public sealed partial class SettingsPage : Page
                    "\n\n" + RetentionEditor.CopyText(copies);
         var r = copies.NeedsWarning
             ? await ConfirmWithSecondAsync(L10n.Get("Retention.ConfirmTitle"), text, L10n.Get("Retention.ConfirmButton"), L10n.Get("Retention.AddSecondLocation"))
-            : await ConfirmAsync(L10n.Get("Retention.ConfirmTitle"), text, L10n.Get("Retention.ConfirmButton"), true);
+            : await ConfirmAsync(L10n.Get("Retention.ConfirmTitle"), text, L10n.Get("Retention.ConfirmButton"));
         if (r == ContentDialogResult.Primary) editor.DeleteFromSource = true;
         else { _suppress = true; DeleteToggle.IsOn = false; _suppress = false; }
         // "Add a second storage location": the switch stays off, the storage dialog opens.
@@ -157,6 +156,9 @@ public sealed partial class SettingsPage : Page
             PrimaryButtonText = primary, SecondaryButtonText = secondary, CloseButtonText = L10n.Get("Common.Cancel"),
             DefaultButton = ContentDialogButton.Secondary,
         });
+        // wide enough for the full text of the longest of the three equal buttons ("Add a second storage location")
+        dlg.Resources["ContentDialogMaxWidth"] = 800.0;
+        ((TextBlock)dlg.Content).MinWidth = 720;
         return await dlg.ShowAsync();
     }
 
@@ -176,7 +178,7 @@ public sealed partial class SettingsPage : Page
                 if (add == ContentDialogResult.Secondary) await ShowStorageDialogAsync(null);
                 return;
             }
-            var r = await ConfirmAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermBody"), L10n.Get("Retention.PermButton"), true);
+            var r = await ConfirmAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermBody"), L10n.Get("Retention.PermButton"));
             if (r != ContentDialogResult.Primary) { _suppress = true; DeleteMode.SelectedIndex = 0; _suppress = false; return; }
         }
         editor.PermanentDelete = permanent;
@@ -233,7 +235,7 @@ public sealed partial class SettingsPage : Page
     {
         if (((FrameworkElement)sender).Tag is not StorageItem item) return;
         var r = await ConfirmAsync(StorageTexts.RemoveTitle, StorageTexts.RemoveText(item.DisplayName, !string.IsNullOrEmpty(item.CredentialTarget)),
-            L10n.Get("Storage.RemoveButton"), true);
+            L10n.Get("Storage.RemoveButton"));
         if (r == ContentDialogResult.Primary) ViewModel.RemoveStorage(item);
     }
 
@@ -263,7 +265,7 @@ public sealed partial class SettingsPage : Page
         // IMAP server as a storage target (package A3): all server fields like an IMAP account, plus the base folder.
         var imapForm = existing is { Kind: StorageKind.Imap } ? ViewModel.EditFormFor(existing) : new ImapAccountForm();
         var imapView = new ImapAccountFormView { Form = imapForm, ShowBaseFolder = true };
-        var imapHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] };
+        var imapHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
         void SyncImapHint() => imapHint.Text = L10n.Format("Dialog.ImapHint", imapForm.BaseFolder.Trim().Length > 0 ? imapForm.BaseFolder.Trim() : "Mailgrove");
         SyncImapHint();
         var imapPanel = new StackPanel { Spacing = DialogLayout.FieldSpacing, Children = { imapView, imapHint } };
@@ -281,7 +283,7 @@ public sealed partial class SettingsPage : Page
         var useCred = new CheckBox { Content = L10n.Get("Dialog.UseCredentials"), IsChecked = !string.IsNullOrEmpty(existing?.CredentialTarget) };
         var user = new TextBox { Header = L10n.Get("Dialog.User"), PlaceholderText = L10n.Get("Dialog.UserPlaceholder"), Text = existing is null ? "" : ViewModel.StoredUser(existing) ?? "" };
         var pass = new PasswordBox { Header = L10n.Get("Dialog.Password"), PlaceholderText = editing && !string.IsNullOrEmpty(existing!.CredentialTarget) ? L10n.Get("Dialog.PasswordSaved") : "" };
-        var credNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+        var credNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
             Text = L10n.Get("Dialog.CredNote") };
         var credPanel = new StackPanel { Spacing = DialogLayout.FieldSpacing, Children = { user, pass, credNote } };
         var required = new CheckBox { Content = L10n.Get("Dialog.Required"), IsChecked = existing?.Required ?? existing is null };
@@ -298,12 +300,12 @@ public sealed partial class SettingsPage : Page
         var testStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Visibility = Visibility.Collapsed };
         var analysisPanel = new Border
         {
-            Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(6), Padding = new Thickness(14), BorderThickness = new Thickness(1),
+            Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(4), Padding = new Thickness(16), BorderThickness = new Thickness(1),
             BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
         };
         var analysisHeading = new TextBlock { Text = L10n.Get("Dialog.Analysis"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-        var analysisGrid = new Grid { ColumnSpacing = 12, RowSpacing = 6 };
-        analysisGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+        var analysisGrid = new Grid { ColumnSpacing = 12, RowSpacing = 8 };
+        analysisGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(184) });
         analysisGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var warning = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"], Visibility = Visibility.Collapsed };
         var confirmSpace = new CheckBox { Content = StorageAnalysisViewModel.ConfirmSpaceText, Visibility = Visibility.Collapsed };
@@ -432,7 +434,7 @@ public sealed partial class SettingsPage : Page
                 else if (result.Analysis is { } a)
                 {
                     testStatus.Foreground = (Brush)Application.Current.Resources["MailgroveSuccessBrush"];
-                    testStatus.Text = "✓ " + L10n.Get("Onb.ConnectionOk");
+                    testStatus.Text = L10n.Get("Onb.ConnectionOk");
                     ShowAnalysis(new StorageAnalysisViewModel(a));
                 }
                 else
@@ -579,7 +581,7 @@ public sealed partial class SettingsPage : Page
     private async Task RemoveAccount_ClickAsync(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is not AccountItem a) return;
-        var r = await ConfirmAsync(L10n.Get("Account.RemoveTitle"), L10n.Format("Account.RemoveBody", a.DisplayName), L10n.Get("Account.RemoveButton"), true);
+        var r = await ConfirmAsync(L10n.Get("Account.RemoveTitle"), L10n.Format("Account.RemoveBody", a.DisplayName), L10n.Get("Account.RemoveButton"));
         if (r == ContentDialogResult.Primary) ViewModel.RemoveAccount(a);
     }
 
@@ -609,7 +611,7 @@ public sealed partial class SettingsPage : Page
         var note = new TextBlock
         {
             Text = editing ? L10n.Get("Dialog.PwdKeep") : L10n.Get("Dialog.PwdStored"),
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], TextWrapping = TextWrapping.Wrap,
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], TextWrapping = TextWrapping.Wrap,
         };
         var dlg = new ContentDialog
         {
@@ -690,15 +692,21 @@ public sealed partial class SettingsPage : Page
                 if (ViewModel.Accounts.FirstOrDefault(a => a.IsImap) is { } imap) await ShowImapDialogAsync(ViewModel.EditFormFor(imap), editing: true);
                 break;
             case "remove-account":
-                if (ViewModel.Accounts.FirstOrDefault() is { } a) await ConfirmAsync(L10n.Get("Account.RemoveTitle"), L10n.Format("Account.RemoveBody", a.DisplayName), L10n.Get("Account.RemoveButton"), true);
+                if (ViewModel.Accounts.FirstOrDefault() is { } a) await ConfirmAsync(L10n.Get("Account.RemoveTitle"), L10n.Format("Account.RemoveBody", a.DisplayName), L10n.Get("Account.RemoveButton"));
                 break;
             case "remove-import":
-                if (ViewModel.Imports.FirstOrDefault() is { } i) await ConfirmAsync(L10n.Get("Import.RemoveTitle"), SettingsViewModel.RemoveImportText(i), L10n.Get("Import.RemoveButton"), true);
+                if (ViewModel.Imports.FirstOrDefault() is { } i) await ConfirmAsync(L10n.Get("Import.RemoveTitle"), SettingsViewModel.RemoveImportText(i), L10n.Get("Import.RemoveButton"));
                 break;
             case "retention-confirm":
-                await ConfirmAsync(L10n.Get("Retention.ConfirmTitle"), L10n.Format("Retention.ConfirmBody", "1,284", L10n.Format("Common.Quoted", "Example Mail"), "365") + " " + L10n.Get("Retention.ConfirmMove"), L10n.Get("Retention.ConfirmButton"), true);
+                await ConfirmAsync(L10n.Get("Retention.ConfirmTitle"), L10n.Format("Retention.ConfirmBody", (1284).ToString("N0", Loc.Culture), L10n.Format("Common.Quoted", "Example Mail"), "365") + " " + L10n.Get("Retention.ConfirmMove"), L10n.Get("Retention.ConfirmButton"));
                 break;
             case "choose-store": await AddOutlook_ClickAsync(this, new RoutedEventArgs()); break;
+            case "remove-storage":
+                if (ViewModel.Storages.FirstOrDefault() is { } st) await ConfirmAsync(StorageTexts.RemoveTitle, StorageTexts.RemoveText(st.DisplayName, false), L10n.Get("Storage.RemoveButton"));
+                break;
+            case "retention-permanent": await ConfirmAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermBody"), L10n.Get("Retention.PermButton")); break;
+            case "retention-one-copy": await ConfirmWithSecondAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermNeedsTwoCopiesBody"), L10n.Get("Common.Ok"), L10n.Get("Retention.AddSecondLocation")); break;
+            case "update": await App.GetService<UpdateController>().ShowDemoAsync(); break;
         }
     }
 
@@ -710,7 +718,7 @@ public sealed partial class SettingsPage : Page
     {
         if (((FrameworkElement)sender).Tag is not ImportItem item) return;
         // The text says exactly what happens: only the entry goes, the emails stay, the PST file is not changed.
-        var r = await ConfirmAsync(L10n.Get("Import.RemoveTitle"), SettingsViewModel.RemoveImportText(item), L10n.Get("Import.RemoveButton"), true);
+        var r = await ConfirmAsync(L10n.Get("Import.RemoveTitle"), SettingsViewModel.RemoveImportText(item), L10n.Get("Import.RemoveButton"));
         if (r == ContentDialogResult.Primary) ViewModel.RemoveImport(item);
     }
 

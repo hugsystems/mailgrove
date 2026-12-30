@@ -20,6 +20,13 @@ public interface IArchiveStore : IAsyncDisposable
     /// (<see cref="IsDurableAsync"/> becomes false, the next Put stores them again).
     /// </summary>
     Task<IReadOnlySet<string>> VerifyDurableOnShareAsync(IReadOnlyList<string> sha256, CancellationToken ct);
+    /// <summary>
+    /// Which of these messages the archive does not hold: named by the journal of no location and not staged. Answered from what the store has read
+    /// of the journals, without access to a location per message. A message counts as missing only when every journal file that is there was read to
+    /// its end in this run. Null: nobody can say (a location is unreachable, or a journal file is locked, cut off or damaged). An outage is not an
+    /// empty archive, so the caller must not forget or archive anything again then.
+    /// </summary>
+    Task<IReadOnlySet<string>?> MissingAsync(IReadOnlyCollection<string> sha256, CancellationToken ct) => Task.FromResult<IReadOnlySet<string>?>(null);
     /// <summary>Id of the archive on the share (format.json), or null if the share is unreachable or holds no archive yet.</summary>
     Task<string?> GetArchiveIdAsync(CancellationToken ct);
     Task<Stream> OpenAsync(string sha256, CancellationToken ct);

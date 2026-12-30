@@ -276,6 +276,20 @@ public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore
         return result;
     }
 
+    /// <summary>Missing = no pack target holds it. A copy that was replaced alone is filled from the others, so its messages are not missing.</summary>
+    public async Task<IReadOnlySet<string>?> MissingAsync(IReadOnlyCollection<string> sha256, CancellationToken ct)
+    {
+        IReadOnlyCollection<string> open = sha256;
+        var unknown = false;
+        foreach (var s in _stores)
+        {
+            if (open.Count == 0) break;
+            if (await s.MissingAsync(open, ct).ConfigureAwait(false) is { } missing) open = missing;
+            else unknown = true;
+        }
+        return open.Count > 0 && unknown ? null : open.ToHashSet(StringComparer.Ordinal);
+    }
+
     /// <summary>The archive set id (shared by all copies) of the first target that holds an archive, or null.</summary>
     public async Task<string?> GetArchiveIdAsync(CancellationToken ct)
     {

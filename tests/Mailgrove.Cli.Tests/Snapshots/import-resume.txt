@@ -1,0 +1,3 @@
+resumed:string
+version:number
+workerStarted:boolean

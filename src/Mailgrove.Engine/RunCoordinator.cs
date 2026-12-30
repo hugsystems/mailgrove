@@ -31,11 +31,29 @@ public sealed class RunCoordinator
     private readonly TimeProvider _clock;
     private readonly ILog _log;
     private readonly IReplicaStore? _verifyView;
+    private readonly IImportYield? _importYield;
+    private readonly TimeSpan _yieldWait, _yieldLimit, _yieldRefresh;
+
+    /// <summary>
+    /// How long an archive run waits for a running import to step aside before it gives up with "already running". While the import reports that it
+    /// is still saving (<see cref="IImportYield.ImportSaving"/>), the time starts again, up to <see cref="DefaultYieldLimit"/>.
+    /// </summary>
+    public static readonly TimeSpan DefaultYieldWait = TimeSpan.FromMinutes(2);
+    /// <summary>The end of all waiting: an upload that takes longer hangs (512 MB written and read back at 0.5 MB/s take about 35 minutes).</summary>
+    public static readonly TimeSpan DefaultYieldLimit = TimeSpan.FromMinutes(60);
+    /// <summary>A request is void after 10 minutes, so it is renewed while waiting.</summary>
+    private static readonly TimeSpan DefaultYieldRefresh = TimeSpan.FromMinutes(1);
 
     /// <param name="verifyView">Storage locations for the archive check that follows a scheduled run (W4 P3); null = no check.</param>
+    /// <param name="importYield">U6: the import queue. An archive run that finds the lock held by an import asks it to step aside (see <see cref="IImportYield"/>).</param>
     public RunCoordinator(AppSettings settings, ArchiveRunner runner, RunStatusStore status, RunHistory history,
-        Func<bool> shareReachable, Func<IDisposable?> acquireLock, TimeProvider? clock = null, ILog? log = null, IReplicaStore? verifyView = null)
+        Func<bool> shareReachable, Func<IDisposable?> acquireLock, TimeProvider? clock = null, ILog? log = null, IReplicaStore? verifyView = null,
+        IImportYield? importYield = null, TimeSpan? yieldWait = null, TimeSpan? yieldLimit = null, TimeSpan? yieldRefresh = null)
     {
+        _yieldLimit = yieldLimit ?? DefaultYieldLimit;
+        _yieldRefresh = yieldRefresh ?? DefaultYieldRefresh;
+        _importYield = importYield;
+        _yieldWait = yieldWait ?? DefaultYieldWait;
         _verifyView = verifyView;
         _settings = settings;
         _runner = runner;
@@ -58,10 +76,16 @@ public sealed class RunCoordinator
             return new CoordinatorResult(CoordinatorOutcome.Skipped, null, msg);
         }
 
-        using var gate = _acquireLock();
+        var asked = _clock.GetUtcNow();
+        var (gate, importInTheWay) = await AcquireAsync(ct);
+        using var releaseGate = gate;
         if (gate is null)
+        {
+            if (request.Scheduled) await RecordNotStartedAsync(asked, importInTheWay, ct.IsCancellationRequested);
             return new CoordinatorResult(CoordinatorOutcome.AlreadyRunning, null, Loc.Get("Run.AlreadyRunning"));
+        }
 
+        using var audit = new AuditWatch(this);
         var started = _clock.GetUtcNow();
         var baseStatus = new RunStatus
         {
@@ -132,6 +156,60 @@ public sealed class RunCoordinator
             request, started, state, outcome, report, report.Summary.Errors, shareReachable: true);
     }
 
+    /// <summary>
+    /// The run lock for an archive run. When an import from the queue holds it, the import is asked to step aside (it stops where it is and
+    /// continues after this run), and the lock is taken as soon as it is free. Archive runs therefore never wait for a whole PST file,
+    /// and an archive run and an import never run together. Without a running import worker it is a plain try-once.
+    /// </summary>
+    private async Task<(IDisposable? Gate, bool ImportInTheWay)> AcquireAsync(CancellationToken ct)
+    {
+        var gate = _acquireLock();
+        if (gate is not null || _importYield is not { WorkerActive: true } yield) return (gate, false);
+        try
+        {
+            var started = DateTime.UtcNow;
+            var (deadline, renewAt) = (started + _yieldWait, started);
+            var warned = false;
+            // A request file that is locked right now (virus scanner, backup) is tried again with the next look at the lock.
+            void Ask()
+            {
+                try { yield.RequestYield(); renewAt = DateTime.UtcNow + _yieldRefresh; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (!warned) _log.Warn($"The request to the import could not be written yet: {ex.Message}");
+                    warned = true;
+                }
+            }
+            Ask();
+            while (gate is null && DateTime.UtcNow < deadline && DateTime.UtcNow - started < _yieldLimit && !ct.IsCancellationRequested)
+            {
+                try { await Task.Delay(TimeSpan.FromMilliseconds(200), ct); } catch (OperationCanceledException) { break; }
+                gate = _acquireLock();
+                if (gate is not null) break;
+                // Slow storage: the import has stopped and is still writing what it has. That is no reason to skip a scheduled run.
+                if (yield.ImportSaving) deadline = DateTime.UtcNow + _yieldWait;
+                if (DateTime.UtcNow >= renewAt) Ask();
+            }
+            return (gate, true);
+        }
+        finally { yield.ClearYield(); }   // the lock is ours (or we gave up): the import may go on, it waits for the lock
+    }
+
+    /// <summary>
+    /// A scheduled run that never got the lock must not vanish without a trace: it goes into the run history. status.json belongs to the run
+    /// that holds the lock and is not touched.
+    /// </summary>
+    private async Task RecordNotStartedAsync(DateTimeOffset asked, bool importInTheWay, bool cancelled)
+    {
+        var text = Loc.Get(importInTheWay ? "Run.NotStartedImport" : "Run.NotStartedOther");
+        _log.Warn(text);
+        try
+        {
+            await _history.AppendAsync(new RunHistoryEntry(asked, _clock.GetUtcNow(), cancelled ? RunState.Cancelled : RunState.Failed, 0, 0, 0, 0, [text], Scheduled: true));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log.Warn($"Run history not written: {ex.Message}"); }
+    }
+
     /// <summary>Runs the due archive check. Returns error lines (failed check) or notices (could not run); never throws.</summary>
     private async Task<IReadOnlyList<string>> RunVerificationAsync(RunStatus running, CancellationToken ct)
     {
@@ -139,7 +217,7 @@ public sealed class RunCoordinator
         {
             var result = await new ScheduledVerification(_settings, _verifyView!, _clock, _log)
                 .RunAsync(new Progress<string>(name => _status.Write(running with { Phase = "Verify", CurrentAccountId = name })), ct);
-            var lines = new List<string>();
+            var lines = new List<string>(result.NotSaved);
             foreach (var t in result.Targets)
             {
                 if (!t.Reachable) continue;
@@ -180,6 +258,7 @@ public sealed class RunCoordinator
         if (gate is null)
             return new CoordinatorResult(CoordinatorOutcome.AlreadyRunning, null, Loc.Get("Run.AlreadyRunning"));
 
+        using var audit = new AuditWatch(this);
         var previous = _status.Read();
         var started = _clock.GetUtcNow();
         var request = new RunRequest();
@@ -200,7 +279,7 @@ public sealed class RunCoordinator
         AccountRunResult result;
         try
         {
-            result = await _runner.RunAccountAsync(account, options, new StatusProgress(this, running, extraProgress), ct);
+            result = await _runner.RunAccountAsync(account, options with { ContinuesAfterCancel = true }, new StatusProgress(this, running, extraProgress), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -236,6 +315,13 @@ public sealed class RunCoordinator
         string kind = "run", bool updateLastSuccess = true)
     {
         var finished = _clock.GetUtcNow();
+        // First, so that an entry that could not be written is part of what the run reports.
+        RecordAudit(request, kind, state, started, finished, report, errors.Count);
+        if (TakeAuditFailures().Select(f => RunNotice.Make(f.Text)).ToList() is { Count: > 0 } gaps)
+        {
+            errors = [.. errors, .. gaps];
+            if (report is not null) report = report with { Summary = report.Summary with { Errors = [.. report.Summary.Errors, .. gaps] } };
+        }
         _status.Write(baseStatus with
         {
             State = state,
@@ -253,8 +339,41 @@ public sealed class RunCoordinator
         _log.Info($"Run finished: {state}, new {report?.Summary.Added ?? 0}, duplicates {report?.Summary.Duplicates ?? 0}, " +
                   $"deleted {report?.Summary.Deleted ?? 0}, errors {errors.Count}");
         foreach (var e in errors.Take(MaxStatusErrors)) _log.Warn("Error: " + e);
-        RecordAudit(request, kind, state, started, finished, report, errors.Count);
         return new CoordinatorResult(outcome, report, errors.FirstOrDefault());
+    }
+
+    private readonly List<Gobd.AuditFailure> _auditFailures = [];
+
+    private IReadOnlyList<Gobd.AuditFailure> TakeAuditFailures()
+    {
+        lock (_auditFailures)
+        {
+            var taken = _auditFailures.ToList();
+            _auditFailures.Clear();
+            return taken;
+        }
+    }
+
+    /// <summary>Collects the audit entries of this run that could not be written, wherever they come from (the run itself, the chain anchor, the check).</summary>
+    private sealed class AuditWatch : IDisposable
+    {
+        private readonly RunCoordinator _owner;
+        private readonly HashSet<string> _locations;
+
+        public AuditWatch(RunCoordinator owner)
+        {
+            _owner = owner;
+            _locations = owner._settings.ActiveStorages().Where(t => t.IsPackTarget).Select(t => t.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            Gobd.AuditLog.Failed += OnFailed;
+        }
+
+        private void OnFailed(Gobd.AuditFailure f)
+        {
+            if (!_locations.Contains(f.LocationPath)) return;
+            lock (_owner._auditFailures) _owner._auditFailures.Add(f);
+        }
+
+        public void Dispose() => Gobd.AuditLog.Failed -= OnFailed;
     }
 
     /// <summary>GoBD mode: the run and the deletion from the source go into the audit log of every location (no-op while GoBD mode is off; never fails the run).</summary>

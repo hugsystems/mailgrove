@@ -67,10 +67,13 @@ Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields ar
 | `gobd procedure-doc` | `file`, `language`, `placeholders` |
 | `config show` | `path`, `settings` (the whole `settings.json`, never a password) |
 | `config validate` | `valid`, `problems[]` |
-| `status` | `run`, `storages[]`, `lastRuns[]`, `deletePaused`, `schedule`: `mode`, `active`, `task` (`ok`, `taskMissing`, `wrongAgentPath`, `notScheduled`, `unknown`), `repairCommand` (`mailgrove schedule repair` when the task needs repair, else `null`) |
+| `status` | `run`, `storages[]`, `lastRuns[]`, `deletePaused`, `archiveChangedAt` (when a run noticed that the archive was replaced or restored from an older state, until the search index is rebuilt; else `null`), `schedule`: `mode`, `active`, `task` (`ok`, `taskMissing`, `wrongAgentPath`, `notScheduled`, `unknown`), `repairCommand` (`mailgrove schedule repair` when the task needs repair, else `null`) |
 | `runs list` / `runs show` | `runs[]` / `run`: `kind`, `state`, `startedAt`, `finishedAt`, `added`, `duplicates`, `deleted`, `wouldDelete`, `packs`, `bytes`, `scheduled`, `target`, `errors[]` |
 | `run` | `outcome`, `ok`, `added`, `duplicates`, `deleted`, `wouldDelete`, `errors[]`, `message` |
-| `search` | `total`, `shown`, `elapsedMs`, `hits[]`: `sha256`, `accountId`, `folder`, `date`, `from`, `subject`, `snippet`, `format`, `hasAttachments`, `messageId` |
+| `import queue` | `workerRunning`, `position`, `batchTotal`, `status`, `entries[]`: `place`, `id`, `name`, `file`, `addresses[]`, `state` (`running`, `waiting`, `paused`), `processed`, `total`, `bytes`, `percent`, `from`, `to`, `message`; `damagedCopy` (the name under which a damaged queue file was put aside, else `null`) |
+| `import-pst --queue` | `queued`, `added`, `rangeChanged` (it was in the queue with another time range and has the new one now), `id`, `name`, `place`, `total`, `workerStarted` |
+| `import list` | `imports[]`: `id`, `name`, `file`, `address` (the main one), `addresses[]`, `lastImportedAt` |
+| `search` | `total`, `shown`, `elapsedMs`, `note` (something to know about the hits, for example that some may only be in a replaced archive, or `null`), `hits[]`: `sha256`, `accountId`, `folder`, `date`, `from`, `subject`, `snippet`, `format`, `hasAttachments`, `messageId` |
 | `preview <sha256>` | `sha256`, `format`, `date`, `from`, `to[]`, `cc[]`, `subject`, `text`, `html`, `htmlOmitted`, `textTruncated`, `blockedRemote`, `attachments[]` |
 | `extract <sha256>` | `path`, `format`, `size`, `sha256` |
 | `verify` | `ok`, `deep`, `uniqueMessages`, `targets[]`: `id`, `name`, `reachable`, `packs`, `messages`, `problems[]` (with `--estimate`: `estimate`, `targets[]`: `packs`, `totalBytes`, `sampledBytes`, `megabytesPerSecond`, `estimatedSeconds`) |
@@ -122,8 +125,11 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `account list` / `account show <id>` | |
 | `account add imap` | `--host` `--port` `--no-ssl` `--name` `--id` `--email` `--user` `--password-stdin` `--password-env` |
 | `account add pst <file>` | `--once` (adds an import entry, not an account) `--name` `--id` |
-| `import-pst <file>` | `--address <email>` `--analyze` (old form: `--account <id>`). A one-time import as an import entry; the same file again continues where it stopped. |
-| `import list` / `import remove <id>` | `remove`: `--dry-run`. Removes only the entry; the archived emails stay and the PST file is not changed. |
+| `import-pst <file>` | `--address <email>` (repeatable, or `a@x.com,b@x.com`) `--analyze` `--queue` `--from YYYY-MM-DD` `--to YYYY-MM-DD` (old form: `--account <id>`). A one-time import as an import entry; the same file again continues where it stopped. Without `--queue` the command runs the import and waits for it (as before). With `--queue` it puts the import at the end of the import queue, starts the background worker if none runs, and returns at once. A file that is in the queue already keeps its place and takes over a new time range; while it runs, another time range is refused (exit 3, `already-running`): pause it first. What another time range of the same file has archived is not archived again. |
+| `import queue` | Shows the running import with progress and the waiting ones in order. |
+| `import cancel <id>` / `import pause <id>` / `import resume <id>` | `cancel` stops the running import or takes a waiting one out of the queue (what was archived stays). `pause` stops a running import where it is or skips a waiting one; `resume` puts it back at its place and starts the worker if needed (`--no-worker`: only change the queue). |
+| `import set <id>` | `--address <email>` (repeatable, or `none`) `--dry-run`. Changes the address(es) of an import afterwards; the address view follows. |
+| `import list` / `import remove <id>` | `remove`: `--dry-run`. Removes only the entry (and its place in the queue); the archived emails stay and the PST file is not changed. |
 | `account add outlook` | `--store-id` `--store-path` `--name` `--id` `--email` |
 | `account set <id>` | `--name` `--enable` `--disable` `--host` `--port` `--ssl` `--no-ssl` `--email` `--exclude-folder <path>` (repeatable) `--clear-excluded` `--include-trash` `--no-trash` |
 | `account remove <id>` | `--remove-credential` `--dry-run` |
@@ -149,7 +155,7 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `credential set <account-id\|storage-id\|target>` | `--user` `--password-stdin` `--password-env` |
 | `credential remove <...>` / `credential test <...>` | |
 | `run` | `--account <id>` `--dry-run-delete` `--scheduled` |
-| `cancel` / `status` | |
+| `cancel` / `status` | `cancel` asks the running command to stop. An import from the queue is paused: `import resume <id>` goes on with it, `import cancel <id>` takes it out. JSON: `requested`, `running`, `import` (the id of that import, or `null`). |
 | `runs list` / `runs show [<n>]` | `list`: `--limit <n>` |
 | `log tail` | `--lines <n>` |
 | `search "<query>"` | `--limit` `--account` `--folder` `--from YYYY-MM-DD` `--to YYYY-MM-DD` |
@@ -164,6 +170,25 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `language set <system\|en\|de>` | |
 | `update check` / `update apply` | Only for an installed copy (Setup.exe, MSI). `apply` downloads and installs when the command ends; it refuses while an archive run is active (exit 3). |
 | `version` / `about [--licenses]` | |
+
+### Search syntax
+
+`search "<query>"`, the search box of the window, the quick search and the Outlook pane read the same text. All terms must match. Words, `"exact phrases"` and these operators (a value with spaces goes in quotes; the German forms `von:`, `an:`, `betreff:`, `inhalt:`, `anlage:`, `ordner:` and `hat:anhang` work too):
+
+| Operator | Finds |
+|---|---|
+| `from:anna` | Sender (name or address) |
+| `to:info` | Recipients; the index keeps To and Cc together |
+| `cc:info` | Same field as `to:` (To and Cc) |
+| `subject:invoice` | Subject |
+| `body:word` | Text of the email only (not subject, sender or attachments) |
+| `attachment:report.pdf` | File names of attachments (and the text found in them) |
+| `folder:Inbox` | The folder, its subfolders, and a folder of that name anywhere (`folder:Projects` finds `Inbox/Projects`); not case sensitive |
+| `after:2026-01-01` | On or after this day (ISO date, local time). Mails without a date are left out. A month (`after:2026-01`) or a year (`after:2026`) counts from its first day |
+| `before:2026-03-31` | On or before this day, up to its last second. A month (`before:2026-03`) or a year (`before:2026`) counts to its last day. A value that is no date is an error (exit 2), not a search without it |
+| `has:attachment` | Has an attachment |
+
+Words and values are matched whole (a word at the end of the text also as a prefix while you type), ignore case and diacritics (`schafer` finds `Schäfer`). Everything you type is quoted for the index: operators, `OR`, `NEAR` or quotes in a value cannot break the search. The options `--account`, `--folder`, `--from` and `--to` of the command narrow the search in addition.
 
 The old flat commands (`sync`, `accounts`, `import-pst`, `rebuild-index`, `test-storage`) still work and are not listed in the help. `import-pst` no longer needs `--account`.
 
@@ -189,6 +214,7 @@ This table is `ParityMap` in `Mailgrove.Composition`. `ParityTests` fails when a
 | Setup assistant | `mailgrove setup` |  |
 | Restore after losing the PC | `mailgrove restore <path>` |  |
 | Search | `mailgrove search` |  |
+| Advanced search | `mailgrove search` | The panel writes operators (from:, to:, cc:, subject:, body:, attachment:, folder:, after:, before:, has:attachment) into the search box; the command takes the same text. |
 | Open message preview | `mailgrove preview` |  |
 | Save message as file | `mailgrove extract` |  |
 | Open message in Outlook | `mailgrove open` |  |
@@ -202,8 +228,13 @@ This table is `ParityMap` in `Mailgrove.Composition`. `ParityTests` fails when a
 | Merge accounts | `mailgrove account group merge` |  |
 | Unmerge account | `mailgrove account group unmerge` |  |
 | Rename account group | `mailgrove account group rename` |  |
-| Import PST once | `mailgrove import-pst` | --analyze shows mails, size, folders and time first; --address sets the address. |
+| Import PST once | `mailgrove import-pst` | --analyze shows mails, size, folders and time first; --address (several times for several addresses) sets the address; --from and --to take only a time range. |
+| Put an import in the queue | `mailgrove import-pst --queue` | Returns at once. The import runs in the background, one after the other. |
+| Show the import queue | `mailgrove import queue` |  |
+| Pause or resume import | `mailgrove import pause\|resume` | A paused import continues where it stopped. |
+| Cancel import | `mailgrove import cancel` | Also takes a waiting import out of the queue. What was archived stays. |
 | List imports | `mailgrove import list` |  |
+| Change the address of an import | `mailgrove import set` | --address (several times for several addresses), --address none for no address. The address view follows. |
 | Remove import entry | `mailgrove import remove` | Needs --yes. Emails stay, the PST file is not changed. |
 | Archive view (sources or addresses) | `mailgrove config set` | Key ui.archiveView: sources or addresses. |
 | List storage locations | `mailgrove storage list` |  |

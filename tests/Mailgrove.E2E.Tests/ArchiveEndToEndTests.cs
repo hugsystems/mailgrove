@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using MailKit;
 using Mailgrove.Contracts;
 using Mailgrove.Engine;
 using Mailgrove.Sources.Credentials;
@@ -269,23 +270,39 @@ public sealed class ArchiveEndToEndTests(ITestOutputHelper output)
                    (!Directory.Exists(packsDir) || Directory.GetFiles(packsDir, "*.zip", SearchOption.AllDirectories).Length <= before2))
                 await Task.Delay(10);
             Assert.False(running.HasExited, "The run had already finished before the first new archive file was uploaded (test data too small).");
+            // The delete pass writes its candidates to this file before it deletes anything.
+            bool DeletePassStarted() => Directory.Exists(Path.Combine(dataDir, "tmp")) && Directory.GetFiles(Path.Combine(dataDir, "tmp"), "delete-*.jsonl").Length > 0;
             RenameWithRetry(share, away);
+            var beforeDeletePass = !DeletePassStarted() && !running.HasExited;
             Step($"8. Storage location renamed during the run ({Path.GetFileName(share)} -> {Path.GetFileName(away)}) after the first uploaded archive file");
             Assert.True(running.WaitForExit(TimeSpan.FromMinutes(3)), "Agent hangs");
             var goneResult = new AgentResult(running.ExitCode, await stdoutTask, await stderrTask);
             Step($"   Run ends with exit {goneResult.ExitCode}: {goneResult.All.Trim().Replace("\r", "").Replace("\n", " | ")}");
-            Assert.NotEqual(0, goneResult.ExitCode);
+            Assert.False(Directory.Exists(share), "The old path exists again: the run started a second archive there.");
             var bInboxDuring = (await gm.FolderCountsAsync(GreenMail.UserB))["INBOX"];
-            Assert.Equal(bInboxBefore, bInboxDuring);
-            Step($"   Source unchanged: B INBOX {bInboxDuring} emails, nothing deleted (although all {bulk.Count} are old enough)");
+            var stillThere = await MessageIdsAsync(gm, GreenMail.UserB, "INBOX");
+            var goneMails = bulk.Where(s => !stillThere.Contains(BareId(s.MessageId))).ToList();
+            if (beforeDeletePass)
+            {
+                Assert.NotEqual(0, goneResult.ExitCode);
+                Assert.Equal(bInboxBefore, bInboxDuring);
+                Step($"   Source unchanged: B INBOX {bInboxDuring} emails, nothing deleted (although all {bulk.Count} are old enough); the old path does not exist again");
+            }
+            else
+            {
+                Step($"   The delete pass had begun before the rename: {goneMails.Count} emails deleted, B INBOX {bInboxDuring}; the old path does not exist again");
+            }
+            // Whatever the moment was: a mail that left the mailbox is in an archive file of the renamed folder, byte for byte.
+            var heldAway = MessageIdsInPacks(away);
+            Assert.All(goneMails, s => Assert.Contains(BareId(s.MessageId), heldAway));
             Assert.Empty(AgentCli.Running());
 
             RenameWithRetry(away, share);
             var catchUp = await AgentCli.RunAsync(dataDir, "run");
             Assert.True(catchUp.ExitCode == 0, "Catch-up run:\n" + catchUp.All);
             var catchDeleted = catchUp.Number(@"deleted from source: (\d+)");
-            Step($"   Storage location back, next run catches up: exit 0, new {catchUp.Number(@"New: (\d+)")}, deleted {catchDeleted} (expected {bulk.Count})");
-            Assert.Equal(bulk.Count, catchDeleted);
+            Step($"   Storage location back, next run catches up: exit 0, new {catchUp.Number(@"New: (\d+)")}, deleted {catchDeleted} (expected {bulk.Count - goneMails.Count})");
+            Assert.Equal(bulk.Count - goneMails.Count, catchDeleted);
             Assert.Equal(bInboxBefore - bulk.Count, (await gm.FolderCountsAsync(GreenMail.UserB))["INBOX"]);
             Assert.Equal(bulk.Count, await AgentCli.SearchCountAsync(dataDir, "bulkmarker"));
             var verify2 = await AgentCli.RunAsync(dataDir, "verify", "--deep");
@@ -335,6 +352,18 @@ public sealed class ArchiveEndToEndTests(ITestOutputHelper output)
             Assert.Equal(swapMails.Count, healedDeleted);
             Assert.Equal(aInboxBeforeSwap - swapMails.Count, (await gm.FolderCountsAsync(GreenMail.UserA))["INBOX"]);
             Assert.NotEqual(oldArchiveId, File.ReadAllText(Path.Combine(share, "format.json")));   // a new archive was created
+            // Not only the ten: everything the mailboxes still have is in the new archive. All these mails have a Message-ID and were known to the old one.
+            var inNewArchive = MessageIdsInPacks(share);
+            var mailboxes = 0;
+            foreach (var user in new[] { GreenMail.UserA, GreenMail.UserB })
+                foreach (var folder in (await gm.FolderCountsAsync(user)).Where(f => f.Value > 0).Select(f => f.Key))
+                {
+                    var ids = await MessageIdsAsync(gm, user, folder);
+                    mailboxes += ids.Count;
+                    Assert.True(ids.IsSubsetOf(inNewArchive), $"{user}/{folder}: {ids.Count(i => !inNewArchive.Contains(i))} of {ids.Count} emails are not in the new archive");
+                }
+            Assert.True(mailboxes > swapMails.Count);
+            Step($"    All {mailboxes} emails that the mailboxes still have are in the new archive ({inNewArchive.Count} different ones)");
             var verify3 = await AgentCli.RunAsync(dataDir, "verify", "--deep");
             Step($"    `verify --deep` on the new archive: exit {verify3.ExitCode}, {verify3.Stdout.Trim()}");
             Assert.Equal(0, verify3.ExitCode);
@@ -395,6 +424,7 @@ public sealed class ArchiveEndToEndTests(ITestOutputHelper output)
             Assert.True(running2.WaitForExit(TimeSpan.FromMinutes(3)), "Agent hangs");
             var partial = new AgentResult(running2.ExitCode, await out2, await err2);
             Step($"    Run ends with exit {partial.ExitCode}: {partial.All.Trim().Replace("\r", "").Replace("\n", " | ")}");
+            Assert.False(Directory.Exists(secondRoot), "The old path of the second storage location exists again.");
             var bInboxDuring2 = (await gm.FolderCountsAsync(GreenMail.UserB))["INBOX"];
             Assert.Equal(bInboxBefore2, bInboxDuring2);
             Step($"    Source unchanged: B INBOX {bInboxDuring2} emails, nothing deleted (required location 2 did not confirm everything)");
@@ -404,6 +434,7 @@ public sealed class ArchiveEndToEndTests(ITestOutputHelper output)
             Assert.Equal(bInboxBefore2, (await gm.FolderCountsAsync(GreenMail.UserB))["INBOX"]);
             Step($"    Another run with the target still missing: exit {stillGone.ExitCode}, deleted {stillGone.Number(@"deleted from source: (\d+)")} (expected 0)");
             Assert.Equal(0, stillGone.Number(@"deleted from source: (\d+)"));
+            Assert.False(Directory.Exists(secondRoot), "The next run created the missing storage location again.");
 
             RenameWithRetry(secondAway, secondRoot);
             var pulled = await AgentCli.RunAsync(dataDir, "run");
@@ -441,6 +472,37 @@ public sealed class ArchiveEndToEndTests(ITestOutputHelper output)
                 TryDelete(root);
             }
         }
+    }
+
+    private static string BareId(string? id) => (id ?? "").Trim('<', '>', ' ');
+
+    private static async Task<HashSet<string>> MessageIdsAsync(GreenMail gm, string user, string folder)
+    {
+        using var client = await gm.ConnectAsync(user);
+        var f = await gm.EnsureFolderAsync(client, folder);
+        await f.OpenAsync(FolderAccess.ReadOnly);
+        var ids = f.Count == 0 ? [] : (await f.FetchAsync(0, -1, MessageSummaryItems.Envelope)).Select(m => BareId(m.Envelope?.MessageId)).ToHashSet();
+        await client.DisconnectAsync(true);
+        return ids;
+    }
+
+    /// <summary>The Message-IDs of all mails in the archive files of a storage location; the content of every entry must match its name (SHA-256).</summary>
+    private static HashSet<string> MessageIdsInPacks(string location)
+    {
+        var ids = new HashSet<string>();
+        foreach (var pack in Directory.GetFiles(Path.Combine(location, "packs"), "*.zip", SearchOption.AllDirectories))
+        {
+            using var zip = ZipFile.OpenRead(pack);
+            foreach (var entry in zip.Entries.Where(e => e.Name.EndsWith(".eml", StringComparison.Ordinal)))
+            {
+                using var ms = new MemoryStream();
+                using (var s = entry.Open()) s.CopyTo(ms);
+                Assert.Equal(Path.GetFileNameWithoutExtension(entry.Name), Convert.ToHexString(SHA256.HashData(ms.ToArray())).ToLowerInvariant());
+                ms.Position = 0;
+                ids.Add(BareId(MimeKit.MimeMessage.Load(ms).MessageId));
+            }
+        }
+        return ids;
     }
 
     private static void RenameWithRetry(string from, string to)

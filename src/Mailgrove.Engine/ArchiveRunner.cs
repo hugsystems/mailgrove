@@ -45,6 +45,17 @@ public sealed record AccountRunOptions
     /// least 2: with fewer, the run moves to the trash instead. Null = not known (no limit applied, e.g. tests).
     /// </summary>
     public int? RequiredLocations { get; init; }
+    /// <summary>
+    /// U6: import only mails with an email date from this instant (inclusive). Null = no lower limit. Mails without a date are left out as soon as one limit is set.
+    /// </summary>
+    public DateTimeOffset? OnlyFrom { get; init; }
+    /// <summary>U6: only mails before this instant (exclusive). Null = no upper limit.</summary>
+    public DateTimeOffset? OnlyBefore { get; init; }
+    /// <summary>
+    /// U6: an import runs in parts (it is paused, or an archive run goes first). A cancelled part saves what it did, so the next one goes on
+    /// there: Outlook exports a mail with other bytes every time, and without a Message-ID a repeated mail would be archived twice.
+    /// </summary>
+    public bool ContinuesAfterCancel { get; init; }
 }
 
 /// <param name="DeletePassRan">The delete pass of this account started (deleting on, source can delete, not held back).</param>
@@ -53,8 +64,9 @@ public sealed record AccountRunOptions
 /// Items read from the trash folder that the archive already held (same bytes, or the same message by its Message-ID): skipped completely.
 /// They are never counted as <paramref name="Duplicates"/> and get no extra location.
 /// </param>
+/// <param name="Aborted">An error ended the account before the end of the source (Outlook closed, storage gone): the rest was not read.</param>
 public sealed record AccountRunResult(string AccountId, long Added, long Duplicates, long Deleted, long WouldDelete,
-    IReadOnlyList<string> Errors, bool Cancelled, bool DeletePassRan = false, bool DeletePassFailed = false, long TrashSkipped = 0);
+    IReadOnlyList<string> Errors, bool Cancelled, bool DeletePassRan = false, bool DeletePassFailed = false, long TrashSkipped = 0, bool Aborted = false);
 
 public sealed record RunReport(RunSummary Summary, long WouldDelete, bool Cancelled, IReadOnlyList<AccountRunResult> Accounts)
 {
@@ -138,6 +150,7 @@ public sealed class ArchiveRunner
             var rebuilt = await new IndexRebuilder(_store, _index, _parser, _options.IndexBatchSize, _log).RebuildAsync(progress, ct);
             foreach (var e in rebuilt.Errors.Take(5)) _log.Warn("Index rebuild: " + e);
             recovery.AcknowledgeRecovery();
+            ArchiveChangeNotice.Clear(_localDataDir);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -204,10 +217,14 @@ public sealed class ArchiveRunner
         private SourceMap _map = null!;
         private QuarantineTracker _quarantine = null!;
         private RunDedup? _dedup;   // RC1: secondary dedup (Engine/Dedup)
+        private IReadOnlyList<SourceMap> _otherRanges = [];   // the same PST file imported with other time ranges
+        private readonly HashSet<string> _asked = new(StringComparer.Ordinal), _confirmed = new(StringComparer.Ordinal);   // see IsInArchiveAsync
+        /// <summary>So many entries of a source map are checked in the archive at once: one look at the location for all of them, every pack opened once.</summary>
+        private const int ConfirmBatch = 500;
 
         public async Task<AccountRunResult> ExecuteAsync(CancellationToken ct)
         {
-            var cancelled = false;
+            bool cancelled = false, aborted = false;
             try
             {
                 // One source instance for enumerating, archiving and deleting: ImapMailSource remembers
@@ -217,8 +234,9 @@ public sealed class ArchiveRunner
                 _source = r._sources.Create(account);
                 _map = new SourceMap(r._localDataDir, _cursorKey);
                 _quarantine = await r._quarantine.OpenAsync(_cursorKey, ct);
-                _dedup = RunDedup.TryOpen(r._localDataDir, r._index, r._log);
-                await EnsureArchiveBindingAsync(atStart: true, ct);
+                _dedup = RunDedup.TryOpen(r._localDataDir, r._index, r._store, r._log);
+                if (options.ContinuesAfterCancel) _otherRanges = SourceMap.OpenOtherRanges(r._localDataDir, _cursorKey, r._log);
+                await CheckArchiveAsync(ct);
                 await ArchiveAsync(ct);
                 CollectSourceNotes();   // now: the delete pass enumerates the same source again, which starts its notes afresh
                 await DeleteStepAsync(ct);
@@ -229,6 +247,7 @@ public sealed class ArchiveRunner
             }
             catch (Exception ex)
             {
+                aborted = true;
                 _errors.Add(ex.Message);
                 r._log.Error($"Account '{account.Id}' failed", ex);
             }
@@ -237,7 +256,7 @@ public sealed class ArchiveRunner
                 CollectSourceNotes();
                 await FinishAsync();
             }
-            return new AccountRunResult(account.Id, _added, _duplicates, _deleted, _wouldDelete, _errors, cancelled, _deletePassRan, _deletePassFailed, _trashSkipped);
+            return new AccountRunResult(account.Id, _added, _duplicates, _deleted, _wouldDelete, _errors, cancelled, _deletePassRan, _deletePassFailed, _trashSkipped, aborted);
         }
 
         /// <summary>What the source skipped on purpose (e.g. Outlook items without a date) becomes notices of the run. Once: those of the archive pass.</summary>
@@ -255,34 +274,80 @@ public sealed class ArchiveRunner
             }
         }
 
-        /// <summary>
-        /// The source map is only valid for the archive it was recorded for. Another archive id (share replaced or re-created) means
-        /// none of its mails is in the current archive: forget the map and the cursor so everything is archived again. At the start of a
-        /// run the delete step is also skipped (first re-archive, delete in a later run); a map without id (older version) is adopted.
-        /// </summary>
-        private async Task EnsureArchiveBindingAsync(bool atStart, CancellationToken ct)
+        private async Task<string?> ReadArchiveIdAsync(CancellationToken ct)
         {
-            string? id;
-            try
-            {
-                id = await r._store.GetArchiveIdAsync(ct);
-            }
+            string? id = null;
+            try { id = await r._store.GetArchiveIdAsync(ct); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 r._log.Warn($"Account '{account.Id}': archive ID not readable ({ex.GetType().Name})");
-                return;
             }
+            if (id is not null) _dedup?.SetArchive(id);
+            return id;
+        }
+
+        /// <summary>
+        /// At the start of a run: does the archive still hold what the source map says? It may have been replaced by an empty folder (with or without
+        /// a new archive in it) or restored from an older state. Then the lost mails are forgotten, and the cursor with them, so that the source is
+        /// read from the start; what the archive still holds is not opened again (<see cref="SourceMap.Rereading"/>). Nothing is deleted in this
+        /// run: first archive, delete in a later one. A location that is unreachable or not completely readable has lost nothing. Asks the store's own
+        /// knowledge, not the location.
+        /// A map without an archive id (older version) is adopted.
+        /// </summary>
+        private async Task CheckArchiveAsync(CancellationToken ct)
+        {
+            var id = await ReadArchiveIdAsync(ct);
+            if (_map.ArchiveId is null) { if (id is not null) await _map.SetArchiveIdAsync(id, ct); return; }
+
+            var lost = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var portion in _map.ReadHashes())
+            {
+                ct.ThrowIfCancellationRequested();
+                if (await r._store.MissingAsync(portion, ct) is not { } missing)
+                {
+                    // Nobody can say, so nothing is forgotten and nothing is read again, also when the archive id is another one: a later run decides.
+                    r._log.Warn($"Account '{account.Id}': the storage locations did not say completely what they hold (offline, or a journal file is not readable). " +
+                                "Whether the archive was replaced is checked again in the next run.");
+                    await CheckArchiveBindingAsync(ct);
+                    return;
+                }
+                lost.UnionWith(missing);
+            }
+            var replaced = id is not null && !string.Equals(_map.ArchiveId, id, StringComparison.Ordinal);
+            if (lost.Count == 0 && !replaced) return;
+
+            r._log.Warn($"Account '{account.Id}': the archive in the storage location {(replaced || id is null ? "was replaced" : "was restored from an older state")}, " +
+                        $"{lost.Count} known messages are not in it. The source is read again from the start.");
+            // In this order: stopped in between, the next run finds the same loss again.
+            AtomicFile.TryDelete(r._cursors.PathFor(_cursorKey));
+            _map.Rereading = true;
+            await _map.ForgetAsync(lost, id, ct);
+            _deleteSuspended = true;
+            if (lost.Count == 0) return;
+            _errors.Add(Loc.Format("Run.ArchiveLost", lost.Count));
+            ArchiveChangeNotice.Write(r._localDataDir, r._clock.GetUtcNow(), r._log);
+        }
+
+        /// <summary>
+        /// The source map is only valid for the archive it was recorded for; a map without id (older version, or a new archive) is adopted. Another
+        /// archive id here means that the start of the run could not tell, or that the location changed since. Which mails that archive lacks is not
+        /// known, so nothing is forgotten: this run deletes nothing and keeps the old id, and the next one compares (<see cref="CheckArchiveAsync"/>).
+        /// The cursor is saved as usual: a loss is found by the map, and this can last for many runs (an offline copy), in each of which new mail
+        /// without a Message-ID would be archived again.
+        /// </summary>
+        private async Task CheckArchiveBindingAsync(CancellationToken ct)
+        {
+            var id = await ReadArchiveIdAsync(ct);
             if (id is null) return;                                // share unreachable or still without an archive
             if (_map.ArchiveId is null) { await _map.SetArchiveIdAsync(id, ct); return; }
             if (string.Equals(_map.ArchiveId, id, StringComparison.Ordinal)) return;
 
-            r._log.Warn($"Account '{account.Id}': the archive in the storage location differs from the last run (location replaced or recreated). " +
-                        "The source map and cursor are discarded, the account is archived again.");
-            await _map.ClearAsync(ct);
-            await _map.SetArchiveIdAsync(id, ct);
-            AtomicFile.TryDelete(r._cursors.PathFor(_cursorKey));
-            if (atStart) _deleteSuspended = true;
-            else _cursorBlocked = true;                            // this run's cursor is not valid for the new archive either
+            if (!_deleteSuspended)
+            {
+                r._log.Warn($"Account '{account.Id}': the archive in the storage location differs from the last run. Nothing is deleted in this run; the next one checks what is missing.");
+                _errors.Add(RunNotice.Make(Loc.Get("Run.ArchiveUnclear")));
+            }
+            _deleteSuspended = true;
         }
 
         /// <summary>Persists failure counters / quarantine and releases the map and the source (never throws).</summary>
@@ -305,6 +370,7 @@ public sealed class ArchiveRunner
             try { _map?.Dispose(); }
             catch (Exception ex) { r._log.Warn($"Account '{account.Id}': source map not closed ({ex.GetType().Name})"); }
             _dedup?.Dispose();
+            foreach (var m in _otherRanges) m.Dispose();
 
             try
             {
@@ -322,6 +388,7 @@ public sealed class ArchiveRunner
             var source = _source!;
             var retention = account.Retention;
             var cursor = await r._cursors.LoadAsync(_cursorKey, ct);
+            if (options.ContinuesAfterCancel) _processed = cursor?.Processed ?? 0;   // a later part of an import goes on counting
             var filter = new SourceFilter
             {
                 OlderThan = !options.IgnoreRetention && retention.ArchiveOlderThanDays > 0
@@ -345,6 +412,7 @@ public sealed class ArchiveRunner
             if (_deleteSuspended && options.AllowDelete && retention.DeleteFromSourceAfterArchive)
                 r._log.Warn($"Account '{account.Id}': the archive was replaced, nothing is deleted from the source in this run (archive again first).");
 
+            var rereading = _map.Rereading;
             _lastFlush = r._clock.GetUtcNow();
             Report("Enumerate", null);
             try
@@ -360,9 +428,46 @@ public sealed class ArchiveRunner
                         r._log.Info($"Account '{account.Id}': item {envelope.SourceItemId} is archived already, skipped");
                         continue;
                     }
+                    // A later part of an import: the cursor of the last part may be behind (an unreadable mail held it back, or the part ended while
+                    // it was saved). What the source map has is not exported again. Only Outlook ids: they name the mail, not its place in the file.
+                    if (options.ContinuesAfterCancel && !message.IsRetry && envelope.Source == SourceKind.OutlookStore
+                        && await _map.TryGetAsync(envelope.FolderPath, envelope.SourceItemId, ct) is { } imported && await IsInArchiveAsync(_map, envelope, imported.Sha256, ct))
+                    {
+                        _processed++;
+                        Report("Enumerate", envelope.FolderPath);
+                        continue;
+                    }
+                    // The archive lost some mails and the source is read again: what the map still knows was checked at the start of this run.
+                    if (rereading && !message.IsRetry && envelope.Source is SourceKind.OutlookStore or SourceKind.Imap
+                        && await _map.TryGetAsync(envelope.FolderPath, envelope.SourceItemId, ct) is not null)
+                    {
+                        _processed++;
+                        Report("Enumerate", envelope.FolderPath);
+                        continue;
+                    }
                     if (!message.IsRetry && _quarantine.IsQuarantined(envelope.FolderPath, envelope.SourceItemId))
                     {
                         r._log.Info($"Account '{account.Id}': item {envelope.SourceItemId} is quarantined, skipped");
+                        continue;
+                    }
+
+                    // U6: a time range for an import. Mails outside it are read past (the progress counts them) but not archived.
+                    if ((options.OnlyFrom is not null || options.OnlyBefore is not null)
+                        && !(envelope.Date is { } day && (options.OnlyFrom is null || day >= options.OnlyFrom) && (options.OnlyBefore is null || day < options.OnlyBefore)))
+                    {
+                        _processed++;
+                        Report("Enumerate", envelope.FolderPath);
+                        continue;
+                    }
+
+                    // The same file was imported with another time range (or as a whole) before: that import has a source map of its own.
+                    if (envelope.Source == SourceKind.OutlookStore && await FindInOtherRangeAsync(envelope, ct) is { } there)
+                    {
+                        RecordInMap(envelope, there);
+                        _dirty = true;
+                        _duplicates++;
+                        _processed++;
+                        Report("Enumerate", envelope.FolderPath);
                         continue;
                     }
 
@@ -374,8 +479,11 @@ public sealed class ArchiveRunner
 
                     var due = _bytes >= r._options.FlushEveryBytes
                               || r._clock.GetUtcNow() - _lastFlush >= r._options.FlushEveryInterval;
-                    if (_dirty && due) await CheckpointAsync(saveCursor: true, ct);
+                    if (_dirty && due) await CheckpointAsync(saveCursor: true, ct, itemInHand: true);
                 }
+                ct.ThrowIfCancellationRequested();
+                await CheckpointAsync(saveCursor: true, ct);
+                if (rereading && !_cursorBlocked) _map.Rereading = false;
             }
             catch (SourceUnavailableException ex)
             {
@@ -383,19 +491,26 @@ public sealed class ArchiveRunner
                 // What was archived so far stays: flush and save the cursor, which
                 // covers exactly the items that were handed over and finished (the failing one is not in it). The next run continues there.
                 // Also when only the cursor changed: it counts the failed attempts of an item that Outlook hangs on.
-                if (_dirty || source.CurrentCursor.State != cursor?.State)
-                {
-                    try { await CheckpointAsync(saveCursor: true, CancellationToken.None); }
-                    catch (Exception saveEx)
-                    {
-                        r._log.Warn($"Account '{account.Id}': progress before the source failure could not be saved ({saveEx.GetType().Name}); the next run repeats it");
-                    }
-                }
+                await SaveProgressAsync(source, cursor, "the source failure");
                 r._log.Warn($"Account '{account.Id}': source became unavailable ({ex.InnerException?.GetType().Name ?? ex.GetType().Name}): {ex.Message}");
                 throw;
             }
-            ct.ThrowIfCancellationRequested();
-            await CheckpointAsync(saveCursor: true, ct);
+            catch (OperationCanceledException) when (ct.IsCancellationRequested && options.ContinuesAfterCancel)
+            {
+                await SaveProgressAsync(source, cursor, "the pause");
+                throw;
+            }
+        }
+
+        /// <summary>Flushes and saves the cursor when a run ends early. Never throws: what could not be saved is repeated by the next run.</summary>
+        private async Task SaveProgressAsync(IMailSource source, SourceCursor? before, string reason)
+        {
+            if (!_dirty && source.CurrentCursor.State == before?.State) return;
+            try { await CheckpointAsync(saveCursor: true, CancellationToken.None); }
+            catch (Exception ex)
+            {
+                r._log.Warn($"Account '{account.Id}': progress before {reason} could not be saved ({ex.GetType().Name}); the next run repeats it");
+            }
         }
 
         /// <summary>Archives one message (content is opened exactly once). Returns its hash, or null if it could not be read.</summary>
@@ -459,6 +574,8 @@ public sealed class ArchiveRunner
                 }
 
                 var put = await r._store.PutAsync(envelope, content, ct);
+                // The store has the mail now: a part of an import finishes it, or the next part would not know it and archive it again.
+                if (options.ContinuesAfterCancel) ct = CancellationToken.None;
                 content.Position = 0;
                 _dirty = true;
                 _bytes += put.Size;
@@ -535,11 +652,40 @@ public sealed class ArchiveRunner
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                if (ex is FileNotFoundException && await r._store.GetArchiveIdAsync(ct) is not null) return false;
+                if (ex is FileNotFoundException && await r._store.GetArchiveIdAsync(ct) is not null
+                    && await r._store.MissingAsync([sha], ct) is { Count: > 0 }) return false;     // null: not all journal files could be read
                 r._log.Warn($"Account '{account.Id}': the archive did not say whether it holds {sha} ({ex.GetType().Name}); the cursor is not saved");
                 _cursorBlocked = true;
                 return true;
             }
+        }
+
+        /// <summary>
+        /// The hash under which another import of the same file has archived this mail, or null. Outlook exports a mail with other bytes every
+        /// time, so without a Message-ID nothing else would recognise it. One local lookup per map; the archive is asked in batches.
+        /// </summary>
+        private async Task<string?> FindInOtherRangeAsync(MessageEnvelope envelope, CancellationToken ct)
+        {
+            foreach (var map in _otherRanges)
+                if (await map.TryGetAsync(envelope.FolderPath, envelope.SourceItemId, ct) is { } entry && await IsInArchiveAsync(map, envelope, entry.Sha256, ct))
+                    return entry.Sha256;
+            return null;
+        }
+
+        /// <summary>
+        /// <see cref="ArchiveHasAsync"/> for an entry of a source map, together with the entries that follow it: a large file has many, and one
+        /// question per mail would open the location and a pack every time.
+        /// </summary>
+        private async Task<bool> IsInArchiveAsync(SourceMap map, MessageEnvelope envelope, string sha, CancellationToken ct)
+        {
+            if (_confirmed.Contains(sha)) return true;
+            if (!_asked.Contains(sha))
+            {
+                var page = map.PageFrom(envelope.FolderPath, envelope.SourceItemId, ConfirmBatch).Where(_asked.Add).ToList();
+                if (page.Count > 0) _confirmed.UnionWith(await r._store.VerifyDurableOnShareAsync(page, ct));
+                if (_confirmed.Contains(sha)) return true;
+            }
+            return await ArchiveHasAsync(sha, ct);
         }
 
         /// <summary>The hash under which the archive already holds this message (same bytes, or the same message by the secondary dedup), or null.</summary>
@@ -550,7 +696,7 @@ public sealed class ArchiveRunner
             string sha;
             try { sha = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(content, ct)).ToLowerInvariant(); }
             finally { content.Position = 0; }
-            return _batchShas.Contains(sha) || await r._index.ContainsAsync(sha, ct) ? sha : null;
+            return _batchShas.Contains(sha) || await r._index.ContainsAsync(sha, ct) && await RunDedup.IsHeldAsync(r._store, sha, ct) ? sha : null;
         }
 
         private async Task<IndexDocument> BuildDocumentAsync(Stream content, ArchivedMessage archived, MessageEnvelope envelope, CancellationToken ct)
@@ -574,17 +720,19 @@ public sealed class ArchiveRunner
         /// Flush the store, apply the index batch, record the source map, and only then persist the cursor
         /// (not in the delete pass: it enumerates from the start and must not touch the live cursor).
         /// </summary>
-        private async Task CheckpointAsync(bool saveCursor, CancellationToken ct)
+        /// <param name="itemInHand">Called between two items: the cursor of the source does not cover the last one yet, so it does not count either.</param>
+        private async Task CheckpointAsync(bool saveCursor, CancellationToken ct, bool itemInHand = false)
         {
             Report("Flush", null);
             var cursor = saveCursor ? _source!.CurrentCursor : null;
+            if (cursor is not null && options.ContinuesAfterCancel) cursor = cursor with { Processed = itemInHand ? _processed - 1 : _processed };
             await r._store.FlushAsync(ct);
 
             await WriteDocumentsAsync(ct);
             foreach (var (sha, envelope) in _locations)
                 await r._index.AddLocationAsync(sha, envelope, ct);
 
-            await EnsureArchiveBindingAsync(atStart: false, ct);
+            await CheckArchiveBindingAsync(ct);
             await _map.SetBatchAsync(_mapNew, ct);
             if (cursor is not null && !_cursorBlocked)
                 await r._cursors.SaveAsync(_cursorKey, cursor, ct);
@@ -624,7 +772,7 @@ public sealed class ArchiveRunner
         /// </summary>
         private async Task DeleteStepAsync(CancellationToken ct)
         {
-            if (!_canDelete) return;
+            if (!_canDelete || _deleteSuspended) return;
             var deletable = (IDeletableSource)_source!;
             // Never below one day: 0 (or less) would delete everything archived, including yesterday's mail.
             var days = Math.Max(MinDeleteOlderThanDays, account.Retention.DeleteOlderThanDays);
@@ -721,11 +869,12 @@ public sealed class ArchiveRunner
         {
             // A failing flush (share gone) aborts the whole step: durability cannot be established.
             await r._store.FlushAsync(ct);
+            if (_deleteSuspended) return false;                    // the archive was replaced while candidates were collected
 
             // The local cache is only a claim. Every batch is re-checked against the share itself (share reachable, same
             // archive, pack and journal present); only confirmed hashes are deleted.
             var claimed = new List<Candidate>();
-            var stale = new List<Candidate>();     // the store does not know them as durable: the mapping is stale
+            var stale = new List<Candidate>();     // the store does not know them as durable: the mapping may be stale
             foreach (var c in batch)
             {
                 if (await r._store.IsDurableAsync(c.Sha, ct)) claimed.Add(c);
@@ -756,9 +905,11 @@ public sealed class ArchiveRunner
                 if (await r._store.IsDurableAsync(c.Sha, ct)) outage = true;
                 else stale.Add(c);
             }
-            // Forget stale mappings so the next delete pass archives these mails from the source again.
-            foreach (var c in stale)
-                await _map.RemoveAsync(c.Folder, c.ItemId, ct);
+            // Forget the mappings of what the archive has lost, so the next delete pass archives these mails from the source again. Not confirmed alone
+            // is no loss: a journal file may be unreadable right now, or only one of several copies lacks the mail (it is filled from the others).
+            if (stale.Count > 0 && await r._store.MissingAsync(stale.Select(c => c.Sha).ToHashSet(StringComparer.Ordinal), ct) is { Count: > 0 } lost)
+                foreach (var c in stale.Where(c => lost.Contains(c.Sha)))
+                    await _map.RemoveAsync(c.Folder, c.ItemId, ct);
             if (outage) _deletePassFailed = true;
 
             if (ids.Count == 0) return !outage;

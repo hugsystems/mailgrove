@@ -7,6 +7,8 @@ public static class Vis
 {
     public static Visibility Show(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Hide(bool b) => b ? Visibility.Collapsed : Visibility.Visible;
+    public static Visibility ShowUnless(bool show, bool unless) => Show(show && !unless);
+    public static Visibility ShowBoth(bool a, bool b) => Show(a && b);
     public static Visibility NotNull(object? o) => o is null ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility NotEmpty(string? s) => string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible;
     public static bool Not(bool b) => !b;

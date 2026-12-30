@@ -6,7 +6,7 @@
     xmlns:helpers="using:Mailgrove.App.Helpers"
     Loaded="Page_Loaded">
 
-  <Grid Padding="16,0,16,12" RowSpacing="12">
+  <Grid Padding="16" RowSpacing="12">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="2*" />
@@ -29,11 +29,17 @@
     </Grid>
 
     <!-- GoBD log: read-only list over the rows of the runs list and the log -->
-    <Border Grid.Row="1" Grid.RowSpan="3" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="12"
+    <Border Grid.Row="1" Grid.RowSpan="3" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="16,12"
             BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowAudit), Mode=OneWay}"
             AutomationProperties.AutomationId="AuditPanel">
       <Grid RowSpacing="8">
         <ListView ItemsSource="{x:Bind ViewModel.AuditLines}" SelectionMode="None" AutomationProperties.AutomationId="AuditList">
+          <ListView.ItemContainerStyle>
+            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+              <Setter Property="MinHeight" Value="0" />
+              <Setter Property="Padding" Value="0,4" />
+            </Style>
+          </ListView.ItemContainerStyle>
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="vm:AuditRow">
               <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{x:Bind Tooltip}" />
@@ -49,17 +55,17 @@
             BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowRuns), Mode=OneWay}">
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Grid Padding="16,10" ColumnSpacing="12" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <Grid Padding="16,12" ColumnSpacing="16" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="170" /><ColumnDefinition Width="90" /><ColumnDefinition Width="90" />
-            <ColumnDefinition Width="100" /><ColumnDefinition Width="110" /><ColumnDefinition Width="*" />
+            <ColumnDefinition Width="168" /><ColumnDefinition Width="72" /><ColumnDefinition Width="72" />
+            <ColumnDefinition Width="88" /><ColumnDefinition Width="88" /><ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
           <TextBlock x:Uid="Runs_Start"  FontWeight="SemiBold" />
-          <TextBlock x:Uid="Runs_Duration" Grid.Column="1"  FontWeight="SemiBold" />
-          <TextBlock x:Uid="Runs_New" Grid.Column="2"  FontWeight="SemiBold" />
-          <TextBlock x:Uid="Runs_Duplicates" Grid.Column="3"  FontWeight="SemiBold" />
-          <TextBlock x:Uid="Runs_Deleted" Grid.Column="4"  FontWeight="SemiBold" />
-          <TextBlock x:Uid="Runs_Result" Grid.Column="5"  FontWeight="SemiBold" />
+          <TextBlock x:Uid="Runs_Duration" Grid.Column="1" HorizontalAlignment="Right" FontWeight="SemiBold" />
+          <TextBlock x:Uid="Runs_New" Grid.Column="2" HorizontalAlignment="Right" FontWeight="SemiBold" />
+          <TextBlock x:Uid="Runs_Duplicates" Grid.Column="3" HorizontalAlignment="Right" FontWeight="SemiBold" />
+          <TextBlock x:Uid="Runs_Deleted" Grid.Column="4" HorizontalAlignment="Right" FontWeight="SemiBold" />
+          <TextBlock x:Uid="Runs_Result" Grid.Column="5" Margin="8,0,0,0" FontWeight="SemiBold" />
         </Grid>
         <ListView x:Uid="Runs_RunList" Grid.Row="1" x:Name="RunList" ItemsSource="{x:Bind ViewModel.Runs}" SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
                   SelectionMode="Single">
@@ -70,24 +76,25 @@
           </ListView.ItemContainerStyle>
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="vm:RunItem">
-              <Grid ColumnSpacing="12" Padding="0,4">
+              <Grid ColumnSpacing="16" Padding="0,4">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="170" /><ColumnDefinition Width="90" /><ColumnDefinition Width="90" />
-                  <ColumnDefinition Width="100" /><ColumnDefinition Width="110" /><ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="168" /><ColumnDefinition Width="72" /><ColumnDefinition Width="72" />
+                  <ColumnDefinition Width="88" /><ColumnDefinition Width="88" /><ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                   <TextBlock Text="{x:Bind Started}" />
                   <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind KindText}" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{x:Bind Duration}" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Added}" />
-                <TextBlock Grid.Column="3" Text="{x:Bind Duplicates}" />
-                <TextBlock Grid.Column="4" Text="{x:Bind Deleted}" />
-                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8">
-                  <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource MailgroveSuccessBrush}" Visibility="{x:Bind helpers:Vis.Hide(HasErrors)}" />
-                  <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind helpers:Vis.Show(HasErrors)}" />
-                  <TextBlock Text="{x:Bind ResultText}" />
-                </StackPanel>
+                <TextBlock Grid.Column="1" HorizontalAlignment="Right" Text="{x:Bind Duration}" />
+                <TextBlock Grid.Column="2" HorizontalAlignment="Right" Text="{x:Bind Added}" />
+                <TextBlock Grid.Column="3" HorizontalAlignment="Right" Text="{x:Bind Duplicates}" />
+                <TextBlock Grid.Column="4" HorizontalAlignment="Right" Text="{x:Bind Deleted}" />
+                <Grid Grid.Column="5" ColumnSpacing="8" Margin="8,0,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <FontIcon Glyph="&#xE73E;" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0" Foreground="{ThemeResource MailgroveSuccessBrush}" Visibility="{x:Bind helpers:Vis.Hide(HasErrors)}" />
+                  <FontIcon Glyph="&#xE7BA;" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind helpers:Vis.Show(HasErrors)}" />
+                  <TextBlock Grid.Column="1" Text="{x:Bind ResultText}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ResultText}" />
+                </Grid>
               </Grid>
             </DataTemplate>
           </ListView.ItemTemplate>
@@ -98,9 +105,15 @@
     </Border>
 
     <TextBlock x:Uid="Runs_LogOfTheSelectedRun" Grid.Row="2"  Style="{StaticResource SubtitleTextBlockStyle}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowRuns), Mode=OneWay}" />
-    <Border Grid.Row="3" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="12"
+    <Border Grid.Row="3" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="16,12"
             BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowRuns), Mode=OneWay}">
       <ListView x:Uid="Runs_LogList" ItemsSource="{x:Bind ViewModel.Details}" SelectionMode="None">
+        <ListView.ItemContainerStyle>
+          <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0,4" />
+          </Style>
+        </ListView.ItemContainerStyle>
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="x:String">
             <TextBlock Text="{x:Bind}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />

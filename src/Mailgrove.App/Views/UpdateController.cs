@@ -120,6 +120,11 @@ public sealed class UpdateController : IDisposable
         // It installs at the next start (see TryInstallPendingAtStart).
     }
 
+    /// <summary>--dialog update (only with --demo): the update dialog with example notes; nothing is looked up or downloaded.</summary>
+    internal Task ShowDemoAsync() => App.StartArgs.ContainsKey("demo") && _window() is { } window
+        ? RunDialogAsync(window, new UpdateOffer("1.3.0", "1.4.0", [new ReleaseNote("1.4.0", "### Search\n- Results open faster in large archives.\n- `has:attachment` also finds calendar files.\n\n### Import\n- The queue shows the time left for each file.")], false, new object()))
+        : Task.CompletedTask;
+
     private Task ShowOfferAsync(UpdateOffer offer)
     {
         var tcs = new TaskCompletionSource();
@@ -176,6 +181,7 @@ public sealed class UpdateController : IDisposable
             DefaultButton = ContentDialogButton.Primary,
             Content = BuildContent(offer, progress, status),
         });
+        dialog.Resources["ContentDialogMaxWidth"] = 760.0;   // the German button texts need more than the standard width
         if (offer.Critical) status.Text = L10n.Get("Update.Critical");
         if (offer.Critical) status.Visibility = Visibility.Visible;
 
@@ -268,7 +274,7 @@ public sealed class UpdateController : IDisposable
             Content = BuildNotes(offer.Notes),
         };
 
-        var root = new StackPanel { MinWidth = 460, MaxWidth = 560 };
+        var root = new StackPanel { MinWidth = 640, MaxWidth = 700 };
         root.Children.Add(header);
         root.Children.Add(new TextBlock { Text = L10n.Get("Update.NotesTitle"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 0) });
         root.Children.Add(notes);

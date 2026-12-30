@@ -18,6 +18,9 @@ namespace Mailgrove.App.Helpers;
 public static class CaptureOverlay
 {
     public static FrameworkElement? Current { get; set; }
+
+    /// <summary>A dialog dims the page behind it (smoke layer); a flyout does not (--adv-search sets this to false).</summary>
+    public static bool Dim { get; set; } = true;
 }
 
 public static class WindowCapture
@@ -52,7 +55,7 @@ public static class WindowCapture
         if (CaptureOverlay.Current is { XamlRoot: not null } overlay)
         {
             // The smoke layer of a ContentDialog (black, 30 %) is part of the popup layer too: dim the page as the real dialog does.
-            DimForSmokeLayer(pixels);
+            if (CaptureOverlay.Dim) DimForSmokeLayer(pixels);
             var obmp = new RenderTargetBitmap();
             if (outputScale is null) await obmp.RenderAsync(overlay);
             else await obmp.RenderAsync(overlay, (int)Math.Round(overlay.ActualWidth * scale), (int)Math.Round(overlay.ActualHeight * scale));

@@ -11,6 +11,8 @@ namespace Mailgrove.App.Helpers;
 /// </summary>
 public static class HighlightedText
 {
+    private static readonly Windows.UI.ViewManagement.AccessibilitySettings Contrast = new();
+
     public static readonly DependencyProperty MarkupProperty =
         DependencyProperty.RegisterAttached("Markup", typeof(string), typeof(HighlightedText), new PropertyMetadata(null, OnMarkupChanged));
 
@@ -46,6 +48,9 @@ public static class HighlightedText
     /// <summary>Light green at about 28 % opacity (see <see cref="MarkColors.Tint"/>): the hit is visible, the text stays calm and readable.</summary>
     public static (Brush Background, Brush Foreground) Current(bool dark)
     {
+        // High contrast: only the system pair for selected text is sure to be readable with every contrast theme.
+        if (Contrast.HighContrast && Application.Current.Resources is { } r)
+            return ((Brush)r["SystemColorHighlightColorBrush"], (Brush)r["SystemColorHighlightTextColorBrush"]);
         var (c, alpha, fg) = MarkColors.Tint(MarkColors.Accent, dark);
         return (new SolidColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(alpha * 255), c.R, c.G, c.B)),
                 new SolidColorBrush(Windows.UI.Color.FromArgb(255, fg.R, fg.G, fg.B)));

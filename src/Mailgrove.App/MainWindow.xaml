@@ -26,15 +26,22 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition x:Name="RightInsetColumn" Width="140" />
       </Grid.ColumnDefinitions>
-      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" Margin="16,0,0,0" VerticalAlignment="Center">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
         <Image Source="ms-appx:///Assets/mailgrove-32.png" Width="18" Height="18" VerticalAlignment="Center" />
         <TextBlock Text="Mailgrove" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
       </StackPanel>
-      <AutoSuggestBox x:Uid="Main_SearchBox" x:Name="SearchBox" Grid.Column="1" MinWidth="260" MaxWidth="600" Margin="24,0"
-                      VerticalAlignment="Center" HorizontalAlignment="Stretch"
-                      PlaceholderText="{x:Bind ViewModel.Archive.SearchPlaceholder, Mode=OneWay}" QueryIcon="Find"
-
-                      TextChanged="SearchBox_TextChanged" QuerySubmitted="SearchBox_QuerySubmitted" />
+      <Grid Grid.Column="1" Margin="24,0" ColumnSpacing="8" MaxWidth="720" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <AutoSuggestBox x:Uid="Main_SearchBox" x:Name="SearchBox" MinWidth="260"
+                        VerticalAlignment="Center" HorizontalAlignment="Stretch"
+                        PlaceholderText="{x:Bind ViewModel.Archive.SearchPlaceholder, Mode=OneWay}" QueryIcon="Find"
+                        TextChanged="SearchBox_TextChanged" QuerySubmitted="SearchBox_QuerySubmitted" />
+        <!-- U6: advanced search; the panel and the search box say the same thing -->
+        <Button x:Name="AdvancedButton" x:Uid="Main_AdvancedSearch" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="AdvancedSearch" />
+      </Grid>
     </Grid>
 
     <!-- Recovery banners (RC1, D-03): the code is in MainWindow.Banners.cs; both are closed when there is nothing to say -->
@@ -75,7 +82,7 @@
     <views:OnboardingView x:Name="OnboardingHost" Grid.Row="2" Visibility="Collapsed" />
 
     <!-- Status bar -->
-    <Border x:Name="StatusBar" Grid.Row="3" Padding="16,6" BorderThickness="0,1,0,0"
+    <Border x:Name="StatusBar" Grid.Row="3" Padding="16,8" BorderThickness="0,1,0,0"
             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
             Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}">
       <Grid ColumnSpacing="16">
@@ -88,21 +95,29 @@
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <FontIcon Glyph="&#xE73E;" FontSize="14" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShareReachable), Mode=OneWay}"
+          <FontIcon Glyph="&#xE73E;" FontSize="14" Visibility="{x:Bind helpers:Vis.ShowUnless(ViewModel.ShareReachable, ViewModel.HasStatusWarning), Mode=OneWay}"
                     Foreground="{ThemeResource MailgroveSuccessBrush}" />
+          <!-- Scheduled runs are off, the last archive check failed, the archive was replaced or the import queue was damaged: no green tick next to a warning -->
+          <FontIcon Glyph="&#xE7BA;" FontSize="14" Visibility="{x:Bind helpers:Vis.ShowBoth(ViewModel.ShareReachable, ViewModel.HasStatusWarning), Mode=OneWay}"
+                    Foreground="{ThemeResource SystemFillColorCautionBrush}" />
           <FontIcon Glyph="&#xE7BA;" FontSize="14" Visibility="{x:Bind helpers:Vis.Hide(ViewModel.ShareReachable), Mode=OneWay}"
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
           <!-- One line; a long error is cut off and complete in the tooltip -->
           <TextBlock x:Name="StatusTextBlock" Grid.Column="1" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+          <!-- U6: the import queue; the click opens the queue view -->
+          <HyperlinkButton x:Name="ImportQueueButton" Grid.Column="2" Padding="4,0" VerticalAlignment="Center" Click="ImportQueue_Click" AutomationProperties.AutomationId="ImportQueueStatus"
+                           Content="{x:Bind ViewModel.ImportQueue.BarText, Mode=OneWay}"
+                           Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.ImportQueue.BarText), Mode=OneWay}" />
         </Grid>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                     Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsRunning), Mode=OneWay}">
-          <ProgressRing Width="18" Height="18" VerticalAlignment="Center" IsActive="{x:Bind ViewModel.IsRunning, Mode=OneWay}" IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
+          <ProgressRing Width="18" Height="18" VerticalAlignment="Center" Visibility="{x:Bind helpers:Vis.Hide(ViewModel.ShowProgressDetails), Mode=OneWay}" IsActive="{x:Bind ViewModel.IsRunning, Mode=OneWay}" IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
                         Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" />
-          <ProgressBar Width="160" VerticalAlignment="Center" Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}" />
-          <TextBlock Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+          <ProgressBar Width="120" VerticalAlignment="Center" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowProgressDetails), Mode=OneWay}" Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}" />
+          <TextBlock Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowProgressDetails), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button x:Uid="Main_ScheduleFix" VerticalAlignment="Center" Command="{x:Bind ViewModel.FixScheduleCommand}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasScheduleWarning), Mode=OneWay}" />

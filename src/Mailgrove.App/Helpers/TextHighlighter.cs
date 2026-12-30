@@ -96,7 +96,7 @@ public static class QueryTerms
             }
             token = phrase ? token.Trim() : token.Trim().TrimStart('-').TrimEnd('*').Trim('(', ')');
             if (token.Length == 0 || (!phrase && prefix is null && Operators.Contains(token))) continue;
-            if (prefix is null || prefix == "subject") result.Add(token);
+            if (prefix is null || prefix is "subject" or "betreff" or "body" or "inhalt") result.Add(token);   // L10N-DATA: German search keywords
         }
         return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }

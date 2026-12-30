@@ -52,6 +52,31 @@ internal static class PstMessageInfo
                 yield return Format(r.DisplayName ?? "", r.Address ?? "");
     }
 
+    private const ushort PidSenderSmtp = 0x5D01;
+    private const ushort PidSentRepSmtp = 0x5D02;
+
+    /// <summary>The sender's SMTP address (not an Exchange DN) for the address detection, or null.</summary>
+    public static string? SenderAddress(XstMessage m)
+    {
+        var props = m.Properties;
+        foreach (var id in new[] { PidSenderSmtp, PidSentRepSmtp, PidSenderEmail, PidSentRepEmail })
+            if (props?.Get(id)?.Value as string is { } v && AddressDetection.Clean(v) is { } clean) return clean;
+        return null;
+    }
+
+    /// <summary>To and Cc addresses of a received mail for the address detection (DNs and no-reply addresses are dropped later).</summary>
+    public static IEnumerable<string> RecipientAddresses(XstMessage m)
+    {
+        var items = m.Recipients?.Items;
+        if (items is null) yield break;
+        foreach (var r in items)
+        {
+            var type = r.RecipientType.ToString();
+            if (!string.Equals(type, "To", StringComparison.OrdinalIgnoreCase) && !string.Equals(type, "Cc", StringComparison.OrdinalIgnoreCase)) continue;
+            if (AddressDetection.Clean(r.Address) is { } a) yield return a;
+        }
+    }
+
     public static MessageEnvelope BuildEnvelope(string accountId, string folderPath, string itemId, XstMessage m) => new()
     {
         AccountId = accountId,

@@ -72,6 +72,8 @@ namespace Mailgrove.OutlookAddin.Archive
     {
         public long Total { get; set; }
         public long ElapsedMs { get; set; }
+        /// <summary>Something to know about the hits (e.g. the archive was replaced); empty otherwise.</summary>
+        public string Note { get; set; } = "";
         public IReadOnlyList<ArchiveHit> Hits { get; set; } = new ArchiveHit[0];
     }
 
@@ -269,7 +271,7 @@ namespace Mailgrove.OutlookAddin.Archive
             args.Add(text.TrimStart().StartsWith("-", StringComparison.Ordinal) ? " " + text.TrimStart() : text);
 
             var root = await RunJsonAsync(args, SearchTimeout, ct).ConfigureAwait(false);
-            var response = new SearchResponse { Total = ToLong(root, "total"), ElapsedMs = ToLong(root, "elapsedMs") };
+            var response = new SearchResponse { Total = ToLong(root, "total"), ElapsedMs = ToLong(root, "elapsedMs"), Note = Str(root, "note") };
             var hits = new List<ArchiveHit>();
             if (root.TryGetValue("hits", out var raw) && raw is object[] array)
             {

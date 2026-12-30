@@ -15,7 +15,8 @@ namespace Mailgrove.Agent
             new(settings, CreateRunner(settings, root, log, store, index),
                 new RunStatusStore(settings.LocalDataDir, log), new RunHistory(settings.LocalDataDir),
                 () => root.AnyStorageReachable(settings),
-                () => SingleInstance.TryAcquire(), TimeProvider.System, log, store as Mailgrove.Store.IReplicaStore);
+                () => SingleInstance.TryAcquire(), TimeProvider.System, log, store as Mailgrove.Store.IReplicaStore,
+                new FileImportYield(settings.LocalDataDir));
 
         /// <summary>Archive run. <paramref name="cli"/> set = --json (one object instead of text).</summary>
         internal static async Task<int> RunCommand(ParsedCommand cmd, AppSettings settings, CompositionRoot root, ILog log, CancellationToken ct, CliContext? cli = null)
@@ -88,12 +89,18 @@ namespace Mailgrove.Agent.Commands
         public override bool Cancellable => true;
         public override IReadOnlyList<OptionSpec> Options { get; } = [new("account", "id"), new("scheduled"), new("dry-run-delete")];
 
-        public override Task<int> RunAsync(CliContext ctx)
+        public override async Task<int> RunAsync(CliContext ctx)
         {
             if (ctx.Flag("scheduled")) ConsoleWindow.HideIfOwned();
             if (ctx.Opt("account") is { } id && ctx.Settings.Accounts.All(a => !a.Id.Equals(id, StringComparison.OrdinalIgnoreCase)))
-                return Task.FromResult(ctx.Fail("not-found", Loc.Format("Cli.AccountUnknown", id)));
-            return AgentProgram.RunCommand(ctx.Invocation.ToParsed("run"), ctx.Settings, ctx.Root, ctx.Log, ctx.Ct, ctx.Json ? ctx : null);
+                return ctx.Fail("not-found", Loc.Format("Cli.AccountUnknown", id));
+            try { return await AgentProgram.RunCommand(ctx.Invocation.ToParsed("run"), ctx.Settings, ctx.Root, ctx.Log, ctx.Ct, ctx.Json ? ctx : null); }
+            finally
+            {
+                // An import that a crash or a reboot interrupted goes on without anybody opening the app. After the run, so that they do not compete for the lock.
+                if (ctx.Flag("scheduled") && ctx.Platform.EnsureImportWorker(ctx.Settings.LocalDataDir, ctx.Opt("settings")))
+                    ctx.Log.Info("The import queue had work and no worker: started one.");
+            }
         }
     }
 }

@@ -65,6 +65,8 @@ public sealed class FlushReportingArchiveStore(ReplicatedArchiveStore inner, Sto
         foreach (var w in inner.LastFlushWarnings) warn?.Invoke(w);
     }
 
+    public Task<IReadOnlySet<string>?> MissingAsync(IReadOnlyCollection<string> sha256, CancellationToken ct) => inner.MissingAsync(sha256, ct);
+
     public Task<bool> IsDurableAsync(string sha256, CancellationToken ct) => inner.IsDurableAsync(sha256, ct);
 
     public Task<IReadOnlySet<string>> VerifyDurableOnShareAsync(IReadOnlyList<string> sha256, CancellationToken ct)

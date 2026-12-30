@@ -1,4 +1,5 @@
-﻿using Mailgrove.App.Services;
+﻿using Mailgrove.App.Helpers;
+using Mailgrove.App.Services;
 using Mailgrove.App.ViewModels;
 using Mailgrove.App.Views;
 using Microsoft.UI.Windowing;
@@ -31,7 +32,12 @@ public sealed partial class MainWindow : WindowEx
         ViewModel.Archive.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ViewModel.Archive.SearchPlaceholder)) SearchBox.PlaceholderText = ViewModel.Archive.SearchPlaceholder;
+            // U6: the advanced search panel writes its operators into the box (programmatic text does not raise a user-input search)
+            if (e.PropertyName == nameof(ViewModel.Archive.SearchText) && SearchBox.Text != ViewModel.Archive.SearchText) SearchBox.Text = ViewModel.Archive.SearchText;
         };
+        AdvancedButton.Flyout = AdvancedSearchFlyout.Create(ViewModel.Archive);
+        ToolTipService.SetToolTip(SearchBox, L10n.Get("Adv.SearchTip"));
+        ToolTipService.SetToolTip(ImportQueueButton, L10n.Get("Queue.OpenTip"));
         SizeChanged += (_, _) => UpdateRightInset();
         // "Check for updates…" only where there is something to update: a normal run of an installed copy.
         Action? checkForUpdates = App.IsIsolatedRun ? null : () => _ = App.GetService<UpdateController>().CheckFromTrayAsync();
@@ -50,6 +56,7 @@ public sealed partial class MainWindow : WindowEx
         _onboarding.Closed -= OnOnboardingClosed;
         _onboarding.Closed += OnOnboardingClosed;
         _onboarding.Reset();
+        if (App.StartArgs.ContainsKey("demo")) _onboarding.LocalPath = Services.Fakes.FakeSettingsService.ExampleLocalPath;
         OnboardingHost.Visibility = Visibility.Visible;
         StatusBar.Visibility = Visibility.Collapsed;   // no "Last run … Archive now" behind the setup
         DispatcherQueue.TryEnqueue(async () => { await Task.Delay(250); OnboardingHost.FocusFirstInput(); });   // the focus belongs to the setup, not to the search box
@@ -87,6 +94,12 @@ public sealed partial class MainWindow : WindowEx
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
         Activate();
         Helpers.ForegroundWindow.BringToFront(WinRT.Interop.WindowNative.GetWindowHandle(this));
+    }
+
+    /// <summary>The tray icon stays away while the window is hidden (started with --tray, or closed before the icon was lost): minimized in the taskbar it can be reached.</summary>
+    public void ShowInTaskbarIfHidden()
+    {
+        if (!_exiting && !AppWindow.IsVisible && !App.StartArgs.ContainsKey("quicksearch") && AppWindow.Presenter is OverlappedPresenter presenter) presenter.Minimize();
     }
 
     /// <summary>Completed when the archive page has loaded its folder tree (needed to resolve the account of a link).</summary>
@@ -152,7 +165,8 @@ public sealed partial class MainWindow : WindowEx
 
     private void OnClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
     {
-        if (!_exiting && _prefs.MinimizeToTrayOnClose)
+        // Without a tray icon a hidden window could not be reached any more: closing ends the app then.
+        if (!_exiting && _tray?.HidesOnClose(_prefs.MinimizeToTrayOnClose) == true)
         {
             args.Cancel = true;
             AppWindow.Hide();
@@ -189,6 +203,8 @@ public sealed partial class MainWindow : WindowEx
         var settings = App.GetService<ISettingsService>();
         if (App.StartArgs.TryGetValue("onboarding", out _) || OnboardingViewModel.ShouldShow(settings.Current))
             await ShowOnboardingAsync(int.TryParse(App.StartArgs.GetValueOrDefault("onboarding-step"), out var n) && n is >= 0 and < OnboardingViewModel.StepCount ? (OnboardingStep)n : OnboardingStep.Storage);
+        // --demo-restore (only with --demo): the assistant at "Restore an existing archive" with a found archive (screenshots)
+        if (App.StartArgs.ContainsKey("demo") && App.StartArgs.ContainsKey("demo-restore")) { await ShowRestoreAsync(); _onboarding?.Restore.ShowDemo(); }
         // Started with a link (e.g. the first click in Outlook while the app was not running): apply it now that the tree is known.
         if (App.StartRequest.HasWork && App.StartRequest.ToSearchLink() is { } startLink && !startLink.IsEmpty)
         {
@@ -198,6 +214,21 @@ public sealed partial class MainWindow : WindowEx
         if (App.StartArgs.TryGetValue("select", out var sel) && int.TryParse(sel, out var idx)
             && ViewModel.Archive.Results is { } r && idx < r.Count)
             ViewModel.Archive.SelectedMessage = r[idx];
+        // --adv-search (demo, screenshots): the advanced search panel open; --queue-dialog: the import queue (the dialog sets itself up for the capture)
+        if (App.StartArgs.ContainsKey("adv-search"))
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                await Task.Delay(1200);
+                if (AdvancedButton.Flyout is Flyout flyout)
+                {
+                    flyout.ShowAt(AdvancedButton);
+                    await Task.Delay(500);
+                    CaptureOverlay.Dim = false;
+                    CaptureOverlay.Current = flyout.Content as FrameworkElement;
+                }
+            });
+        if (App.StartArgs.ContainsKey("queue-dialog") && Content?.XamlRoot is { } queueRoot)
+            DispatcherQueue.TryEnqueue(async () => { await Task.Delay(900); await ImportQueueDialog.ShowAsync(queueRoot); });
         if (App.StartArgs.TryGetValue("capture", out var file) && file.Length > 0)
             _ = CaptureAndExitAsync(file);
     }
@@ -210,7 +241,11 @@ public sealed partial class MainWindow : WindowEx
         {
             // 1400 x 900 device-independent pixels (AppWindow.Resize takes physical pixels): same layout on every display scale.
             var dpiScale = Content.XamlRoot?.RasterizationScale ?? 1.0;
-            AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Math.Round(1400 * dpiScale), (int)Math.Round(900 * dpiScale)));
+            // --capture-size 1000x760: another window size, for layouts at the minimum width.
+            var size = App.StartArgs.GetValueOrDefault("capture-size", "").Split('x');
+            int width = 1400, height = 900;
+            if (size.Length == 2 && int.TryParse(size[0], out var cw) && int.TryParse(size[1], out var ch)) (width, height) = (cw, ch);
+            AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Math.Round(width * dpiScale), (int)Math.Round(height * dpiScale)));
             await Task.Delay(TimeSpan.FromSeconds(seconds));
             double? captureScale = App.StartArgs.TryGetValue("capture-scale", out var cs) && double.TryParse(cs, System.Globalization.CultureInfo.InvariantCulture, out var f) && f > 0 ? f : null;
             await Helpers.WindowCapture.SaveAsync((FrameworkElement)Content, file, captureScale);
@@ -228,6 +263,11 @@ public sealed partial class MainWindow : WindowEx
         if (args.IsSettingsSelected) page = typeof(SettingsPage);
         else page = (args.SelectedItemContainer?.Tag as string) switch { "runs" => typeof(RunsPage), _ => typeof(ArchivePage) };
         if (ContentFrame.CurrentSourcePageType != page) ContentFrame.Navigate(page);
+    }
+
+    private async void ImportQueue_Click(object sender, RoutedEventArgs e)
+    {
+        if (Content?.XamlRoot is { } root) await SafeAsync.RunAsync(() => ImportQueueDialog.ShowAsync(root), "ImportQueue_Click");
     }
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)

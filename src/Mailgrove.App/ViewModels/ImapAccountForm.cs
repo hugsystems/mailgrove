@@ -47,12 +47,7 @@ public sealed partial class ImapAccountForm : ObservableObject
     public string? PlainTextWarning => Security == ImapSecurity.None ? Helpers.AccountTexts.PlainTextWarning : null;
 
     /// <summary>Hint below the port: which port belongs to the chosen encryption.</summary>
-    public string PortAdvice => Security switch
-    {
-        ImapSecurity.SslTls => "SSL/TLS: Port 993",
-        ImapSecurity.StartTls => "STARTTLS: meist Port 143",
-        _ => L10n.Get("Imap.HintPlain"),
-    };
+    public string PortAdvice => Security is ImapSecurity.SslTls or ImapSecurity.StartTls ? "" : L10n.Get("Imap.HintPlain");
 
     partial void OnSecurityChanged(ImapSecurity value)
     {

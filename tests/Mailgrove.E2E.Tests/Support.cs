@@ -23,7 +23,8 @@ internal static class Docker
     {
         // CI on Windows runners: Docker is there but cannot run the Linux GreenMail image, so the job switches the container tests off.
         if (Environment.GetEnvironmentVariable("MAILGROVE_E2E_NO_DOCKER") == "1") return false;
-        try { return Run("info --format {{.ServerVersion}}", 20_000).ExitCode == 0; }
+        // A busy PC needs more than a minute for the answer now and then. Giving up early would skip the tests as if there were no Docker.
+        try { return Run("info --format {{.ServerVersion}}", 180_000).ExitCode == 0; }
         catch { return false; }
     }
 

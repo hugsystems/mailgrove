@@ -6,6 +6,7 @@ accounts[].name:string
 archive.archived:number
 archive.duplicates:number
 archive.inMailbox:number
+archiveChangedAt:null
 deletePaused:boolean
 lastRuns[].added:number
 lastRuns[].bytes:number

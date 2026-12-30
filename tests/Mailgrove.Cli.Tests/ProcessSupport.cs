@@ -20,7 +20,7 @@ internal static class Docker
 
     private static bool Probe()
     {
-        try { return Run("info --format {{.ServerVersion}}", 20_000).ExitCode == 0; }
+        try { return Run("info --format {{.ServerVersion}}", 180_000).ExitCode == 0; }
         catch { return false; }
     }
 

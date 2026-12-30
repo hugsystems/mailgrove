@@ -13,12 +13,15 @@ public static class AtomicFile
 
     public static void WriteAllText(string path, string text) => WriteAllBytes(path, Utf8NoBom.GetBytes(text));
 
+    /// <summary>Like <see cref="WriteAllText"/>, but a missing folder is an error (files in a storage location, see <see cref="StorageFolder"/>).</summary>
+    public static void WriteAllTextInExistingFolder(string path, string text) => WriteAllBytes(path, Utf8NoBom.GetBytes(text), createFolder: false);
+
     public static async Task WriteAllTextAsync(string path, string text, CancellationToken ct) =>
         await WriteAllBytesAsync(path, Utf8NoBom.GetBytes(text), ct).ConfigureAwait(false);
 
-    public static void WriteAllBytes(string path, byte[] bytes)
+    public static void WriteAllBytes(string path, byte[] bytes, bool createFolder = true)
     {
-        var tmp = PrepareTemp(path);
+        var tmp = PrepareTemp(path, createFolder);
         try
         {
             using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -53,6 +56,29 @@ public static class AtomicFile
         }
     }
 
+    /// <summary>
+    /// Writes the file in one step. <see cref="Replace"/> leaves a short moment without a file: fine for a reader that looks again, wrong where
+    /// "no file" means something. While somebody else holds the target, it is tried until <paramref name="deadlineUtc"/>, then the error is thrown.
+    /// </summary>
+    public static void Swap(string path, string text, DateTime deadlineUtc)
+    {
+        var tmp = PrepareTemp(path);
+        try
+        {
+            using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(Utf8NoBom.GetBytes(text));
+                fs.Flush(true);
+            }
+            while (true)
+            {
+                try { File.Move(tmp, path, overwrite: true); return; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && DateTime.UtcNow < deadlineUtc) { Thread.Sleep(20); }
+            }
+        }
+        finally { TryDelete(tmp); }
+    }
+
     /// <summary>Moves an already written temp file over the target (retries on short sharing violations, then throws).</summary>
     public static void Replace(string tmp, string path)
     {
@@ -75,11 +101,10 @@ public static class AtomicFile
         }
     }
 
-    /// <summary>Creates the directory and returns a unique temp path next to <paramref name="path"/>.</summary>
-    public static string PrepareTemp(string path)
+    /// <summary>Creates the directory (unless told not to) and returns a unique temp path next to <paramref name="path"/>.</summary>
+    public static string PrepareTemp(string path, bool createFolder = true)
     {
-        var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        Directory.CreateDirectory(dir);
+        if (createFolder) Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         return path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
     }
 

@@ -55,7 +55,7 @@
   <data name="Pane.From" xml:space="preserve"><value>Von</value></data>
   <data name="Pane.HeaderAccessible" xml:space="preserve"><value>{0}, von {1}</value></data>
   <data name="Pane.Hits" xml:space="preserve"><value>{0} Treffer</value></data>
-  <data name="Pane.IdleHint" xml:space="preserve"><value>Zum Eingrenzen: from:Name, subject:Wort oder has:attachment (die Suchbegriffe bleiben englisch).</value></data>
+  <data name="Pane.IdleHint" xml:space="preserve"><value>Zum Eingrenzen: from:Name, subject:Wort, body:Wort, attachment:Datei.pdf, folder:Posteingang, after:2026-01-01, before:2026-03-31 oder has:attachment (die Suchbegriffe bleiben englisch).</value></data>
   <data name="Pane.IdleTitle" xml:space="preserve"><value>Tippe, um im Mailgrove-Archiv zu suchen</value></data>
   <data name="Pane.Last12Months" xml:space="preserve"><value>Letzte 12 Monate</value></data>
   <data name="Pane.Last30Days" xml:space="preserve"><value>Letzte 30 Tage</value></data>

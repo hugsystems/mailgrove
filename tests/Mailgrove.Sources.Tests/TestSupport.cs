@@ -55,7 +55,7 @@ internal static class Docker
         if (Environment.GetEnvironmentVariable("MAILGROVE_E2E_NO_DOCKER") == "1") return false;
         try
         {
-            var (code, _) = Run("info --format {{.ServerVersion}}", 20_000);
+            var (code, _) = Run("info --format {{.ServerVersion}}", 180_000);
             return code == 0;
         }
         catch

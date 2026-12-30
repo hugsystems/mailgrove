@@ -224,6 +224,7 @@ namespace Mailgrove.OutlookAddin.Pane
             var count = r.Total == 1 ? Loc.Addin("Pane.OneHit") : Loc.AddinFormat("Pane.Hits", r.Total.ToString("N0", Loc.Culture));
             var text = count + " · " + (r.ElapsedMs > 0 ? r.ElapsedMs : roundTripMs).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms";
             if (r.Total > r.Hits.Count) text += " · " + Loc.AddinFormat("Pane.Newest", r.Hits.Count);
+            if (!string.IsNullOrEmpty(r.Note)) text += " · " + r.Note;
             return text;
         }
 

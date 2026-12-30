@@ -14,9 +14,12 @@ internal sealed class RunDedup : IDisposable
 
     private readonly string _localDataDir;
     private readonly ILog _log;
+    private readonly IArchiveStore _store;
+    private MessageEnvelope? _outdated;   // the last message whose fingerprint led to a hash that the archive does not hold
 
-    private RunDedup(SecondaryDedup db, ISearchIndex index, string localDataDir, ILog log)
+    private RunDedup(SecondaryDedup db, ISearchIndex index, IArchiveStore store, string localDataDir, ILog log)
     {
+        _store = store;
         _db = db;
         _index = index;
         _localDataDir = localDataDir;
@@ -24,9 +27,9 @@ internal sealed class RunDedup : IDisposable
     }
 
     /// <summary>Null when the dedup file cannot be opened: the run then simply goes without it (the hash dedup still works).</summary>
-    public static RunDedup? TryOpen(string localDataDir, ISearchIndex index, ILog log)
+    public static RunDedup? TryOpen(string localDataDir, ISearchIndex index, IArchiveStore store, ILog log)
     {
-        try { return new RunDedup(new SecondaryDedup(localDataDir), index, localDataDir, log); }
+        try { return new RunDedup(new SecondaryDedup(localDataDir) { WaitsForArchiveId = true }, index, store, localDataDir, log); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
             log.Warn($"Secondary dedup not available ({ex.GetType().Name}): {ex.Message}");
@@ -36,7 +39,8 @@ internal sealed class RunDedup : IDisposable
 
     /// <summary>
     /// The hash the archive already holds this message under, or null. Only when the hash of <paramref name="content"/> itself is
-    /// unknown (otherwise the store's own hash dedup handles it), and only when that hash is still in the index.
+    /// unknown (otherwise the store's own hash dedup handles it), and only when that hash is still in the index and in the archive that is there now
+    /// (the index outlives a replaced archive).
     /// The stream is read from the start and left at position 0.
     /// </summary>
     public async Task<string?> TryResolveAsync(Stream content, MessageEnvelope envelope, ISet<string> pendingShas, CancellationToken ct)
@@ -49,8 +53,8 @@ internal sealed class RunDedup : IDisposable
         finally { content.Position = 0; }
         if (pendingShas.Contains(sha) || await _index.ContainsAsync(sha, ct)) return null;   // known bytes: the hash dedup decides
 
-        var existing = _db.Find(envelope, size);
-        if (existing is null)
+        var candidates = _db.FindAll(envelope, size);
+        if (candidates.Count == 0)
         {
             // No Message-ID: the headers alone cannot prove identity. Keep both copies and list the pair.
             if (_db.FindWeak(envelope, size) is { } candidate && candidate != sha
@@ -58,10 +62,21 @@ internal sealed class RunDedup : IDisposable
                 ReportUncertain(envelope, candidate, sha);
             return null;
         }
-        if (!pendingShas.Contains(existing) && !await _index.ContainsAsync(existing, ct)) return null;   // gone or tombstoned: store it again
-        _db.Record(envelope, size, existing);
-        return existing;
+        foreach (var existing in candidates)
+        {
+            if (!pendingShas.Contains(existing) && !(await _index.ContainsAsync(existing, ct) && await IsHeldAsync(_store, existing, ct))) continue;
+            _db.Record(envelope, size, existing);
+            return existing;
+        }
+        _outdated = envelope;   // gone, tombstoned or only in an old archive: store it again
+        return null;
     }
+
+    /// <summary>The archive that is there now holds this message, as far as its journal says (no access to the location). When nobody can say, the index is believed.</summary>
+    public static async Task<bool> IsHeldAsync(IArchiveStore store, string sha, CancellationToken ct) => await store.MissingAsync([sha], ct) is not { Count: > 0 };
+
+    /// <summary>Which archive the run writes to (known at the start, or after the first flush has created it).</summary>
+    public void SetArchive(string archiveId) => _db.ArchiveId = archiveId;
 
     private void ReportUncertain(MessageEnvelope e, string existingSha, string newSha)
     {
@@ -77,7 +92,7 @@ internal sealed class RunDedup : IDisposable
         }
     }
 
-    public void Record(MessageEnvelope envelope, long size, string sha) => _db.Record(envelope, size, sha);
+    public void Record(MessageEnvelope envelope, long size, string sha) => _db.Record(envelope, size, sha, replace: ReferenceEquals(envelope, _outdated));
 
     public void Dispose()
     {

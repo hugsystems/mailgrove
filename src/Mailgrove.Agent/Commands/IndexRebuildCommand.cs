@@ -20,6 +20,7 @@ namespace Mailgrove.Agent
             using var index = root.CreateIndex(settings);
             var result = await new IndexRebuilder(store, index, root.CreateParser(), log: log)
                 .RebuildAsync(new ConsoleProgress(cli is { Json: true }), ct);
+            ArchiveChangeNotice.Clear(settings.LocalDataDir);
             if (cli is { Json: true })
                 return cli.Emit(new { ok = result.Errors.Count == 0, added = result.Added, located = result.Located, tombstoned = result.Tombstoned, errors = result.Errors.Take(100).ToList() },
                     _ => { }, result.Errors.Count == 0 ? 0 : 1);

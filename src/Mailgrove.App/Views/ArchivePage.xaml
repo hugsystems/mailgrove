@@ -9,9 +9,10 @@
 
   <Grid Padding="8,0,8,8" ColumnSpacing="8">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="300" />
-      <ColumnDefinition Width="3*" MinWidth="360" />
-      <ColumnDefinition Width="4*" MinWidth="400" />
+      <!-- The three minimum widths fit into the smallest window (1000 px), so the reading pane is never cut off -->
+      <ColumnDefinition Width="2.2*" MinWidth="268" MaxWidth="300" />
+      <ColumnDefinition Width="3*" MinWidth="280" />
+      <ColumnDefinition Width="4*" MinWidth="350" />
     </Grid.ColumnDefinitions>
 
     <!-- Left: account / folder tree -->
@@ -20,26 +21,33 @@
       <Grid RowSpacing="8">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
       <!-- U1: two-way switch above the tree: one node per source, or one node per e-mail address -->
-      <RadioButtons x:Uid="Archive_ViewSwitch" x:Name="ViewSwitch" Grid.Row="0" MaxColumns="2" Margin="12,12,12,0" SelectionChanged="ViewSwitch_SelectionChanged"
-                    AutomationProperties.AutomationId="ArchiveViewSwitch">
-        <RadioButton x:Uid="Archive_ViewSources" MinWidth="0" />
-        <RadioButton x:Uid="Archive_ViewAddresses" MinWidth="0" />
-      </RadioButtons>
+      <SelectorBar x:Uid="Archive_ViewSwitch" x:Name="ViewSwitch" Grid.Row="0" Margin="4,4,4,0" SelectionChanged="ViewSwitch_SelectionChanged"
+                   AutomationProperties.AutomationId="ArchiveViewSwitch">
+        <SelectorBarItem x:Uid="Archive_ViewSources" x:Name="ViewSourcesItem" />
+        <SelectorBarItem x:Uid="Archive_ViewAddresses" x:Name="ViewAddressesItem" />
+      </SelectorBar>
       <TreeView x:Uid="Archive_AccountsAndFolders" x:Name="FolderTree" Grid.Row="1" ItemsSource="{x:Bind ViewModel.FolderRoots}" SelectionMode="Single"
-                ItemInvoked="FolderTree_ItemInvoked" ContextRequested="FolderTree_ContextRequested" Margin="0,0,0,6">
+                ItemInvoked="FolderTree_ItemInvoked" ContextRequested="FolderTree_ContextRequested" Margin="0,0,0,8">
         <TreeView.ItemTemplate>
           <DataTemplate x:DataType="vm:FolderItem">
             <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="True">
-              <StackPanel Orientation="Horizontal" Spacing="8">
+              <!-- The name is trimmed, never the count: a long import name ("PST import archive-2019…") ends in an ellipsis, the count stays visible -->
+              <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind Name}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" VerticalAlignment="Center" />
-                <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" />
-                <TextBlock Text="{x:Bind CountText}" VerticalAlignment="Center"
+                <TextBlock Grid.Column="1" Text="{x:Bind Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <TextBlock Grid.Column="3" Text="{x:Bind CountText}" VerticalAlignment="Center" Margin="0,0,8,0"
                            Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <!-- Account group: several sources of the same address as one account -->
-                <FontIcon Glyph="&#xE716;" FontSize="11" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                <FontIcon Grid.Column="2" Glyph="&#xE716;" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                           Visibility="{x:Bind helpers:Vis.Show(HasMembersBadge)}" ToolTipService.ToolTip="{x:Bind MembersText}" />
-              </StackPanel>
+              </Grid>
             </TreeViewItem>
           </DataTemplate>
         </TreeView.ItemTemplate>
@@ -58,25 +66,8 @@
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Padding="12,10,12,8" RowSpacing="8" ColumnSpacing="8">
-          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
-          </Grid.ColumnDefinitions>
-          <CalendarDatePicker x:Uid="Archive_DateFrom" x:Name="DateFromPicker" Grid.Row="0" Grid.Column="0"
-                              HorizontalAlignment="Stretch" DateFormat="{}{day.integer}.{month.integer}.{year.full}"
-                              DateChanged="DateFrom_Changed" />
-          <CalendarDatePicker x:Uid="Archive_To" x:Name="DateToPicker" Grid.Row="0" Grid.Column="1"
-                              HorizontalAlignment="Stretch" DateFormat="{}{day.integer}.{month.integer}.{year.full}"
-                              DateChanged="DateTo_Changed" />
-          <TextBox x:Uid="Archive_From" x:Name="FromBox" Grid.Row="1" Grid.ColumnSpan="2"   TextChanged="FromBox_TextChanged" />
-          <!-- own row: "Reset" had no room in half the column width next to "With attachment" and was cut off -->
-          <CheckBox x:Uid="Archive_WithAttachment" x:Name="AttachmentCheck" Grid.Row="2"  MinWidth="0" VerticalAlignment="Center" Checked="Attachment_Changed" Unchecked="Attachment_Changed" />
-          <Button x:Uid="Archive_Reset" Grid.Row="2" Grid.Column="1"  HorizontalAlignment="Right" MinWidth="120" Click="ResetFilters_Click" AutomationProperties.AutomationId="ResetFilters" />
-        </Grid>
-
         <InfoBar Grid.Row="1" Severity="Error" IsOpen="{x:Bind helpers:Vis.HasText(ViewModel.ErrorText), Mode=OneWay}"
-                 Message="{x:Bind ViewModel.ErrorText, Mode=OneWay}" IsClosable="False" Margin="8,0,8,4"
+                 Message="{x:Bind ViewModel.ErrorText, Mode=OneWay}" IsClosable="False" Margin="8"
                  Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.ErrorText), Mode=OneWay}" />
 
         <ListView x:Uid="Archive_ResultsList" x:Name="HitList" Grid.Row="2"  ItemsSource="{x:Bind ViewModel.Results, Mode=OneWay}"
@@ -92,7 +83,7 @@
           </ListView.ItemContainerStyle>
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="vm:MessageListItem">
-              <Grid Padding="2,8" RowSpacing="2" ColumnSpacing="8">
+              <Grid Padding="0,8" RowSpacing="2" ColumnSpacing="8">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -102,27 +93,32 @@
                 <TextBlock Grid.Row="0" Text="{x:Bind Sender}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind DateText}" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="1" helpers:HighlightedText.Markup="{x:Bind SubjectMarkup}" TextTrimming="CharacterEllipsis" />
-                <FontIcon x:Uid="Archive_HasAttachments" Grid.Row="1" Grid.Column="1" Glyph="&#xE723;" FontSize="13"
-                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                          Visibility="{x:Bind helpers:Vis.Show(HasAttachment)}"  />
+                <!-- own columns: the subject uses the width that the date above does not need -->
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <TextBlock helpers:HighlightedText.Markup="{x:Bind SubjectMarkup}" TextTrimming="CharacterEllipsis" />
+                  <FontIcon x:Uid="Archive_HasAttachments" Grid.Column="1" Glyph="&#xE723;" FontSize="14"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Visibility="{x:Bind helpers:Vis.Show(HasAttachment)}"  />
+                </Grid>
                 <TextBlock Grid.Row="2" Grid.ColumnSpan="2" helpers:HighlightedText.Markup="{x:Bind Snippet}"
                            Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" MaxLines="2"
                            TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="{x:Bind LocationText}" FontSize="11" TextTrimming="CharacterEllipsis"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,2,0,0"
+                <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="{x:Bind LocationText}" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0"
                            Visibility="{x:Bind helpers:Vis.Show(ShowLocation)}" />
               </Grid>
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
 
-        <Grid Grid.Row="3" Padding="12,6" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <ProgressRing Width="14" Height="14" IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
+        <Grid Grid.Row="3" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <ProgressRing Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Top" IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
                           Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsSearching), Mode=OneWay}" />
-            <TextBlock x:Name="SummaryText" Text="{x:Bind ViewModel.ResultSummary, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" />
-          </StackPanel>
+            <TextBlock x:Name="SummaryText" Text="{x:Bind ViewModel.ResultSummary, Mode=OneWay}" Grid.Column="1" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+          </Grid>
         </Grid>
       </Grid>
     </Border>

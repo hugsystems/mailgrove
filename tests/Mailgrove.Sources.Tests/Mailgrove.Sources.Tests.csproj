@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mailgrove.Sources\Mailgrove.Sources.csproj" />
     <ProjectReference Include="..\..\src\Mailgrove.Engine\Mailgrove.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Index\Mailgrove.Index.csproj" />
     <ProjectReference Include="..\Mailgrove.Engine.TestSupport\Mailgrove.Engine.TestSupport.csproj" />
   </ItemGroup>
 

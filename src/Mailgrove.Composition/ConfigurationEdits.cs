@@ -84,14 +84,13 @@ public static class ConfigurationEdits
         if (string.IsNullOrWhiteSpace(pstPath)) throw Invalid(Loc.Get("Cfg.PstPathMissing"));
         var full = System.IO.Path.GetFullPath(pstPath.Trim());
         if (!File.Exists(full)) throw new ConfigurationException(ConfigurationCodes.NotFound, Loc.Format("Cli.PstNotFound", full));
-        string? normalized = null;
-        if (!string.IsNullOrWhiteSpace(address))
-            normalized = AddressGroups.Normalize(address) ?? throw Invalid(Loc.Format("Cfg.AddressInvalid", address.Trim()));
+        // U6: one import can belong to several addresses ("a@x.com, b@x.com"); the first is the main one.
+        var addresses = ParseAddresses(address);
 
         var existing = s.Imports.FirstOrDefault(i => string.Equals(System.IO.Path.GetFullPath(i.PstFilePath), full, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
-            var updated = existing with { EmailAddress = normalized ?? existing.EmailAddress };
+            var updated = addresses.Count > 0 ? existing with { EmailAddress = addresses[0], ExtraAddresses = addresses.Skip(1).ToList() } : existing;
             return ConfigurationChange.Of(s with { Imports = s.Imports.Select(i => i.Id == existing.Id ? updated : i).ToList() });
         }
         var name = string.IsNullOrWhiteSpace(displayName) ? System.IO.Path.GetFileName(full) : displayName.Trim();
@@ -101,9 +100,29 @@ public static class ConfigurationEdits
             Id = UniqueId("import-" + AccountIds.Slug(System.IO.Path.GetFileNameWithoutExtension(full)), taken),
             DisplayName = name,
             PstFilePath = full,
-            EmailAddress = normalized,
+            EmailAddress = addresses.Count > 0 ? addresses[0] : null,
+            ExtraAddresses = addresses.Skip(1).ToList(),
         };
         return ConfigurationChange.Of(s with { Imports = s.Imports.Append(entry).ToList() });
+    }
+
+    private static IReadOnlyList<string> ParseAddresses(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return [];
+        return AddressGroups.ParseList(address, out var bad) ?? throw Invalid(Loc.Format("Cfg.AddressInvalid", bad ?? address.Trim()));
+    }
+
+    /// <summary>
+    /// U6: changes the address of an import afterwards (empty or null = no address, the import goes to "Other sources"; "a@x.com, b@x.com" = several addresses). The archived emails are
+    /// not touched; the address view follows the settings, so the import appears under its new address the next time the tree is built.
+    /// </summary>
+    public static ConfigurationChange SetImportAddress(AppSettings s, string id, string? address)
+    {
+        var entry = s.Imports.FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ConfigurationException(ConfigurationCodes.NotFound, Loc.Format("Cfg.ImportUnknown", id));
+        var addresses = ParseAddresses(address);
+        var updated = entry with { EmailAddress = addresses.Count > 0 ? addresses[0] : null, ExtraAddresses = addresses.Skip(1).ToList() };
+        return ConfigurationChange.Of(s with { Imports = s.Imports.Select(i => i.Id == entry.Id ? updated : i).ToList() });
     }
 
     /// <summary>Removes only the import entry. The archived emails stay (the archive is append-only) and the PST file is never touched.</summary>

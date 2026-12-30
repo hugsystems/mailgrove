@@ -14,6 +14,14 @@ public sealed record ImportEntry
     public required string PstFilePath { get; init; }
     /// <summary>Address the import belongs to; null or empty = "Other sources".</summary>
     public string? EmailAddress { get; init; }
+    /// <summary>
+    /// U6: further addresses of the same PST (aliases, several accounts in one file). The import appears under every address of
+    /// <see cref="AllAddresses"/> in the address view, once per address; its emails are not split.
+    /// </summary>
+    public IReadOnlyList<string> ExtraAddresses { get; init; } = [];
+    /// <summary>All normalized addresses, <see cref="EmailAddress"/> first. Empty = "Other sources".</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> AllAddresses => AddressGroups.AddressesOf(this);
     /// <summary>Set when a run finished (UTC). Null while it never completed.</summary>
     public DateTimeOffset? LastImportedAt { get; init; }
     /// <summary>Old accounts with a manual group keep it, so the tree stays the same after the migration.</summary>
@@ -57,6 +65,27 @@ public static class AddressGroups
 
     public static string? AddressOf(ImportEntry e) => Normalize(e.EmailAddress);
 
+    /// <summary>All addresses of an import (primary first), normalized, without duplicates.</summary>
+    public static IReadOnlyList<string> AddressesOf(ImportEntry e) =>
+        new[] { Normalize(e.EmailAddress) }.Concat((e.ExtraAddresses ?? []).Select(Normalize)).Where(a => a is not null).Select(a => a!).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>"a@x.com, b@x.com" or "a@x.com;b@x.com" as a list. Null when one of the parts is no address (the caller names it).</summary>
+    public static IReadOnlyList<string>? ParseList(string? text, out string? bad)
+    {
+        bad = null;
+        var result = new List<string>();
+        foreach (var part in (text ?? "").Split([',', ';', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var n = Normalize(part);
+            if (n is null) { bad = part; return null; }
+            if (!result.Contains(n)) result.Add(n);
+        }
+        return result;
+    }
+
+    /// <summary>The list as one line for a text box ("a@x.com, b@x.com").</summary>
+    public static string JoinList(IEnumerable<string> addresses) => string.Join(", ", addresses);
+
     public static string GroupIdOf(string? address) => address is null ? OtherId : "addr:" + address;
 
     /// <summary>
@@ -79,7 +108,10 @@ public static class AddressGroups
                 result.Add(new(i.Id, i.AccountGroupId!, name));
                 continue;
             }
-            result.Add(ForAddress(i.Id, AddressOf(i), otherName));
+            // One mapping per address: an import with two addresses is a member of both address groups.
+            var addresses = AddressesOf(i);
+            if (addresses.Count == 0) result.Add(ForAddress(i.Id, null, otherName));
+            else foreach (var a in addresses) result.Add(ForAddress(i.Id, a, otherName));
         }
         return result;
     }
@@ -90,7 +122,7 @@ public static class AddressGroups
     /// <summary>Addresses known to the settings (for the dropdown of the import dialog), sorted, without duplicates.</summary>
     public static IReadOnlyList<string> KnownAddresses(AppSettings settings, Func<AccountSettings, string?>? userName = null) =>
         settings.Accounts.Select(a => AddressOf(a, userName?.Invoke(a)))
-            .Concat(settings.Imports.Select(AddressOf))
+            .Concat(settings.Imports.SelectMany(AddressesOf))
             .Where(x => x is not null).Select(x => x!).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList();
 }
 
@@ -125,7 +157,19 @@ public static class ImportMigration
 }
 
 /// <summary>What the analysis of a PST file found, and what a quick sample read says about the speed.</summary>
-public sealed record PstAnalysis(long MailCount, long TotalBytes, int FolderCount, int SampleCount, TimeSpan SampleElapsed);
+public sealed record PstAnalysis(long MailCount, long TotalBytes, int FolderCount, int SampleCount, TimeSpan SampleElapsed)
+{
+    /// <summary>U6: which addresses the mails point to (headers only), the base of <see cref="AddressDetection"/>. Null = not looked at.</summary>
+    public AddressEvidence? Evidence { get; init; }
+}
+
+/// <summary>
+/// Addresses counted in a PST: senders of the items in the Sent folders (the owner's own addresses), and the To/Cc addresses of the other
+/// mails. Counted over a sample of at most a few hundred items per kind; only headers are read.
+/// </summary>
+public sealed record AddressEvidence(
+    IReadOnlyDictionary<string, int> SentSenders, int SentItems,
+    IReadOnlyDictionary<string, int> ReceivedRecipients, int ReceivedItems);
 
 /// <summary>Estimated duration as a range, from the speed of the sample read.</summary>
 public sealed record ImportEstimate(TimeSpan Low, TimeSpan High)

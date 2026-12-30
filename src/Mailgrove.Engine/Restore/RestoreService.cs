@@ -215,6 +215,7 @@ public sealed class RestoreService(IRestoreEnvironment env)
             var rebuilt = await new IndexRebuilder(store, index, env.CreateParser(), log: log)
                 .RebuildAsync(progress is null ? null : new Progress<RunProgress>(p => progress.Report(new RestoreProgress("RebuildIndex", p.Processed, total))), ct);
             dedup.Commit();
+            ArchiveChangeNotice.Clear(env.LocalDataDir);
 
             var errors = rebuilt.Errors.Take(100).ToList();
             var outcome = errors.Count == 0 ? RestoreOutcome.Restored : RestoreOutcome.RestoredWithProblems;

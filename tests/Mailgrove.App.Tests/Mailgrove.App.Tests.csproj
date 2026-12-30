@@ -50,6 +50,7 @@
     <Compile Include="..\..\src\Mailgrove.App\Services\Integration\ShellIntegration.cs" Link="Linked\ShellIntegration.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\Integration\InstanceKey.cs" Link="Linked\InstanceKey.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\Integration\JumpListBuilder.cs" Link="Linked\JumpListBuilder.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\Services\Integration\TrayPresence.cs" Link="Linked\TrayPresence.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\Fakes\FakeAddinRunner.cs" Link="Linked\FakeAddinRunner.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Services\Fakes\FakeBackend.cs" Link="Linked\FakeBackend.cs" />
     <Compile Include="..\..\src\Mailgrove.App\Helpers\UiContext.cs" Link="Linked\UiContext.cs" />
@@ -75,6 +76,7 @@
     <!-- U1: import dialog. -->
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\ImportViewModel.cs" Link="Linked\ImportViewModel.cs" />
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\ImportItem.cs" Link="Linked\ImportItem.cs" />
+    <Compile Include="..\..\src\Mailgrove.App\ViewModels\ImportQueueViewModel.cs" Link="Linked\ImportQueueViewModel.cs" />
     <!-- W4/P4: GoBD mode card and the audit filter of the runs page. -->
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\GobdViewModel.cs" Link="Linked\GobdViewModel.cs" />
     <Compile Include="..\..\src\Mailgrove.App\ViewModels\RunsViewModel.cs" Link="Linked\RunsViewModel.cs" />

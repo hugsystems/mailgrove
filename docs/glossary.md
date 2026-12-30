@@ -21,7 +21,7 @@ One word per thing, in the UI, the CLI, the logs and the docs. The English colum
 | source | Quelle | Where emails come from (IMAP account, Outlook, PST file). |
 | account | Konto | A mailbox that Mailgrove archives. |
 | address view / sources view | Adressansicht / Quellenansicht | The two views of the folder tree: one node per e-mail address, or one node per source. Buttons *Addresses* / *Adressen* and *Sources* / *Quellen*. |
-| other sources | Andere Quellen | The node of the address view for sources without an address. |
+| no address | Ohne Adresse | The node of the address view for sources without an address. |
 | import | Import | A PST file imported once. It is no account: an entry in the settings (list *Imports*) and a node in the tree; it never runs again by itself. The dialog is *Import PST file* / *PST-Datei importieren*. |
 | mailbox in Outlook | Postfach in Outlook | Source type: a mailbox or data file (PST or OST) that is open in Outlook, read through Outlook, ongoing. |
 | PST file (source) | PST-Datei | Source type: a PST on disk that does not need to be open in Outlook, ongoing. |

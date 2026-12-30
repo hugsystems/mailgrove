@@ -17,9 +17,13 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly System.Threading.Timer _storageTimer;
     private bool _storageKnown;
 
-    public MainViewModel(IRunService run, ArchiveViewModel archive, ISettingsService settings, IStorageService storage, IArchiveCountsReader? counts = null)
+    private readonly System.Threading.Timer? _queueTimer;
+
+    public MainViewModel(IRunService run, ArchiveViewModel archive, ISettingsService settings, IStorageService storage, IArchiveCountsReader? counts = null,
+        ImportQueueViewModel? importQueue = null)
     {
         _counts = counts;
+        ImportQueue = importQueue;
         _run = run;
         _settings = settings;
         _storage = storage;
@@ -31,9 +35,23 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshCounts();
         // Reachability of the storage targets: now, after every settings change and then once a minute.
         _storageTimer = new System.Threading.Timer(_ => _ = RefreshStorageAsync(), null, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+        // U6: the import queue (status bar "Import 1 of 3 · 42 %") is read once a second; a queue that was left over goes on at the start of the app.
+        if (importQueue is not null)
+        {
+            importQueue.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ImportQueueViewModel.StatusLine)) OnPropertyChanged(nameof(ShowProgressDetails));
+                if (e.PropertyName == nameof(ImportQueueViewModel.IsDamaged)) StatusText = ComposeStatus();
+            };
+            _queueTimer = new System.Threading.Timer(_ => _ui.Post(importQueue.Refresh), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+            importQueue.EnsureWorker();
+        }
     }
 
-    public void StopStorageChecks() => _storageTimer.Dispose();
+    /// <summary>The queue of the background imports; null in tests that do not need it.</summary>
+    public ImportQueueViewModel? ImportQueue { get; }
+
+    public void StopStorageChecks() { _storageTimer.Dispose(); _queueTimer?.Dispose(); }
 
     /// <summary>"2/2 storage locations reachable" (or "1/2 …"); a missing required target turns the status bar icon red.</summary>
     private async Task RefreshStorageAsync()
@@ -65,7 +83,14 @@ public sealed partial class MainViewModel : ObservableObject
         "Enumerate" => L10n.Get("Phase.Enumerate"), "Flush" => L10n.Get("Phase.Flush"), "Delete" => L10n.Get("Phase.Delete"), _ => phase,
     };
 
-    private string ComposeStatus() => string.Join(" · ", new[] { LastRunText, NewMailsText, ArchiveCountText, ShareText, CheckWarning(), ScheduleWarning }.Where(x => x.Length > 0));
+    /// <summary>The warnings come first, the one about the schedule before the others: the status bar cuts the text off at its end, next to a running import quite early.</summary>
+    private string ComposeStatus()
+    {
+        var check = CheckWarning();
+        var archive = ArchiveWarning();
+        HasStatusWarning = HasScheduleWarning || check.Length > 0 || archive.Length > 0 || ImportQueue?.IsDamaged == true;
+        return string.Join(" · ", new[] { ScheduleWarning, check, archive, LastRunText, NewMailsText, ArchiveCountText, ShareText }.Where(x => x.Length > 0));
+    }
 
     /// <summary>
     /// "990 emails (1,189 in the mailbox, 199 duplicates)": what the archive holds against what was read from the mailboxes. The archive
@@ -88,9 +113,14 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
     }
 
+    /// <summary>The archive was replaced or restored: the search can still show emails that only the old one holds.</summary>
+    private string ArchiveWarning() => Mailgrove.Engine.ArchiveChangeNotice.Read(_settings.Current.LocalDataDir) is not null ? L10n.Get("Main.ArchiveChanged") : "";
+
     public ArchiveViewModel Archive { get; }
 
     [ObservableProperty] private string _statusText = "";
+    /// <summary>The status text holds a warning (schedule, archive check, replaced archive) or the import queue was damaged: the status bar shows the warning sign instead of the green tick.</summary>
+    [ObservableProperty] private bool _hasStatusWarning;
     [ObservableProperty] private bool _isRunning;
     [ObservableProperty] private bool _isProgressIndeterminate;
     [ObservableProperty] private double _progressValue;
@@ -109,9 +139,15 @@ public sealed partial class MainViewModel : ObservableObject
     private void CancelRun() => _run.Cancel();
 
     /// <summary>Set while the schedule is on but the Windows task is missing and could not be created again; shown in the status bar with a [Fix] button.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasScheduleWarning))] private string _scheduleWarning = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasScheduleWarning), nameof(ShowProgressDetails))] private string _scheduleWarning = "";
 
     public bool HasScheduleWarning => ScheduleWarning.Length > 0;
+
+    /// <summary>
+    /// Bar and counter of the running run. While an import from the queue runs and the schedule warning is shown, they give their room to the
+    /// warning: the line of the queue says how far the import is.
+    /// </summary>
+    public bool ShowProgressDetails => !(HasScheduleWarning && ImportQueue?.Items.Any(i => i.IsRunning) == true);
 
     /// <summary>[Fix]: creates the Windows task again. On failure the settings service has put the reason and the hint into the warning.</summary>
     [RelayCommand]

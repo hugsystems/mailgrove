@@ -218,7 +218,7 @@ public sealed class RestoreAppTests : IDisposable
         banners.Refresh();
         Assert.True(banners.ShowSettingsDamaged);
         Assert.True(banners.CanRestoreSettings);
-        Assert.Equal("settings.json is damaged. Open Mailgrove to fix it, or restore settings.json.bak.", banners.SettingsMessage);
+        Assert.Equal("settings.json is damaged. settings.json.bak holds the last working settings.", banners.SettingsMessage);
 
         await banners.RestoreSettingsAsync();
 
