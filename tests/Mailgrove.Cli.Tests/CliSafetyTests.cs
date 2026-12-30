@@ -404,8 +404,9 @@ public sealed class CliSafetyTests : IDisposable
     [Fact]
     public async Task Every_command_has_a_help_text_and_every_option_a_description()
     {
-        // The five flat commands of the first agent are kept for old scripts and are hidden from the help on purpose; nothing else may be hidden.
-        Assert.Equal(["accounts", "import-pst", "rebuild-index", "sync", "test-storage"],
+        // The five flat commands of the first agent are kept for old scripts and are hidden from the help on purpose, and so is the import queue
+        // worker (the app and "import-pst --queue" start it); nothing else may be hidden.
+        Assert.Equal(["accounts", "import worker", "import-pst", "rebuild-index", "sync", "test-storage"],
             Mailgrove.Agent.Cli.CliRegistry.All.Where(c => c.Hidden).Select(c => c.Path).OrderBy(p => p, StringComparer.Ordinal));
         foreach (var c in Mailgrove.Agent.Cli.CliRegistry.All.Where(c => !c.Hidden))
         {

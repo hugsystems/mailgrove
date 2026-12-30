@@ -109,7 +109,7 @@
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
-          <SolidColorBrush x:Key="MailgroveSuccessBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+          <SolidColorBrush x:Key="MailgroveSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

@@ -14,6 +14,8 @@ namespace Mailgrove.Engine;
 /// <item><b>With Message-ID:</b> account + Message-ID + date + size class.</item>
 /// <item><b>Without Message-ID:</b> account + normalized header hash (From, To, Date, Subject).</item>
 /// </list>
+/// The keys belong to one archive (<see cref="ArchiveId"/>): after a replaced archive the old ones do not hide a mail, and they are right again
+/// when the old archive comes back. Keys without an archive (older versions, a restore) are looked up as well.
 /// Both keys are recorded for every archived message, only one is looked up. A hit is accepted by the runner only if the hash is still in
 /// the search index (a tombstoned or lost message is stored again). Local state in &lt;localData&gt;/dedup.db: a cache, filled by every
 /// run and, after a restore, from the journal. A damaged file is recreated.
@@ -24,10 +26,18 @@ public sealed class SecondaryDedup : IDisposable
 
     private readonly SqliteConnection _connection;
     private readonly SqliteCommand _get;
-    private readonly Dictionary<string, string> _pending = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Sha, bool Replace)> _pending = new(StringComparer.Ordinal);   // key text without the archive
     private bool? _hasKeys;
 
     public string FilePath { get; }
+
+    /// <summary>The archive the recorded hashes are in; null = not known (yet).</summary>
+    public string? ArchiveId { get; set; }
+
+    /// <summary>For a run: the first flush creates the archive, so what is recorded before is written once <see cref="ArchiveId"/> is known (or at the end).</summary>
+    public bool WaitsForArchiveId { get; init; }
+
+    private byte[] KeyOf(string text) => Hash(ArchiveId is null ? text : $"a|{ArchiveId}|{text}");
 
     public static string PathFor(string localDataDir) => Path.Combine(localDataDir, "dedup.db");
 
@@ -103,7 +113,7 @@ public sealed class SecondaryDedup : IDisposable
     {
         get
         {
-            Commit();
+            Commit(evenWithoutArchive: true);
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = "SELECT COUNT(*) FROM keys";
             return Convert.ToInt64(cmd.ExecuteScalar());
@@ -126,22 +136,22 @@ public sealed class SecondaryDedup : IDisposable
         $"m|{e.AccountId}|{BareId(e.MessageIdHeader!)}|{seconds}|{sizeClass}";
 
     /// <summary>The header key, or null when From and Subject are both empty (too weak to tell mails apart).</summary>
-    private static byte[]? HeaderKey(MessageEnvelope e, long seconds)
+    private static string? HeaderText(MessageEnvelope e, long seconds)
     {
         var from = Collapse(e.From);
         var subject = Collapse(e.Subject);
         if (from.Length == 0 && subject.Length == 0) return null;
         var to = string.Join(',', (e.To ?? []).Select(Collapse).Where(t => t.Length > 0).OrderBy(t => t, StringComparer.Ordinal));
-        return Hash($"h|{e.AccountId}|{from}|{to}|{seconds}|{subject}");
+        return $"h|{e.AccountId}|{from}|{to}|{seconds}|{subject}";
     }
 
-    public static IReadOnlyList<byte[]> KeysToRecord(MessageEnvelope e, long size)
+    private static IReadOnlyList<string> TextsToRecord(MessageEnvelope e, long size)
     {
-        var keys = new List<byte[]>(2);
+        var keys = new List<string>(2);
         if (e.Date is not { } date) return keys;
         var seconds = date.ToUnixTimeSeconds();
-        if (!string.IsNullOrWhiteSpace(e.MessageIdHeader)) keys.Add(Hash(MidText(e, seconds, SizeClass(size))));
-        if (HeaderKey(e, seconds) is { } h) keys.Add(h);
+        if (!string.IsNullOrWhiteSpace(e.MessageIdHeader)) keys.Add(MidText(e, seconds, SizeClass(size)));
+        if (HeaderText(e, seconds) is { } h) keys.Add(h);
         return keys;
     }
 
@@ -150,14 +160,16 @@ public sealed class SecondaryDedup : IDisposable
     /// the index. A message without Message-ID never matches here: a header-only fingerprint is too weak to merge two messages
     /// (see <see cref="FindWeak"/>).
     /// </summary>
-    public string? Find(MessageEnvelope e, long size)
+    public string? Find(MessageEnvelope e, long size) => FindAll(e, size).FirstOrDefault();
+
+    /// <summary>All candidates, best first: those of this archive, then those without an archive. The caller asks which one the archive holds.</summary>
+    public IReadOnlyList<string> FindAll(MessageEnvelope e, long size)
     {
-        if (e.Date is not { } date || string.IsNullOrWhiteSpace(e.MessageIdHeader)) return null;
+        if (e.Date is not { } date || string.IsNullOrWhiteSpace(e.MessageIdHeader)) return [];
         var seconds = date.ToUnixTimeSeconds();
         var cls = SizeClass(size);
-        foreach (var c in new[] { cls, cls - 1, cls + 1 })   // exact class first, then the neighbours
-            if (c >= 0 && Lookup(Hash(MidText(e, seconds, c))) is { } sha) return sha;
-        return null;
+        var texts = new[] { cls, cls - 1, cls + 1 }.Where(c => c >= 0).Select(c => MidText(e, seconds, c)).ToList();   // exact class first, then the neighbours
+        return texts.SelectMany(Lookup).Distinct(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
@@ -167,36 +179,50 @@ public sealed class SecondaryDedup : IDisposable
     public string? FindWeak(MessageEnvelope e, long size)
     {
         if (e.Date is not { } date || !string.IsNullOrWhiteSpace(e.MessageIdHeader)) return null;
-        return HeaderKey(e, date.ToUnixTimeSeconds()) is { } key ? Lookup(key) : null;
+        return HeaderText(e, date.ToUnixTimeSeconds()) is { } key ? Lookup(key).FirstOrDefault() : null;
     }
 
-    private string? Lookup(byte[] key)
+    private IEnumerable<string> Lookup(string text)
     {
-        if (_pending.TryGetValue(Convert.ToHexString(key), out var pending)) return pending;
+        if (_pending.TryGetValue(text, out var pending)) yield return pending.Sha;
+        if (ArchiveId is not null && Stored(KeyOf(text)) is { } own) yield return own;
+        if (Stored(Hash(text)) is { } any) yield return any;
+    }
+
+    private string? Stored(byte[] key)
+    {
         _get.Parameters["$k"].Value = key;
         return _get.ExecuteScalar() as string;
     }
 
-    /// <summary>Remembers the fingerprints of a message that is archived under <paramref name="sha"/>. The first hash recorded for a key wins.</summary>
-    public void Record(MessageEnvelope e, long size, string sha)
+    /// <summary>
+    /// Remembers the fingerprints of a message that is archived under <paramref name="sha"/>. The first hash recorded for a key wins, unless
+    /// <paramref name="replace"/> says that the archive does not hold that one (any more).
+    /// </summary>
+    public void Record(MessageEnvelope e, long size, string sha, bool replace = false)
     {
-        foreach (var key in KeysToRecord(e, size)) _pending.TryAdd(Convert.ToHexString(key), sha);
+        foreach (var key in TextsToRecord(e, size))
+            if (replace || !_pending.ContainsKey(key)) _pending[key] = (sha, replace);
         if (_pending.Count >= PendingLimit) Commit();
     }
 
-    public void Commit()
+    public void Commit() => Commit(evenWithoutArchive: !WaitsForArchiveId);
+
+    private void Commit(bool evenWithoutArchive)
     {
-        if (_pending.Count == 0) return;
+        if (_pending.Count == 0 || ArchiveId is null && !evenWithoutArchive) return;
         using var tx = _connection.BeginTransaction();
         using var cmd = _connection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "INSERT OR IGNORE INTO keys (key, sha) VALUES ($k, $s)";
+        const string insert = "INSERT OR IGNORE INTO keys (key, sha) VALUES ($k, $s)", replace = "INSERT OR REPLACE INTO keys (key, sha) VALUES ($k, $s)";
+        cmd.CommandText = insert;
         var k = cmd.Parameters.Add("$k", SqliteType.Blob);
         var s = cmd.Parameters.Add("$s", SqliteType.Text);
-        foreach (var (hex, sha) in _pending)
+        foreach (var (text, entry) in _pending.OrderBy(p => p.Value.Replace))
         {
-            k.Value = Convert.FromHexString(hex);
-            s.Value = sha;
+            if (entry.Replace) cmd.CommandText = replace;
+            k.Value = KeyOf(text);
+            s.Value = entry.Sha;
             cmd.ExecuteNonQuery();
         }
         tx.Commit();
@@ -206,7 +232,7 @@ public sealed class SecondaryDedup : IDisposable
 
     public void Dispose()
     {
-        try { Commit(); }
+        try { Commit(evenWithoutArchive: true); }
         finally
         {
             _get.Dispose();

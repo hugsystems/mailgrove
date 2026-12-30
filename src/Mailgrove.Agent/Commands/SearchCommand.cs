@@ -21,6 +21,7 @@ namespace Mailgrove.Agent
             }
             var result = await index.SearchAsync(query, ct);
             Console.WriteLine(Loc.Format("Cli.SearchSummary", result.TotalCount, result.Elapsed.TotalMilliseconds.ToString("F0", Loc.Culture)));
+            if (Mailgrove.Engine.ArchiveChangeNotice.Text(settings.LocalDataDir) is { } note) Console.Error.WriteLine(Loc.Format("Cli.Note", note));
             foreach (var hit in result.Hits)
             {
                 var e = hit.Message.Envelope;
@@ -31,7 +32,7 @@ namespace Mailgrove.Agent
 
         internal static Task<int> SearchMain(ParsedCommand cmd, AppSettings settings, CompositionRoot root, TextWriter output, CancellationToken ct) =>
             cmd.Flag("json")
-                ? JsonCommands.SearchAsync(cmd, () => root.CreateIndex(settings), IndexProblem(settings), output, ct)
+                ? JsonCommands.SearchAsync(cmd, () => root.CreateIndex(settings), IndexProblem(settings), output, ct, Mailgrove.Engine.ArchiveChangeNotice.Text(settings.LocalDataDir))
                 : Search(cmd, settings, root, ct);
     }
 }

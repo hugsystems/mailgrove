@@ -26,14 +26,19 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
         var done = new HashSet<string>();
         foreach (var root in plain)
         {
-            var map = _groups.FirstOrDefault(g => g.AccountId == root.AccountId);
-            var members = map is null ? [] : _groups.Where(g => g.GroupId == map.GroupId).ToList();
-            // an address node (group id differs from the account id) shows even with one source: it carries the address as its name
-            if (map is null || (members.Count < 2 && map.GroupId == map.AccountId)) { result.Add(root); continue; }
-            if (!done.Add(map.GroupId)) continue;
-            var nodes = plain.Where(n => members.Any(m => m.AccountId == n.AccountId)).ToList();
-            result.Add(new FolderNode(map.GroupId, map.GroupName, "", nodes.Sum(n => n.MessageCount),
-                MergeChildren(map.GroupId, map.GroupName, nodes.SelectMany(n => n.Children)), nodes.Select(n => n.AccountId).ToList()));
+            var maps = _groups.Where(g => g.AccountId == root.AccountId).ToList();
+            if (maps.Count == 0) { result.Add(root); continue; }
+            // an account can be in several groups (an import with two addresses): one node per group
+            foreach (var map in maps)
+            {
+                var members = _groups.Where(g => g.GroupId == map.GroupId).Select(g => g.AccountId).Distinct().ToList();
+                // an address node (group id differs from the account id) shows even with one source: it carries the address as its name
+                if (members.Count < 2 && map.GroupId == map.AccountId) { result.Add(root); continue; }
+                if (!done.Add(map.GroupId)) continue;
+                var nodes = plain.Where(n => members.Contains(n.AccountId)).ToList();
+                result.Add(new FolderNode(map.GroupId, map.GroupName, "", nodes.Sum(n => n.MessageCount),
+                    MergeChildren(map.GroupId, map.GroupName, nodes.SelectMany(n => n.Children)), nodes.Select(n => n.AccountId).ToList()));
+            }
         }
         return Task.FromResult<IReadOnlyList<FolderNode>>(result);
     }
@@ -57,6 +62,7 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
         var sw = Stopwatch.StartNew();
         await Task.Delay(15, ct); // simulated latency
         var (terms, from, to, subject, needsAttachment) = ParseQuery(q.Text);
+        var (body, folder, after, before) = ParseExtras(q.Text);
         var hasAtt = q.HasAttachments == true || needsAttachment;
 
         IEnumerable<FakeMail> r = _data.All;
@@ -71,6 +77,11 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
         if (q.From is not null) r = r.Where(m => m.Message.Envelope.Date >= q.From);
         if (q.To is not null) r = r.Where(m => m.Message.Envelope.Date < q.To);
         if (hasAtt) r = r.Where(m => m.Message.Envelope.HasAttachments);
+        if (folder is not null) r = r.Where(m => m.Message.Envelope.FolderPath.Contains(folder, StringComparison.OrdinalIgnoreCase));
+        if (SearchOperators.InvalidDates(q.Text).Count > 0) r = [];
+        if (after is { } a) r = r.Where(m => m.Message.Envelope.Date is { } d && DateOnly.FromDateTime(d.LocalDateTime) >= a);
+        if (before is { } b) r = r.Where(m => m.Message.Envelope.Date is { } d && DateOnly.FromDateTime(d.LocalDateTime) <= b);
+        if (body.Count > 0) r = r.Where(m => body.All(t => Has(m.Body, t)));
         if (from.Count > 0) r = r.Where(m => from.All(f => Has(m.Message.Envelope.From, f)));
         if (to.Count > 0) r = r.Where(m => to.All(t => m.Message.Envelope.To.Any(x => Has(x, t))));
         if (subject.Count > 0) r = r.Where(m => subject.All(s => Has(m.Message.Envelope.Subject, s)));
@@ -86,6 +97,29 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
     }
 
     private static bool Has(string haystack, string needle) => haystack.Contains(needle, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The U6 operators body:, folder:, after:, before: (the demo index knows no attachment names).</summary>
+    private static (List<string> Body, string? Folder, DateOnly? After, DateOnly? Before) ParseExtras(string text)
+    {
+        var body = new List<string>(); string? folder = null; DateOnly? after = null, before = null;
+        foreach (var t in TokenValues(text))
+        {
+            switch (t.Op)
+            {
+                case "body": body.Add(t.Value); break;
+                case "folder": folder = t.Value; break;
+                case "after" when SearchOperators.TryParsePeriod(t.Value, out var d, out _): after = d; break;
+                case "before" when SearchOperators.TryParsePeriod(t.Value, out _, out var d): before = d; break;
+            }
+        }
+        return (body, folder, after, before);
+    }
+
+    private static IEnumerable<(string Op, string Value)> TokenValues(string text)
+    {
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "(?<op>[A-Za-z]+):(?:\"(?<q>[^\"]*)\"?|(?<v>\\S+))"))
+            yield return (m.Groups["op"].Value.ToLowerInvariant(), m.Groups["q"].Success ? m.Groups["q"].Value : m.Groups["v"].Value);
+    }
 
     private static (List<string> Terms, List<string> From, List<string> To, List<string> Subject, bool Att) ParseQuery(string text)
     {
@@ -116,7 +150,8 @@ public sealed class FakeSearchIndex : ISearchIndex, IAccountGrouping
             switch (prefix)
             {
                 case "from": from.Add(tok); break;
-                case "to": to.Add(tok); break;
+                case "to": case "cc": to.Add(tok); break;
+                case "body": case "folder": case "attachment": case "before": case "after": break;   // read by ParseExtras
                 case "subject": subject.Add(tok); break;
                 case "has": att |= tok.StartsWith("attach", StringComparison.OrdinalIgnoreCase); break;
                 default: terms.Add(tok); break;

@@ -1,0 +1,7 @@
+imports[].address:string
+imports[].addresses[]:string
+imports[].file:string
+imports[].id:string
+imports[].lastImportedAt:null
+imports[].name:string
+version:number

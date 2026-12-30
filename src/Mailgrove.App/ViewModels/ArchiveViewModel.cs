@@ -69,10 +69,6 @@ public sealed partial class ArchiveViewModel : ObservableObject
     private Dictionary<string, string> _accountNames = new();
 
     [ObservableProperty] private string _searchText = "";
-    [ObservableProperty] private string _fromFilter = "";
-    [ObservableProperty] private DateTimeOffset? _dateFrom;
-    [ObservableProperty] private DateTimeOffset? _dateTo;
-    [ObservableProperty] private bool _onlyAttachments;
     [ObservableProperty] private FolderItem _selectedFolder = null!;
     [ObservableProperty] private IncrementalCollection<MessageListItem>? _results;
     [ObservableProperty] private string _resultSummary = "";
@@ -81,10 +77,6 @@ public sealed partial class ArchiveViewModel : ObservableObject
     [ObservableProperty] private MessageListItem? _selectedMessage;
 
     partial void OnSearchTextChanged(string value) => ScheduleSearch(true);
-    partial void OnFromFilterChanged(string value) => ScheduleSearch(true);
-    partial void OnDateFromChanged(DateTimeOffset? value) => ScheduleSearch(false);
-    partial void OnDateToChanged(DateTimeOffset? value) => ScheduleSearch(false);
-    partial void OnOnlyAttachmentsChanged(bool value) => ScheduleSearch(false);
     private bool _revertingContainer;
 
     partial void OnSelectedFolderChanged(FolderItem value)
@@ -141,7 +133,7 @@ public sealed partial class ArchiveViewModel : ObservableObject
     private FolderItem? _previousFolder;   // set in InitializeAsync; the "All accounts" node until then
 
     /// <summary>Top-level nodes, and the imports inside the "Imports" container.</summary>
-    private IEnumerable<FolderItem> AllRoots => FolderRoots.SelectMany(f => f.IsContainer ? f.Children : [f]);
+    private IEnumerable<FolderItem> AllRoots => FolderRoots.SelectMany(f => f.IsContainer ? f.Children : f.IsAddress ? f.Children.Prepend(f) : [f]);
 
     private FolderItem? FindAccountRoot(string account) =>
         AllRoots.FirstOrDefault(f => f.IsAccountRoot && string.Equals(f.AccountId, account, StringComparison.OrdinalIgnoreCase))
@@ -179,7 +171,7 @@ public sealed partial class ArchiveViewModel : ObservableObject
             _accountNames = tree.ToDictionary(n => n.AccountId, n => n.AccountName);
             // hits of grouped accounts name their own account, not the group
             foreach (var a in settings.Accounts) _accountNames.TryAdd(a.Id, a.DisplayName);
-            foreach (var i in settings.Imports) _accountNames.TryAdd(i.Id, i.DisplayName);
+            foreach (var i in settings.Imports) _accountNames.TryAdd(i.Id, Engine.FolderTreeNames.ImportName(i));
             AllAccounts.CountText = Formatting.Count(total);
             TotalMails = total;
             FolderRoots.Add(AllAccounts);
@@ -222,18 +214,13 @@ public sealed partial class ArchiveViewModel : ObservableObject
     /// <summary>Builds the query from search box, filters and the selected folder.</summary>
     public SearchQuery BuildQuery(int skip = 0)
     {
-        var text = SearchText.Trim();
-        var from = FromFilter.Trim();
-        if (from.Length > 0) text = (text + " from:" + (from.Contains(' ') ? $"\"{from}\"" : from)).Trim();
+        // Every filter (sender, dates, attachment, folder ...) is an operator in the text: the advanced search panel writes them there.
         return new SearchQuery
         {
-            Text = text,
+            Text = SearchText.Trim(),
             AccountId = UnknownAccount ?? (SelectedFolder.GroupId is null ? SelectedFolder.AccountId : null),
             AccountGroupId = UnknownAccount is null ? SelectedFolder.GroupId : null,
             FolderPath = string.IsNullOrEmpty(SelectedFolder.FolderPath) ? null : SelectedFolder.FolderPath,
-            From = DateFrom?.Date is { } f ? new DateTimeOffset(f, TimeZoneInfo.Local.GetUtcOffset(f)) : null,
-            To = DateTo?.Date is { } t ? new DateTimeOffset(t.AddDays(1), TimeZoneInfo.Local.GetUtcOffset(t)) : null,
-            HasAttachments = OnlyAttachments ? true : null,
             CollapseDuplicates = IsAddressView,
             Sort = SearchSort.DateDesc,
             Skip = skip,
@@ -271,6 +258,7 @@ public sealed partial class ArchiveViewModel : ObservableObject
             MessageListItem Item(SearchHit h) =>
                 new(h, terms, _accountNames.GetValueOrDefault(h.Message.Envelope.AccountId), showLocation);
             var result = await _index.SearchAsync(query, ct);
+            var archiveChanged = Engine.ArchiveChangeNotice.Read(_settings.Current.LocalDataDir) is not null;
             ct.ThrowIfCancellationRequested();
             var items = new IncrementalCollection<MessageListItem>(result.TotalCount, async (skip, token) =>
             {
@@ -285,8 +273,9 @@ public sealed partial class ArchiveViewModel : ObservableObject
                 Results = items;
                 ResultSummary = L10n.Plural("Archive.Results", result.TotalCount) + " · " + result.Elapsed.TotalMilliseconds.ToString("0", Mailgrove.Localization.Loc.Culture) + " ms"
                     + (scope is null ? "" : " · " + scope)
+                    + (archiveChanged ? " · " + L10n.Get("Archive.MaybeOldArchive") : "")
                     + (unknownAccount is null ? "" : " · " + L10n.Format("Archive.UnknownAccount", unknownAccount));
-                ErrorText = null;
+                ErrorText = SearchOperators.InvalidDates(query.Text) is { Count: > 0 } bad ? Mailgrove.Localization.Loc.Format("Search.BadDate", bad[0]) : null;
                 var pending = _pendingSelect;
                 _pendingSelect = null;
                 SelectedMessage = pending is null ? null : items.FirstOrDefault(pending);
@@ -312,8 +301,6 @@ public sealed partial class ArchiveViewModel : ObservableObject
         var parts = new List<string>();
         if ((query.AccountId is not null || query.AccountGroupId is not null) && UnknownAccount is null)
             parts.Add(L10n.Format("Archive.OnlyIn", SelectedFolder.IsGroup ? L10n.Format("Archive.ScopeGroup", SelectedFolder.Name) : SelectedFolder.IsAccountRoot ? L10n.Format("Archive.ScopeAccount", SelectedFolder.Name) : L10n.Format("Archive.ScopeFolder", SelectedFolder.FolderPath)));
-        if (query.From is not null || query.To is not null) parts.Add("Zeitraum gefiltert");
-        if (query.HasAttachments == true) parts.Add(L10n.Get("Archive.OnlyWithAttachment"));
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
@@ -333,7 +320,21 @@ public sealed partial class ArchiveViewModel : ObservableObject
                 ? AddressGroups.Mappings(settings, Mailgrove.Localization.Loc.Get("Addr.OtherSources"), UserNameOf)
                 : AccountGroups.Mappings(settings);
             await grouping.SetAccountGroupsAsync(mappings, ct);
-            return await grouping.GetGroupedFolderTreeAsync(IsAddressView, ct);
+            if (!IsAddressView) return await grouping.GetGroupedFolderTreeAsync(false, ct);
+
+            // U6: an address holds all its sources, each with its own folders: the IMAP account, the Outlook store and every import. The index
+            // only supplies the counts of the addresses; the folders are the plain per-source trees (nothing is merged into the IMAP folders).
+            var hasManualGroup = settings.Accounts.Any(a => !string.IsNullOrWhiteSpace(a.AccountGroupId)) || settings.Imports.Any(i => !string.IsNullOrWhiteSpace(i.AccountGroupId));
+            var roots = hasManualGroup ? await grouping.GetGroupedFolderTreeAsync(true, ct) : await grouping.GetGroupTotalsAsync(true, ct);
+            var plain = Engine.FolderTreeNames.Apply(await _index.GetFolderTreeAsync(ct), settings).ToDictionary(n => n.AccountId, StringComparer.Ordinal);
+            var importIds = settings.Imports.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+            return roots.Select(r =>
+            {
+                if (!r.AccountId.StartsWith("addr:", StringComparison.Ordinal)) return r;
+                var sources = (r.MemberAccountIds ?? []).Where(plain.ContainsKey).Select(id => plain[id])
+                    .OrderBy(n => importIds.Contains(n.AccountId) ? 1 : 0).ThenBy(n => n.AccountName, StringComparer.OrdinalIgnoreCase).ToList();
+                return r with { Children = sources };
+            }).ToList();
         }
         return await _index.GetFolderTreeAsync(ct);
     }
@@ -369,11 +370,46 @@ public sealed partial class ArchiveViewModel : ObservableObject
 
     private static IEnumerable<string> MembersOf(FolderItem f) => f.IsGroup ? f.MemberAccountIds : f.AccountId is { } id ? [id] : [];
 
-    public void ClearFilters()
+    /// <summary>A link or a new start begins with a clean search box (the filters are operators in its text).</summary>
+    public void ClearFilters() => SearchText = "";
+
+    // ---- U6: advanced search. The panel and the search box say the same thing: the fields are written into the box as operators.
+
+    /// <summary>The search box read back into the fields of the panel.</summary>
+    public AdvancedSearchFields ReadFields() => AdvancedSearchFields.Parse(SearchText);
+
+    /// <summary>Writes the fields as text into the search box (the search starts) and, if given, narrows the search to that account, address or import.</summary>
+    public void ApplyFields(AdvancedSearchFields fields, FolderItem? scope)
     {
-        FromFilter = "";
-        DateFrom = null;
-        DateTo = null;
-        OnlyAttachments = false;
+        if (scope is not null && !ReferenceEquals(scope, SelectedFolder)) SelectedFolder = scope;
+        SearchText = fields.ToQueryText();
+    }
+
+    /// <summary>
+    /// The nodes the panel offers as "Account / address": all accounts, then every address, account and import of the tree. An import or
+    /// account below an address is indented by the caller (<see cref="ScopeDepth"/>).
+    /// </summary>
+    public IReadOnlyList<FolderItem> ScopeChoices()
+    {
+        var result = new List<FolderItem> { AllAccounts };
+        foreach (var root in FolderRoots.Where(r => !ReferenceEquals(r, AllAccounts)))
+        {
+            if (!root.IsContainer) result.Add(root);
+            foreach (var child in root.Children.Where(c => c.IsAccountRoot)) result.Add(child);
+        }
+        return result;
+    }
+
+    /// <summary>0 for a top-level node, 1 for an account or import below an address or the "Imports" node.</summary>
+    public int ScopeDepth(FolderItem node) => FolderRoots.Contains(node) ? 0 : 1;
+
+    /// <summary>Folder paths below a node (the account, address or import), for the folder suggestions of the panel.</summary>
+    public IReadOnlyList<string> FolderSuggestions(FolderItem scope)
+    {
+        var paths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Walk(FolderItem n) { foreach (var c in n.Children) { if (c.FolderPath.Length > 0) paths.Add(c.FolderPath); Walk(c); } }
+        if (ReferenceEquals(scope, AllAccounts)) { foreach (var r in FolderRoots) Walk(r); }
+        else Walk(scope);
+        return paths.ToList();
     }
 }

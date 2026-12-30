@@ -65,57 +65,112 @@ public static class VerificationPlanner
 }
 
 /// <summary>
-/// verify-state.json in the local data directory: when each target was last checked (written by the agent). Writers (agent, app, CLI) take a
-/// named mutex around read-modify-write, so two of them cannot overwrite each other's target.
+/// verify-state.json in the local data directory: when each target was last checked (written by the agent). Writers (agent, app, CLI) take a lock
+/// file around read-modify-write, so two of them cannot overwrite each other's target. A file that somebody else holds is not damaged: it is tried
+/// again, and when it stays locked nothing is written and the caller gets the error.
 /// </summary>
-public sealed class VerificationStateStore(string localDataDir)
+public sealed class VerificationStateStore(string localDataDir, TimeSpan? writeWait = null)
 {
+    /// <summary>
+    /// The entry that a damaged file leaves behind: what it said about the targets is unknown, so each one counts as failed (deleting is paused, a
+    /// full check is due) until its next check is recorded. No target can have this id.
+    /// </summary>
+    private const string UnknownTargets = "*";
+    private static readonly VerificationState Unknown = new(null, null, LastOk: false);
+    private static readonly TimeSpan ReadWait = TimeSpan.FromMilliseconds(500);
+
+    private readonly TimeSpan _writeWait = writeWait ?? TimeSpan.FromSeconds(30);
     private readonly string _path = Path.Combine(localDataDir, "verify-state.json");
 
     public string FilePath => _path;
 
-    public VerificationState Read(string targetId) => TryReadAll(out _).GetValueOrDefault(targetId) ?? new VerificationState(null, null);
+    /// <summary>Test hook: runs between putting a damaged file aside and writing the new one (a crash at this point).</summary>
+    internal Action? BeforeSwap { get; init; }
 
-    public void Write(string targetId, VerificationState state)
+    /// <summary>The state of one target. Throws when the file stays locked: "never checked" would be a wrong answer that forgets a failed check.</summary>
+    public VerificationState Read(string targetId)
     {
-        using var gate = NamedLock.Acquire("verify-state", _path, TimeSpan.FromSeconds(20));
-        var all = new Dictionary<string, VerificationState>(TryReadAll(out var unreadable));
-        if (unreadable)
-        {
-            // A damaged file is kept for the user (never silently thrown away) and replaced; the targets that are not in the new file count as
-            // "never checked" and get a full check at the next run.
-            try { File.Move(_path, _path + ".defekt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
-        all[targetId] = state;
-        AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(all, SettingsService.JsonOptions));
+        try { return Of(Load(DateTime.UtcNow + _writeWait), targetId) ?? new VerificationState(null, null); }
+        catch (JsonException) { return Unknown; }
     }
 
-    public IReadOnlyDictionary<string, VerificationState> ReadEvery() => TryReadAll(out _);
+    /// <summary>The state of a target in what <see cref="TryReadAll"/> returned, or null if it was never checked.</summary>
+    internal static VerificationState? Of(IReadOnlyDictionary<string, VerificationState> all, string targetId) =>
+        all.GetValueOrDefault(targetId) ?? all.GetValueOrDefault(UnknownTargets);
+
+    /// <summary>Records the state of one target and keeps all others. Throws an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the file stays locked; nothing was changed then.</summary>
+    public void Write(string targetId, VerificationState state)
+    {
+        var deadline = DateTime.UtcNow + _writeWait;
+        using var gate = Lock(deadline);
+        Dictionary<string, VerificationState> all;
+        try { all = Load(deadline); }
+        catch (JsonException)
+        {
+            // Readable, but not what this program writes: a copy is kept for the user (never silently thrown away). The file itself stays until it is
+            // replaced in one step: without it, nothing would have failed and deleting would go on.
+            KeepCopy(_path + ".defekt-" + DateTime.Now.ToString("yyyyMMdd-HHmmssfff"), deadline);
+            all = new Dictionary<string, VerificationState> { [UnknownTargets] = Unknown };
+        }
+        BeforeSwap?.Invoke();
+        all[targetId] = state;
+        Contracts.AtomicFile.Swap(_path, JsonSerializer.Serialize(all, SettingsService.JsonOptions), deadline);
+    }
+
+    /// <summary>The recorded states by target id; empty when the file cannot be read (see <see cref="TryReadAll"/>).</summary>
+    public IReadOnlyDictionary<string, VerificationState> ReadEvery() =>
+        TryReadAll(out _).Where(kv => kv.Key != UnknownTargets).ToDictionary(kv => kv.Key, kv => kv.Value);
 
     /// <summary>
-    /// A missing file is "nothing checked yet" (<paramref name="unreadable"/> false). A file that cannot be read or parsed is
-    /// <paramref name="unreadable"/> = true: the delete gate treats that as a failed check (fail closed). A read that fails on a lock is retried first.
+    /// A missing file is "nothing checked yet" (<paramref name="unreadable"/> false). A file that cannot be read (after a short wait) or parsed is
+    /// <paramref name="unreadable"/> = true: the delete gate treats that as a failed check (fail closed).
     /// </summary>
     public IReadOnlyDictionary<string, VerificationState> TryReadAll(out bool unreadable)
     {
         unreadable = false;
-        for (var attempt = 0; ; attempt++)
+        try { return Load(DateTime.UtcNow + ReadWait); }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            unreadable = true;
+            return new Dictionary<string, VerificationState>();
+        }
+    }
+
+    /// <summary>Reads the file, waiting for whoever holds it. <see cref="JsonException"/>: it was read and is damaged. Other errors: it could not be read in time.</summary>
+    private Dictionary<string, VerificationState> Load(DateTime deadline)
+    {
+        while (true)
         {
             try
             {
-                if (!File.Exists(_path)) return new Dictionary<string, VerificationState>();
                 string text;
                 using (var fs = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (var reader = new StreamReader(fs)) text = reader.ReadToEnd();
-                return JsonSerializer.Deserialize<Dictionary<string, VerificationState>>(text, SettingsService.JsonOptions) ?? throw new JsonException("empty");
+                var all = JsonSerializer.Deserialize<Dictionary<string, VerificationState>>(text, SettingsService.JsonOptions);
+                return all is null || all.Values.Any(v => v is null) ? throw new JsonException("empty") : all;
             }
-            catch (IOException) when (attempt < 4) { Thread.Sleep(50 * (attempt + 1)); }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
-            {
-                unreadable = true;
-                return new Dictionary<string, VerificationState>();
-            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return new Dictionary<string, VerificationState>(); }
+            catch (NotSupportedException ex) { throw new JsonException(ex.Message, ex); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && DateTime.UtcNow < deadline) { Thread.Sleep(20); }
+        }
+    }
+
+    private void KeepCopy(string to, DateTime deadline)
+    {
+        while (true)
+        {
+            try { File.Copy(_path, to, overwrite: true); return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && DateTime.UtcNow < deadline) { Thread.Sleep(20); }
+        }
+    }
+
+    private FileStream Lock(DateTime deadline)
+    {
+        Directory.CreateDirectory(localDataDir);
+        while (true)
+        {
+            try { return new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && DateTime.UtcNow < deadline) { Thread.Sleep(20); }
         }
     }
 }
@@ -137,8 +192,8 @@ public static class VerificationGate
     }
 
     public static IReadOnlyList<string> FailedTargets(AppSettings settings) =>
-        Failed(settings, new VerificationStateStore(settings.LocalDataDir).ReadEvery());
+        Failed(settings, new VerificationStateStore(settings.LocalDataDir).TryReadAll(out _));
 
     private static List<string> Failed(AppSettings settings, IReadOnlyDictionary<string, VerificationState> states) =>
-        settings.ActiveStorages().Where(t => t.IsPackTarget && states.TryGetValue(t.Id, out var s) && s.LastOk == false).Select(t => t.DisplayName).ToList();
+        settings.ActiveStorages().Where(t => t.IsPackTarget && VerificationStateStore.Of(states, t.Id) is { LastOk: false }).Select(t => t.DisplayName).ToList();
 }

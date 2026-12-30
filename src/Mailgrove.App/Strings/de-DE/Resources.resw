@@ -72,7 +72,7 @@
   <data name="Archive.GroupNamePlaceholder" xml:space="preserve"><value>z. B. die gemeinsame E-Mail-Adresse</value></data>
   <data name="Archive.GroupingUnavailable" xml:space="preserve"><value>Das Zusammenführen geht, sobald der Suchindex Kontogruppen unterstützt.</value></data>
   <data name="Archive.Members" xml:space="preserve"><value>{0} Konten:</value></data>
-  <data name="Archive.Merge" xml:space="preserve"><value>Mit anderem Konto zusammenführen…</value></data>
+  <data name="Archive.Merge" xml:space="preserve"><value>Mit anderem Konto zusammenführen …</value></data>
   <data name="Archive.MergeInfo" xml:space="preserve"><value>Die Mails bleiben unverändert im Archiv. Die Konten erscheinen im Baum als ein Konto, Ordner mit gleichem Namen werden zusammengelegt, und die Suche gilt für alle zusammen. Gleiche Mails zählen nur einmal.</value></data>
   <data name="Archive.MergeTitle" xml:space="preserve"><value>Zusammenführen</value></data>
   <data name="Archive.MergeWith" xml:space="preserve"><value>„{0}“ zusammenführen mit …</value></data>
@@ -85,9 +85,9 @@
   <data name="Archive.ScopeAccount" xml:space="preserve"><value>Konto „{0}“</value></data>
   <data name="Archive.ScopeFolder" xml:space="preserve"><value>Ordner „{0}“</value></data>
   <data name="Archive.ScopeGroup" xml:space="preserve"><value>Kontogruppe „{0}“</value></data>
-  <data name="Archive.SearchAll" xml:space="preserve"><value>In allen Konten suchen …  (Strg+F)</value></data>
+  <data name="Archive.SearchAll" xml:space="preserve"><value>In allen Konten suchen (Strg+F)</value></data>
   <data name="Archive.SearchFailed" xml:space="preserve"><value>Suche fehlgeschlagen: {0}</value></data>
-  <data name="Archive.SearchIn" xml:space="preserve"><value>In {0} suchen …  (Strg+F)</value></data>
+  <data name="Archive.SearchIn" xml:space="preserve"><value>In {0} suchen (Strg+F)</value></data>
   <data name="Archive.TreeFailed" xml:space="preserve"><value>Der Ordnerbaum ließ sich nicht laden: {0}</value></data>
   <data name="Archive.UnknownAccount" xml:space="preserve"><value>Das Konto „{0}“ ist nicht im Archiv</value></data>
   <data name="Archive_AccountsAndFolders.AutomationProperties.Name" xml:space="preserve"><value>Konten und Ordner</value></data>
@@ -130,7 +130,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Dialog.AddStorage" xml:space="preserve"><value>Speicherort hinzufügen</value></data>
   <data name="Dialog.Analysis" xml:space="preserve"><value>Analyse vor dem Hinzufügen</value></data>
   <data name="Dialog.Apply" xml:space="preserve"><value>Übernehmen</value></data>
-  <data name="Dialog.Browse" xml:space="preserve"><value>Durchsuchen…</value></data>
+  <data name="Dialog.Browse" xml:space="preserve"><value>Durchsuchen …</value></data>
   <data name="Dialog.ChooseStore" xml:space="preserve"><value>Postfach in Outlook wählen</value></data>
   <data name="Dialog.CredNote" xml:space="preserve"><value>Nötig, wenn die Freigabe nicht in Windows eingebunden ist (zum Beispiel für den automatischen Nachtlauf). Das Passwort liegt im Windows-Anmeldeinformationsspeicher, nie in den Einstellungen. Ohne Anmeldedaten gilt deine Windows-Anmeldung.</value></data>
   <data name="Dialog.DemoName" xml:space="preserve"><value>Büro-Server</value></data>
@@ -138,7 +138,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Dialog.EditImap" xml:space="preserve"><value>IMAP-Konto bearbeiten</value></data>
   <data name="Dialog.EditStorage" xml:space="preserve"><value>Speicherort bearbeiten</value></data>
   <data name="Dialog.HintLocal" xml:space="preserve"><value>Ein Ordner auf diesem PC.</value></data>
-  <data name="Dialog.HintShare" xml:space="preserve"><value>Netzwerkpfad \\Server\Freigabe\Ordner, oder „Durchsuchen…“ für Netzwerk und verbundene Laufwerke. Einen Laufwerksbuchstaben wandelt Mailgrove automatisch in den Netzwerkpfad um, weil der Archivlauf die Laufwerkszuordnung nicht kennt.</value></data>
+  <data name="Dialog.HintShare" xml:space="preserve"><value>Netzwerkpfad \\Server\Freigabe\Ordner, oder „Durchsuchen …“ für Netzwerk und verbundene Laufwerke. Einen Laufwerksbuchstaben wandelt Mailgrove automatisch in den Netzwerkpfad um, weil der Archivlauf die Laufwerkszuordnung nicht kennt.</value></data>
   <data name="Dialog.ImapHint" xml:space="preserve"><value>Die Mails kommen unverändert in {0}/&lt;Kontoname&gt;/&lt;Ordner&gt;. Mailgrove liest nichts daraus zurück, darum bleibt ein lokaler Ordner oder eine Freigabe Pflicht.</value></data>
   <data name="Dialog.Kind" xml:space="preserve"><value>Art</value></data>
   <data name="Dialog.KindImap" xml:space="preserve"><value>IMAP-Server (zusätzliche Kopie der Mails)</value></data>
@@ -263,7 +263,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Onb.ConnectionFailed" xml:space="preserve"><value>Verbindung fehlgeschlagen</value></data>
   <data name="Onb.ConnectionOk" xml:space="preserve"><value>Die Verbindung funktioniert.</value></data>
   <data name="Onb.DoneSub" xml:space="preserve"><value>Das passiert, wenn du auf „Ersten Lauf starten“ klickst:</value></data>
-  <data name="Onb.DoneTitle" xml:space="preserve"><value>Alles bereit</value></data>
+  <data name="Onb.DoneTitle" xml:space="preserve"><value>Zusammenfassung</value></data>
   <data name="Onb.DriveMapped" xml:space="preserve"><value>Laufwerk {0} wurde als {1} eingetragen, weil der Archivlauf die Laufwerkszuordnung nicht kennt.</value></data>
   <data name="Onb.EnterPassword" xml:space="preserve"><value>Passwort eingeben</value></data>
   <data name="Onb.EnterShareLogon" xml:space="preserve"><value>Gib oben Benutzername und Passwort für die Freigabe ein.</value></data>
@@ -284,7 +284,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Onb.NeedShare" xml:space="preserve"><value>Wähle die Netzwerkfreigabe oder trage den Pfad ein, zum Beispiel \\nas\archiv\mailgrove.</value></data>
   <data name="Onb.NetworkPathHere" xml:space="preserve"><value>Trage Netzwerkpfade unter „Netzwerkfreigabe“ ein.</value></data>
   <data name="Onb.Next" xml:space="preserve"><value>Weiter</value></data>
-  <data name="Onb.NotReady" xml:space="preserve"><value>{0}: {1} (oder wähle das Konto ab)</value></data>
+  <data name="Onb.NotReady" xml:space="preserve"><value>{0}: {1} Oder wähle das Konto ab.</value></data>
   <data name="Onb.OutlookReadFailed" xml:space="preserve"><value>Outlook ließ sich nicht lesen: {0}</value></data>
   <data name="Onb.PasswordFor" xml:space="preserve"><value>Passwort für {0}</value></data>
   <data name="Onb.PstImportName" xml:space="preserve"><value>PST-Import </value></data>
@@ -327,11 +327,11 @@ Details stehen im Protokoll.</value></data>
   <data name="Onboarding_ArchiveTheOutlookDataFile.Content" xml:space="preserve"><value>Stattdessen die Outlook-Datendatei (OST) archivieren</value></data>
   <data name="Onboarding_Back.Content" xml:space="preserve"><value>Zurück</value></data>
   <data name="Onboarding_Browse.AutomationProperties.Name" xml:space="preserve"><value>Netzwerkfreigabe durchsuchen</value></data>
-  <data name="Onboarding_Browse.Content" xml:space="preserve"><value>Durchsuchen…</value></data>
+  <data name="Onboarding_Browse.Content" xml:space="preserve"><value>Durchsuchen …</value></data>
   <data name="Onboarding_BrowseLocal.AutomationProperties.Name" xml:space="preserve"><value>Lokalen Ordner durchsuchen</value></data>
-  <data name="Onboarding_BrowseLocal.Content" xml:space="preserve"><value>Durchsuchen…</value></data>
+  <data name="Onboarding_BrowseLocal.Content" xml:space="preserve"><value>Durchsuchen …</value></data>
   <data name="Onboarding_Change.AutomationProperties.Name" xml:space="preserve"><value>Lokalen Ordner ändern</value></data>
-  <data name="Onboarding_Change.Content" xml:space="preserve"><value>Ändern…</value></data>
+  <data name="Onboarding_Change.Content" xml:space="preserve"><value>Ändern …</value></data>
   <data name="Onboarding_CustomizeExceptionsPerAccount.Header" xml:space="preserve"><value>Anpassen (Ausnahmen pro Konto)</value></data>
   <data name="Onboarding_DailyAt.Header" xml:space="preserve"><value>Täglich um</value></data>
   <data name="Onboarding_DailyAtAFixedTime.Content" xml:space="preserve"><value>Täglich zu einer festen Uhrzeit</value></data>
@@ -345,7 +345,7 @@ Details stehen im Protokoll.</value></data>
   <data name="Onboarding_ImportOldPSTOnce.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei importieren</value></data>
   <data name="Onboarding_ImportOldPSTOnce2.Text" xml:space="preserve"><value>PST-Datei importieren …</value></data>
   <data name="Onboarding_ImportPstFile.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei importieren</value></data>
-  <data name="Onboarding_ImportPstFile2.Text" xml:space="preserve"><value>PST-Datei importieren…</value></data>
+  <data name="Onboarding_ImportPstFile2.Text" xml:space="preserve"><value>PST-Datei importieren …</value></data>
   <data name="Onboarding_LocalPath.AutomationProperties.Name" xml:space="preserve"><value>Pfad des lokalen Ordners</value></data>
   <data name="Onboarding_LocalPath.Header" xml:space="preserve"><value>Pfad</value></data>
   <data name="Onboarding_LocalRecommended.Content" xml:space="preserve"><value>Lokal (empfohlen)</value></data>
@@ -379,14 +379,14 @@ Details stehen im Protokoll.</value></data>
   <data name="Onboarding_Summary.AutomationProperties.Name" xml:space="preserve"><value>Zusammenfassung</value></data>
   <data name="Onboarding_TheArchiveFilesAreStored.Text" xml:space="preserve"><value>Die Archivdateien liegen in diesem Ordner auf diesem PC. Der Suchindex bleibt immer lokal.</value></data>
   <data name="Onboarding_TheFirstRunCanTake.Text" xml:space="preserve"><value>Der erste Lauf kann je nach Postfachgröße eine Weile dauern. Du siehst den Fortschritt unten im Archiv und kannst Mailgrove währenddessen weiter benutzen.</value></data>
-  <data name="Onboarding_WelcomeToMailgrove.Text" xml:space="preserve"><value>Willkommen bei Mailgrove</value></data>
+  <data name="Onboarding_WelcomeToMailgrove.Text" xml:space="preserve"><value>Mailgrove einrichten</value></data>
   <data name="Phase.Delete" xml:space="preserve"><value>Lösche</value></data>
   <data name="Phase.Enumerate" xml:space="preserve"><value>Lese</value></data>
   <data name="Phase.Flush" xml:space="preserve"><value>Speichere</value></data>
   <data name="Quick.MoreResults.One" xml:space="preserve"><value>{0:N0} weiterer Treffer in der Hauptapp</value></data>
   <data name="Quick.MoreResults.Other" xml:space="preserve"><value>{0:N0} weitere Treffer in der Hauptapp</value></data>
   <data name="Quick.NoResults" xml:space="preserve"><value>Keine Treffer</value></data>
-  <data name="QuickSearch_EnterOpenInTheApp.Text" xml:space="preserve"><value>Enter: in der App öffnen   ·   Strg+Enter: in Outlook   ·   Esc: schließen</value></data>
+  <data name="QuickSearch_EnterOpenInTheApp.Text" xml:space="preserve"><value>Enter: in der App öffnen · Strg+Enter: in Outlook öffnen · Esc: schließen</value></data>
   <data name="QuickSearch_QuickSearch.AutomationProperties.Name" xml:space="preserve"><value>Schnellsuche</value></data>
   <data name="QuickSearch_Results.AutomationProperties.Name" xml:space="preserve"><value>Treffer</value></data>
   <data name="Reading.AttachmentSaved" xml:space="preserve"><value>Der Anhang „{0}“ wurde gespeichert.</value></data>
@@ -495,7 +495,7 @@ Mailgrove entfernt sie nach dem Archivieren und der Prüfung der Archivkopie aus
   <data name="Settings.NoRequired" xml:space="preserve"><value>Es gibt keinen aktiven Pflicht-Speicherort. Solange das so ist, löscht Mailgrove nichts aus den Quellen: Eine Mail gilt erst als sicher archiviert, wenn sie an allen Pflicht-Speicherorten geprüft ist.</value></data>
   <data name="Settings.NotSaved" xml:space="preserve"><value>Nicht gespeichert: {0}</value></data>
   <data name="Settings.OutlookHint" xml:space="preserve"><value>Nur für Outlook (klassisch). Das neue Outlook unterstützt solche Add-ins nicht. Nutze dort die Schnellsuche (Tastenkürzel).</value></data>
-  <data name="Settings.Preparing" xml:space="preserve"><value>Wird vorbereitet…</value></data>
+  <data name="Settings.Preparing" xml:space="preserve"><value>Wird vorbereitet …</value></data>
   <data name="Settings.PstHint" xml:space="preserve"><value>Mit klassischem Outlook liest Mailgrove PST-Dateien über Outlook, die Mails bleiben dann verlustfrei als .msg erhalten. Ohne Outlook baut Mailgrove die Mails als .eml aus den PST-Daten nach. Dabei können Formatierung und Eigenschaften (zum Beispiel Besprechungsdetails) verloren gehen. Die PST-Datei selbst ändert Mailgrove nie.</value></data>
   <data name="Settings.RequiresOutlook" xml:space="preserve"><value>Braucht Outlook (klassisch)</value></data>
   <data name="Settings.Saved" xml:space="preserve"><value>Gespeichert</value></data>
@@ -514,6 +514,7 @@ Mailgrove entfernt sie nach dem Archivieren und der Prüfung der Archivkopie aus
   <data name="Settings_AddStorageLocation.AutomationProperties.Name" xml:space="preserve"><value>Speicherort hinzufügen</value></data>
   <data name="Settings_AddStorageLocation2.Text" xml:space="preserve"><value>Speicherort hinzufügen</value></data>
   <data name="Settings_Advanced.Header" xml:space="preserve"><value>Erweitert</value></data>
+  <data name="Settings_PstReading.Text" xml:space="preserve"><value>PST-Dateien lesen</value></data>
   <data name="Settings_ArchiveFileCheck.Text" xml:space="preserve"><value>Prüfung der Archivdateien</value></data>
   <data name="Settings_ArchiveOnlyMessagesOlderThan.Header" xml:space="preserve"><value>Nur Mails archivieren, die älter sind als (Tage; 0 = alle)</value></data>
   <data name="Settings_ArchivePSTFileOngoing.AutomationProperties.Name" xml:space="preserve"><value>PST-Datei</value></data>
@@ -554,8 +555,8 @@ Mailgrove entfernt sie nach dem Archivieren und der Prüfung der Archivkopie aus
   <data name="Settings_ImportOldPSTOnce2.Text" xml:space="preserve"><value>PST-Datei importieren …</value></data>
   <data name="Settings_InstallOutlookAddIn.AutomationProperties.Name" xml:space="preserve"><value>Outlook-Add-in installieren oder entfernen</value></data>
   <data name="Settings_InstallOutlookAddIn.Header" xml:space="preserve"><value>Outlook-Add-in installieren</value></data>
-  <data name="Settings_InstallOutlookAddIn.OffContent" xml:space="preserve"><value>Nicht installiert</value></data>
-  <data name="Settings_InstallOutlookAddIn.OnContent" xml:space="preserve"><value>Installiert</value></data>
+  <data name="Settings_InstallOutlookAddIn.OffContent" xml:space="preserve"><value>Aus</value></data>
+  <data name="Settings_InstallOutlookAddIn.OnContent" xml:space="preserve"><value>An</value></data>
   <data name="Settings_Language.AutomationProperties.Name" xml:space="preserve"><value>Sprache der App</value></data>
   <data name="Settings_Language.Header" xml:space="preserve"><value>Sprache der App</value></data>
   <data name="Settings_LanguageEnglish.Content" xml:space="preserve"><value>English</value></data>
@@ -580,7 +581,7 @@ Mailgrove entfernt sie nach dem Archivieren und der Prüfung der Archivkopie aus
   <data name="Settings_NotSaved.Title" xml:space="preserve"><value>Nicht gespeichert</value></data>
   <data name="Settings_Outlook.Text" xml:space="preserve"><value>Outlook</value></data>
   <data name="Settings_PasswordsAreKeptInWindows.Text" xml:space="preserve"><value>Passwörter liegen im Windows-Anmeldeinformationsspeicher, nicht in den Einstellungen. Eine laufend archivierte PST-Datei liest Mailgrove bei jedem Lauf, eine einmalig importierte nur auf Wunsch.</value></data>
-  <data name="Settings_PickOneOrMoreAccounts.Text" xml:space="preserve"><value>Wähle ein oder mehrere Konten. Die Einstellung unten gilt für alle gewählten gemeinsam. Für eine Ausnahme wählst du nur dieses Konto.</value></data>
+  <data name="Settings_PickOneOrMoreAccounts.Text" xml:space="preserve"><value>Wähle ein oder mehrere Konten. Die Einstellungen rechts gelten für alle gewählten gemeinsam. Für eine Ausnahme wählst du nur dieses Konto.</value></data>
   <data name="Settings_QuickSearchAndWindows.Text" xml:space="preserve"><value>Schnellsuche und Windows</value></data>
   <data name="Settings_QuickSearchOpensASmall.Text" xml:space="preserve"><value>Die Schnellsuche öffnet ein kleines Suchfenster, egal in welchem Programm du gerade arbeitest. Das Tastenkürzel gilt, solange Mailgrove läuft, auch im Infobereich.</value></data>
   <data name="Settings_QuickSearchWithShortcut.Header" xml:space="preserve"><value>Schnellsuche mit Tastenkürzel</value></data>
@@ -712,7 +713,7 @@ Die Dateien am Speicherort bleiben unverändert. Es wird nichts gelöscht, und d
   <data name="Restore_PickHint.Text" xml:space="preserve"><value>Wähle den Ordner oder die Netzwerkfreigabe mit deinem Mailgrove-Archiv, zum Beispiel \\nas\archiv. Dort wird nichts verändert.</value></data>
   <data name="Restore_Path.Header" xml:space="preserve"><value>Ordner oder Freigabe</value></data>
   <data name="Restore_Path.AutomationProperties.Name" xml:space="preserve"><value>Ordner oder Freigabe des Archivs</value></data>
-  <data name="Restore_Browse.Content" xml:space="preserve"><value>Durchsuchen…</value></data>
+  <data name="Restore_Browse.Content" xml:space="preserve"><value>Durchsuchen …</value></data>
   <data name="Restore_Browse.AutomationProperties.Name" xml:space="preserve"><value>Archivordner durchsuchen</value></data>
   <data name="Restore_Inspecting.Text" xml:space="preserve"><value>Archiv wird angesehen …</value></data>
   <data name="Restore_FoundTitle.Text" xml:space="preserve"><value>Das wurde gefunden</value></data>
@@ -752,8 +753,10 @@ Die Dateien am Speicherort bleiben unverändert. Es wird nichts gelöscht, und d
   <data name="Restore.Banner.Ready" xml:space="preserve"><value>Das Löschen nach der Aufbewahrungsfrist ist pausiert, weil das Archiv wiederhergestellt wurde. Prüfe deine Einstellungen zur Aufbewahrung und schalte es dann wieder ein.</value></data>
   <data name="Restore.Banner.RunFirst" xml:space="preserve"><value>Das Löschen nach der Aufbewahrungsfrist ist pausiert, weil das Archiv wiederhergestellt wurde. Starte zuerst einen Archivlauf, danach kannst du es wieder einschalten.</value></data>
   <data name="Restore.Banner.NoBackup" xml:space="preserve"><value>Es gibt keine frühere funktionierende Kopie. Richte Mailgrove neu ein; die beschädigte Datei bleibt daneben liegen.</value></data>
+  <data name="Restore.Banner.Damaged" xml:space="preserve"><value>settings.json ist beschädigt.</value></data>
+  <data name="Restore.Banner.DamagedBackup" xml:space="preserve"><value>settings.json ist beschädigt. In settings.json.bak liegen die letzten funktionierenden Einstellungen.</value></data>
   <data name="Update.Heading" xml:space="preserve"><value>Es gibt eine neue Version von Mailgrove</value></data>
-  <data name="Update.Versions" xml:space="preserve"><value>Mailgrove {0} ist verfügbar – du hast {1}.</value></data>
+  <data name="Update.Versions" xml:space="preserve"><value>Mailgrove {0} ist verfügbar. Du hast {1}.</value></data>
   <data name="Update.NotesTitle" xml:space="preserve"><value>Das ist neu</value></data>
   <data name="Update.NotesVersion" xml:space="preserve"><value>Version {0}</value></data>
   <data name="Update.NoNotes" xml:space="preserve"><value>Zu dieser Version gibt es keine Versionshinweise.</value></data>
@@ -787,8 +790,8 @@ Die Dateien am Speicherort bleiben unverändert. Es wird nichts gelöscht, und d
   <data name="Import.Title" xml:space="preserve"><value>PST-Datei importieren</value></data>
   <data name="Import.ChooseFile" xml:space="preserve"><value>Datei wählen …</value></data>
   <data name="Import.ChooseOther" xml:space="preserve"><value>Andere Datei wählen …</value></data>
-  <data name="Import.Address" xml:space="preserve"><value>E-Mail-Adresse</value></data>
-  <data name="Import.AddressHint" xml:space="preserve"><value>Der Import erscheint unter dieser Adresse.</value></data>
+  <data name="Import.Address" xml:space="preserve"><value>E-Mail-Adressen</value></data>
+  <data name="Import.AddressHint" xml:space="preserve"><value>Unter dieser Adresse erscheinen die Mails in der Adressansicht. Ohne Adresse stehen sie unter „Ohne Adresse“.</value></data>
   <data name="Import.AddressOther" xml:space="preserve"><value>Andere</value></data>
   <data name="Import.Mails.One" xml:space="preserve"><value>{0} Mail</value></data>
   <data name="Import.Mails.Other" xml:space="preserve"><value>{0} Mails</value></data>
@@ -832,15 +835,15 @@ Die Dateien am Speicherort bleiben unverändert. Es wird nichts gelöscht, und d
   <data name="Import.RemoveButton" xml:space="preserve"><value>Eintrag entfernen</value></data>
   <data name="Settings_PstFileHint.Text" xml:space="preserve"><value>PST-Datei: eine PST auf der Festplatte, sie muss nicht in Outlook offen sein. Postfach in Outlook: ein Postfach oder eine Datendatei, die in Outlook offen ist.</value></data>
   <data name="Settings_AccountEmail.Header" xml:space="preserve"><value>E-Mail-Adresse</value></data>
-  <data name="Settings_AccountEmail.PlaceholderText" xml:space="preserve"><value>keine (erscheint unter Andere Quellen)</value></data>
+  <data name="Settings_AccountEmail.PlaceholderText" xml:space="preserve"><value>keine (erscheint unter „Ohne Adresse“)</value></data>
   <data name="Settings_ImportsTitle.Text" xml:space="preserve"><value>Importe</value></data>
   <data name="Settings_ImportsHint.Text" xml:space="preserve"><value>Einmal importierte PST-Dateien. Das sind keine Konten, und nichts läuft von selbst erneut.</value></data>
   <data name="Settings_ImportsNone.Text" xml:space="preserve"><value>Noch keine Importe.</value></data>
   <data name="Settings_RemoveImport.AutomationProperties.Name" xml:space="preserve"><value>Import-Eintrag entfernen</value></data>
-  <data name="Settings_ImportAddress.Header" xml:space="preserve"><value>E-Mail-Adresse</value></data>
-  <data name="Settings_ImportAddress.PlaceholderText" xml:space="preserve"><value>keine (erscheint unter Andere Quellen)</value></data>
-  <data name="Archive_ViewSources.Content" xml:space="preserve"><value>Quellen</value></data>
-  <data name="Archive_ViewAddresses.Content" xml:space="preserve"><value>Adressen</value></data>
+  <data name="Settings_ImportAddress.Header" xml:space="preserve"><value>E-Mail-Adresse (mehrere: mit Komma getrennt)</value></data>
+  <data name="Settings_ImportAddress.PlaceholderText" xml:space="preserve"><value>keine (erscheint unter „Ohne Adresse“)</value></data>
+  <data name="Archive_ViewSources.Text" xml:space="preserve"><value>Quellen</value></data>
+  <data name="Archive_ViewAddresses.Text" xml:space="preserve"><value>Adressen</value></data>
   <data name="Archive_ViewSwitch.AutomationProperties.Name" xml:space="preserve"><value>Baum nach Quellen oder nach Adressen zeigen</value></data>
   <data name="Format.StorageAllMany" xml:space="preserve"><value>{0} Speicherorte erreichbar</value></data>
   <data name="Format.StorageAllOne" xml:space="preserve"><value>1 Speicherort erreichbar</value></data>
@@ -872,4 +875,47 @@ Die Dateien am Speicherort bleiben unverändert. Es wird nichts gelöscht, und d
   <data name="Audit.Event.restore" xml:space="preserve"><value>Archiv wiederhergestellt</value></data>
   <data name="Audit.Event.chainAnchor" xml:space="preserve"><value>Prüfpunkt gesetzt</value></data>
   <data name="Audit.Event.tornTail" xml:space="preserve"><value>Unvollständiger letzter Eintrag gefunden</value></data>
+  <data name="Import.AddToQueue" xml:space="preserve"><value>In die Warteschlange</value></data>
+  <data name="Import.AddressFound" xml:space="preserve"><value>Die Mails erscheinen in der Adressansicht unter den angehakten Adressen. Vorausgewählt sind die, die Mailgrove in der PST-Datei gefunden hat.</value></data>
+  <data name="Import.AddAddressButton" xml:space="preserve"><value>Hinzufügen</value></data>
+  <data name="Import.AddAddressLabel" xml:space="preserve"><value>Weitere Adresse</value></data>
+  <data name="Import.AddAddressPlaceholder" xml:space="preserve"><value>name@beispiel.de</value></data>
+  <data name="Import.RangeExpander" xml:space="preserve"><value>Zeitraum: die ganze Datei</value></data>
+  <data name="Import.RangeFrom" xml:space="preserve"><value>Von</value></data>
+  <data name="Import.RangeTo" xml:space="preserve"><value>Bis</value></data>
+  <data name="Import.RangeHint" xml:space="preserve"><value>Leer heißt: die ganze Datei. Beide Tage zählen mit.</value></data>
+  <data name="Import.RangeBad" xml:space="preserve"><value>Das Ende des Zeitraums liegt vor dem Anfang.</value></data>
+  <data name="Import.QueueNote" xml:space="preserve"><value>Der Import läuft im Hintergrund, auch wenn du Mailgrove schließt. Importe laufen nacheinander.</value></data>
+  <data name="Queue.Title" xml:space="preserve"><value>Import-Warteschlange</value></data>
+  <data name="Queue.Pause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Queue.Resume" xml:space="preserve"><value>Fortsetzen</value></data>
+  <data name="Queue.Cancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="Queue.Remove" xml:space="preserve"><value>Aus der Warteschlange nehmen</value></data>
+  <data name="Queue.Empty" xml:space="preserve"><value>Keine Importe in der Warteschlange.</value></data>
+  <data name="Queue.Note" xml:space="preserve"><value>Importe laufen nacheinander im Hintergrund, auch wenn du Mailgrove schließt. Ein Archivlauf hat Vorrang; der Import geht danach weiter.</value></data>
+  <data name="Queue.OpenTip" xml:space="preserve"><value>Import-Warteschlange anzeigen</value></data>
+  <data name="Main_AdvancedSearch.Content" xml:space="preserve"><value>Erweitert</value></data>
+  <data name="Main_AdvancedSearch.AutomationProperties.Name" xml:space="preserve"><value>Erweiterte Suche</value></data>
+  <data name="Adv.Title" xml:space="preserve"><value>Erweiterte Suche</value></data>
+  <data name="Adv.From" xml:space="preserve"><value>Von</value></data>
+  <data name="Adv.ToCc" xml:space="preserve"><value>An / Cc</value></data>
+  <data name="Adv.Subject" xml:space="preserve"><value>Betreff</value></data>
+  <data name="Adv.Words" xml:space="preserve"><value>Wörter in der Mail</value></data>
+  <data name="Adv.Exact" xml:space="preserve"><value>Genau diese Wortfolge</value></data>
+  <data name="Adv.DateFrom" xml:space="preserve"><value>Datum von</value></data>
+  <data name="Adv.DateTo" xml:space="preserve"><value>Datum bis</value></data>
+  <data name="Adv.HasAttachment" xml:space="preserve"><value>Hat einen Anhang</value></data>
+  <data name="Adv.AttachmentName" xml:space="preserve"><value>Name des Anhangs</value></data>
+  <data name="Adv.Account" xml:space="preserve"><value>Konto / Adresse</value></data>
+  <data name="Adv.Folder" xml:space="preserve"><value>Ordner</value></data>
+  <data name="Adv.QueryLabel" xml:space="preserve"><value>Das steht dann im Suchfeld:</value></data>
+  <data name="Adv.Apply" xml:space="preserve"><value>Suchen</value></data>
+  <data name="Adv.Reset" xml:space="preserve"><value>Zurücksetzen</value></data>
+  <data name="Adv.Help" xml:space="preserve"><value>Alles muss zutreffen. Du kannst es auch direkt ins Suchfeld tippen: from:anna to:info cc:anna subject:rechnung body:wort attachment:bericht.pdf folder:Posteingang after:2026-01-01 before:2026-03-31 has:attachment „genaue Wortfolge“. Beide Daten zählen mit. Auf Deutsch geht auch von:, an:, betreff:, ordner: und hat:anhang.</value></data>
+  <data name="Adv.SearchTip" xml:space="preserve"><value>Tippe Wörter oder grenze ein: from:anna subject:rechnung has:attachment after:2026-01-01 folder:Posteingang „genaue Wortfolge“. Die Schaltfläche „Erweitert“ füllt das für dich aus.</value></data>
+  <data name="Import.RunningOtherRange" xml:space="preserve"><value>Diese Datei wird gerade mit einem anderen Zeitraum importiert. Pausiere den Import zuerst in der Warteschlange und starte ihn dann mit dem neuen Zeitraum.</value></data>
+  <data name="Queue.Locked" xml:space="preserve"><value>Ein anderes Programm benutzt die Import-Warteschlange gerade. Versuch es gleich noch einmal.</value></data>
+  <data name="Queue.DamagedShort" xml:space="preserve"><value>Import-Warteschlange war beschädigt</value></data>
+  <data name="Archive.MaybeOldArchive" xml:space="preserve"><value>manche Treffer liegen vielleicht nur im alten Archiv</value></data>
+  <data name="Main.ArchiveChanged" xml:space="preserve"><value>Archiv ersetzt: Bau den Suchindex neu auf, wenn das alte Archiv nicht zurückkommt</value></data>
 </root>

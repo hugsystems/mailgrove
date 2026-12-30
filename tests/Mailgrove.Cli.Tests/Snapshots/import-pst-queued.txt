@@ -1,0 +1,9 @@
+added:boolean
+id:string
+name:string
+place:number
+queued:boolean
+rangeChanged:boolean
+total:number
+version:number
+workerStarted:boolean

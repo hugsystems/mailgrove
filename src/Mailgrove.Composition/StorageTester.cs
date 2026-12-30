@@ -125,6 +125,12 @@ public static class StorageTester
         finally
         {
             RemoveTestFolder(testDir, steps);
+            // The test leaves nothing behind, not even an empty folder: in the place of a renamed archive the next run would start a new one in it.
+            if (prep.Created)
+            {
+                try { Directory.Delete(path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* somebody else has put something in it */ }
+            }
         }
     }
 

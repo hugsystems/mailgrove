@@ -117,7 +117,12 @@ public sealed record FolderNode(string AccountId, string AccountName, string Fol
 public sealed record SourceMessage(MessageEnvelope Envelope, Func<CancellationToken, Task<Stream>> OpenContent, bool FromTrash = false, bool IsRetry = false);
 
 /// <summary>Opaque per-account progress marker persisted by the engine (e.g. JSON of IMAP UIDs per folder).</summary>
-public sealed record SourceCursor(string AccountId, string State);
+public sealed record SourceCursor(string AccountId, string State)
+{
+    /// <summary>Set by the engine for an import that runs in parts: the mails that were done at this place, so that the next part goes on counting there.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? Processed { get; init; }
+}
 
 public sealed record SourceFilter
 {

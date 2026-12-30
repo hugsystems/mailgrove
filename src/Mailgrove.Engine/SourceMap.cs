@@ -1,3 +1,4 @@
+using Mailgrove.Contracts;
 using Microsoft.Data.Sqlite;
 
 namespace Mailgrove.Engine;
@@ -33,7 +34,7 @@ public sealed class SourceMap : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly SqliteCommand _get;
-    private SqliteCommand? _find;
+    private SqliteCommand? _find, _page;
 
     public string FilePath { get; }
 
@@ -54,14 +55,78 @@ public sealed class SourceMap : IDisposable
             _connection = Open(FilePath);
         }
 
-        _get = _connection.CreateCommand();
-        _get.CommandText = "SELECT sha, date FROM map WHERE folder = $f AND item_id = $i";
-        _get.Parameters.Add("$f", SqliteType.Text);
-        _get.Parameters.Add("$i", SqliteType.Text);
-
+        _get = GetCommand(_connection);
         using var meta = _connection.CreateCommand();
         meta.CommandText = "SELECT value FROM meta WHERE key = 'archiveId'";
         ArchiveId = meta.ExecuteScalar() as string;
+    }
+
+    private SourceMap(string filePath)
+    {
+        FilePath = filePath;
+        _connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = filePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        try
+        {
+            _connection.Open();
+            _get = GetCommand(_connection);
+            _get.Prepare();
+        }
+        catch { _connection.Dispose(); throw; }
+    }
+
+    private static SqliteCommand GetCommand(SqliteConnection connection)
+    {
+        var get = connection.CreateCommand();
+        get.CommandText = "SELECT sha, date FROM map WHERE folder = $f AND item_id = $i";
+        get.Parameters.Add("$f", SqliteType.Text);
+        get.Parameters.Add("$i", SqliteType.Text);
+        return get;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex RangeSuffix = new(@"\.r(\d{8})?-(\d{8})?$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>The key of an import that takes only a time range: a cursor and a source map of its own, next to those of the whole file.</summary>
+    public static string RangeKey(string fileKey, DateOnly? from, DateOnly? to) =>
+        from is null && to is null ? fileKey : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{fileKey}.r{from:yyyyMMdd}-{to:yyyyMMdd}");
+
+    /// <summary>
+    /// The source maps of the other imports of the same file (the whole file and other time ranges, see <see cref="RangeKey"/>), opened read-only.
+    /// What they say about a mail is a hint: whether the archive really holds it must be asked. A map that cannot be opened is left out.
+    /// </summary>
+    public static IReadOnlyList<SourceMap> OpenOtherRanges(string localDataDir, string key, ILog log)
+    {
+        var maps = new List<SourceMap>();
+        var own = PathFor(localDataDir, key);
+        var file = Path.GetFileNameWithoutExtension(PathFor(localDataDir, RangeSuffix.Replace(key, "")));
+        if (!Directory.Exists(Path.GetDirectoryName(own))) return maps;
+        foreach (var path in Directory.EnumerateFiles(Path.GetDirectoryName(own)!, "*.db").Order(StringComparer.OrdinalIgnoreCase))
+        {
+            if (path.Equals(own, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!RangeSuffix.Replace(Path.GetFileNameWithoutExtension(path), "").Equals(file, StringComparison.OrdinalIgnoreCase)) continue;
+            try { maps.Add(new SourceMap(path)); }
+            catch (SqliteException ex) { log.Warn($"Source map '{Path.GetFileName(path)}' of the same file not readable: {ex.Message}"); }
+        }
+        return maps;
+    }
+
+    /// <summary>The hashes of up to <paramref name="count"/> entries from this one on (folder, then item id): what the caller is likely to ask for next.</summary>
+    public IReadOnlyList<string> PageFrom(string folder, string itemId, int count)
+    {
+        if (_page is null)
+        {
+            _page = _connection.CreateCommand();
+            _page.CommandText = "SELECT sha FROM map WHERE (folder, item_id) >= ($f, $i) ORDER BY folder, item_id LIMIT $n";
+            _page.Parameters.Add("$f", SqliteType.Text);
+            _page.Parameters.Add("$i", SqliteType.Text);
+            _page.Parameters.Add("$n", SqliteType.Integer);
+        }
+        _page.Parameters["$f"].Value = folder;
+        _page.Parameters["$i"].Value = itemId;
+        _page.Parameters["$n"].Value = count;
+        var list = new List<string>();
+        using var reader = _page.ExecuteReader();
+        while (reader.Read()) list.Add(reader.GetString(0));
+        return list;
     }
 
     /// <summary>
@@ -81,17 +146,73 @@ public sealed class SourceMap : IDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>Removes all entries and the archive binding.</summary>
-    public Task ClearAsync(CancellationToken ct)
+    /// <summary>
+    /// The archive has lost mails that this map knows: the source is read again from the start, and what the map still knows is held by the archive
+    /// and need not be opened. Stays set until one run has read the whole source.
+    /// </summary>
+    public bool Rereading
+    {
+        get
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT 1 FROM meta WHERE key = 'rereading'";
+            return cmd.ExecuteScalar() is not null;
+        }
+        set
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = value ? "INSERT OR REPLACE INTO meta (key, value) VALUES ('rereading', '1')" : "DELETE FROM meta WHERE key = 'rereading'";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>All archive hashes of the map in portions (a hash can come more than once).</summary>
+    public IEnumerable<IReadOnlyCollection<string>> ReadHashes(int portion = 5000)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT sha FROM map";
+        using var reader = cmd.ExecuteReader();
+        var list = new List<string>(portion);
+        while (reader.Read())
+        {
+            list.Add(reader.GetString(0));
+            if (list.Count < portion) continue;
+            yield return list;
+            list = new List<string>(portion);
+        }
+        if (list.Count > 0) yield return list;
+    }
+
+    /// <summary>Forgets every item with one of these hashes, and binds the map to the archive that is there now (null: none yet, the first flush creates it).</summary>
+    public Task ForgetAsync(IReadOnlyCollection<string> sha256, string? archiveId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         using var tx = _connection.BeginTransaction();
         using var cmd = _connection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "DELETE FROM map; DELETE FROM gone; DELETE FROM meta;";
+        cmd.CommandText = "CREATE TEMP TABLE IF NOT EXISTS lost (sha TEXT NOT NULL PRIMARY KEY) WITHOUT ROWID; DELETE FROM lost;";
         cmd.ExecuteNonQuery();
+        using (var add = _connection.CreateCommand())
+        {
+            add.Transaction = tx;
+            add.CommandText = "INSERT OR IGNORE INTO lost (sha) VALUES ($s)";
+            var s = add.Parameters.Add("$s", SqliteType.Text);
+            foreach (var sha in sha256) { s.Value = sha; add.ExecuteNonQuery(); }
+        }
+        cmd.CommandText = """
+            DELETE FROM map WHERE sha IN (SELECT sha FROM lost);
+            DELETE FROM gone WHERE NOT EXISTS (SELECT 1 FROM map m WHERE m.folder = gone.folder AND m.item_id = gone.item_id);
+            DELETE FROM meta WHERE key = 'archiveId';
+            """;
+        cmd.ExecuteNonQuery();
+        if (archiveId is not null)
+        {
+            cmd.CommandText = "INSERT INTO meta (key, value) VALUES ('archiveId', $v)";
+            cmd.Parameters.AddWithValue("$v", archiveId);
+            cmd.ExecuteNonQuery();
+        }
         tx.Commit();
-        ArchiveId = null;
+        ArchiveId = archiveId;
         return Task.CompletedTask;
     }
 
@@ -271,6 +392,7 @@ public sealed class SourceMap : IDisposable
     {
         _get.Dispose();
         _find?.Dispose();
+        _page?.Dispose();
         _connection.Dispose();
     }
 }

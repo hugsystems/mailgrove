@@ -11,6 +11,7 @@ hits[].sha256:string
 hits[].snippet:string
 hits[].source:string
 hits[].subject:string
+note:null
 shown:number
 total:number
 version:number

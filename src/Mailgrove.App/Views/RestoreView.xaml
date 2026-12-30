@@ -20,7 +20,7 @@
 
     <!-- 1. The folder or share with the archive -->
     <Border Style="{StaticResource RestoreCard}">
-      <StackPanel Spacing="10">
+      <StackPanel Spacing="12">
         <TextBlock x:Uid="Restore_PickTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
         <TextBlock x:Uid="Restore_PickHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <Grid ColumnSpacing="8">
@@ -50,8 +50,8 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:SummaryLine">
               <Grid ColumnSpacing="16" Padding="0,4">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="160" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Label}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Grid.ColumnDefinitions><ColumnDefinition Width="240" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock Grid.Column="1" Text="{x:Bind Value}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
               </Grid>
             </DataTemplate>
@@ -61,8 +61,8 @@
         <ItemsControl x:Uid="Restore_Storages" ItemsSource="{x:Bind ViewModel.Storages, Mode=OneWay}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:RestoreStorageRow">
-              <Grid ColumnSpacing="16" Padding="0,2">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="160" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Grid ColumnSpacing="16" Padding="0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="240" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                 <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
                 <StackPanel Grid.Column="1">
                   <TextBlock Text="{x:Bind Path}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
@@ -77,13 +77,13 @@
 
     <!-- 3. Passwords: asked for again, never part of the backup -->
     <Border Style="{StaticResource RestoreCard}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasPasswords), Mode=OneWay}">
-      <StackPanel Spacing="10">
+      <StackPanel Spacing="12">
         <TextBlock x:Uid="Restore_PasswordsTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
         <TextBlock x:Uid="Restore_PasswordsHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <ItemsControl x:Uid="Restore_Passwords" ItemsSource="{x:Bind ViewModel.Passwords, Mode=OneWay}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:RestorePasswordRow">
-              <Grid ColumnSpacing="8" Padding="0,6">
+              <Grid ColumnSpacing="8" Padding="0,8">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
@@ -102,21 +102,23 @@
 
     <!-- 4. Replace an existing setup (only when this PC already has accounts) and the delete note -->
     <Border Style="{StaticResource RestoreCard}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasInspection), Mode=OneWay}">
-      <StackPanel Spacing="10">
+      <StackPanel Spacing="12">
         <CheckBox x:Uid="Restore_ReplaceConfirm" IsChecked="{x:Bind ViewModel.ReplaceConfirmed, Mode=TwoWay}"
                   Visibility="{x:Bind helpers:Vis.Show(ViewModel.NeedsReplaceConfirmation), Mode=OneWay}" AutomationProperties.AutomationId="RestoreReplaceConfirm" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
+        <!-- a grid, not a horizontal stack: only here the note wraps in a narrow window -->
+        <Grid ColumnSpacing="8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
           <FontIcon Glyph="&#xE72E;" FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0" />
-          <TextBlock x:Uid="Restore_DeleteNote" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </StackPanel>
+          <TextBlock x:Uid="Restore_DeleteNote" Grid.Column="1" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
       </StackPanel>
     </Border>
 
     <!-- 5. Restore, progress, result -->
-    <StackPanel Spacing="10" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasInspection), Mode=OneWay}">
+    <StackPanel Spacing="12" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasInspection), Mode=OneWay}">
       <Button x:Uid="Restore_Go" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="Restore_Click"
               IsEnabled="{x:Bind ViewModel.CanRestore, Mode=OneWay}" AutomationProperties.AutomationId="RestoreGo" />
-      <StackPanel Spacing="6" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowProgress), Mode=OneWay}">
+      <StackPanel Spacing="8" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowProgress), Mode=OneWay}">
         <ProgressBar Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" Maximum="100" />
         <TextBlock Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
       </StackPanel>

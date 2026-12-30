@@ -1,0 +1,3 @@
+cancelled:string
+version:number
+wasRunning:boolean

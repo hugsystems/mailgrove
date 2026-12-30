@@ -8,65 +8,47 @@ using Mailgrove.Localization;
 
 namespace Mailgrove.App.ViewModels;
 
-public enum ImportStage { Choose, Analyzing, Ready, Running, Paused, Cancelled, Done, Failed }
+public enum ImportStage { Choose, Analyzing, Ready, Queued }
 
-/// <summary>One entry of the address dropdown: a known address, or "Other" (no address: the import is listed under "Other sources").</summary>
-public sealed record AddressChoice(string? Address, string Text)
+/// <summary>One address the import can be assigned to: found in the PST, known from an account or an import, or typed by the user.</summary>
+public sealed partial class AddressOption(string address, bool selected, bool detected) : ObservableObject
 {
-    public override string ToString() => Text;
+    public string Address { get; } = address;
+    public bool Detected { get; set; } = detected;
+    [ObservableProperty] private bool _isSelected = selected;
+    public override string ToString() => Address;
 }
 
 /// <summary>
-/// The import dialog (U1): choose a PST file and the address it belongs to, look at the analysis (mails, size, folders, estimated
-/// duration), watch the progress (done/total, MB, elapsed and remaining time, pause, cancel) and read the result (new, already in the
-/// archive, skipped with reason). It is no account: the import becomes an entry in the settings, and nothing runs again by itself.
-/// Pause and cancel both stop the run; starting the same file again continues where it stopped.
+/// The import dialog (U6): choose a PST file, look at the analysis (mails, size, folders, estimated duration) and the addresses Mailgrove found
+/// in it, confirm the address(es) and put the import in the queue. The dialog closes then; the import runs in the background (see
+/// <see cref="ImportQueueViewModel"/>). It is no account: the import becomes an entry in the settings, and nothing runs again by itself.
+/// The same file again continues where it stopped.
 /// </summary>
 public sealed partial class ImportViewModel : ObservableObject
 {
     private readonly IImportService _service;
     private readonly ISettingsService _settings;
-    private readonly TimeProvider _clock;
-    private CancellationTokenSource? _runCts;
-    private DateTimeOffset _startedAt;
-    private TimeSpan _elapsedBefore;
-    private bool _pauseRequested;
-    private long _lastTotal;
 
-    public ImportViewModel(IImportService service, ISettingsService settings, TimeProvider? clock = null)
+    public ImportViewModel(IImportService service, ISettingsService settings)
     {
         _service = service;
         _settings = settings;
-        _clock = clock ?? TimeProvider.System;
-        Addresses.Add(new AddressChoice(null, L10n.Get("Import.AddressOther")));
-        foreach (var a in AddressGroups.KnownAddresses(settings.Current)) Addresses.Add(new AddressChoice(a, a));
-        _selectedAddress = Addresses[Addresses.Count > 1 ? 1 : 0];
+        foreach (var a in AddressGroups.KnownAddresses(settings.Current)) AddressOptions.Add(new AddressOption(a, false, false));
     }
 
-    public ObservableCollection<AddressChoice> Addresses { get; } = [];
-    public ObservableCollection<ImportSkipped> Skipped { get; } = [];
+    public ObservableCollection<AddressOption> AddressOptions { get; } = [];
 
     [ObservableProperty] private ImportStage _stage = ImportStage.Choose;
-    [ObservableProperty] private AddressChoice _selectedAddress;
     [ObservableProperty] private string _path = "";
     [ObservableProperty] private string _fileName = "";
     [ObservableProperty] private PstAnalysis? _analysis;
     [ObservableProperty] private ImportEstimate? _estimate;
     [ObservableProperty] private string? _errorText;
 
-    // progress
-    [ObservableProperty] private long _done;
-    [ObservableProperty] private long _total;
-    [ObservableProperty] private double _percent;
-    [ObservableProperty] private string _progressText = "";
-    [ObservableProperty] private string _sizeText = "";
-    [ObservableProperty] private string _elapsedText = "";
-    [ObservableProperty] private string _remainingText = "";
-
-    // result
-    [ObservableProperty] private long _newCount;
-    [ObservableProperty] private long _alreadyCount;
-    public bool HasSkipped => Skipped.Count > 0;
+    /// <summary>"Only a time range": both days inclusive, empty = the whole file. Collapsed in the dialog.</summary>
+    [ObservableProperty] private DateTimeOffset? _rangeFrom;
+    [ObservableProperty] private DateTimeOffset? _rangeTo;
 
     public string AnalysisMails => Analysis is null ? "" : Counted("Import.Mails", Analysis.MailCount);
     public string AnalysisSize => Analysis is null ? "" : ImportTexts.Size(Analysis.TotalBytes);
@@ -87,38 +69,42 @@ public sealed partial class ImportViewModel : ObservableObject
 
     // ---- what the buttons offer
 
-    public bool CanStart => Stage is ImportStage.Ready or ImportStage.Paused or ImportStage.Cancelled && HasMails;
-    public bool CanPause => Stage == ImportStage.Running;
-    public bool CanCancel => Stage is ImportStage.Running or ImportStage.Paused;
-    public bool IsBusy => Stage is ImportStage.Analyzing or ImportStage.Running;
-    public bool ShowAnalysis => Stage is ImportStage.Ready or ImportStage.Paused or ImportStage.Cancelled;
-    public bool ShowProgress => Stage is ImportStage.Running or ImportStage.Paused;
-    public bool ShowResult => Stage is ImportStage.Done or ImportStage.Failed or ImportStage.Cancelled;
+    public bool CanStart => Stage == ImportStage.Ready && HasMails && RangeProblem is null;
+    public bool IsBusy => Stage == ImportStage.Analyzing;
+    public bool ShowAnalysis => Stage == ImportStage.Ready && HasMails;
 
-    /// <summary>"Start import", or "Continue" after a pause or cancel (same file: it continues where it stopped).</summary>
-    public string StartText => Stage is ImportStage.Paused or ImportStage.Cancelled ? L10n.Get("Import.Continue") : L10n.Get("Import.Start");
+    /// <summary>"Start import" when nothing else is queued, "Add to queue" when another import is running or waiting.</summary>
+    public string StartText
+    {
+        get
+        {
+            try { return _service.ReadQueue().Entries.Count == 0 ? L10n.Get("Import.Start") : L10n.Get("Import.AddToQueue"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return L10n.Get("Import.AddToQueue"); }   // locked right now
+        }
+    }
 
     partial void OnStageChanged(ImportStage value)
     {
-        foreach (var n in new[] { nameof(CanStart), nameof(CanPause), nameof(CanCancel), nameof(IsBusy), nameof(ShowAnalysis), nameof(ShowProgress), nameof(ShowResult), nameof(StartText), nameof(StatusText) })
-            OnPropertyChanged(n);
+        foreach (var n in new[] { nameof(CanStart), nameof(IsBusy), nameof(ShowAnalysis), nameof(StartText) }) OnPropertyChanged(n);
     }
 
-    /// <summary>One line under the title: what is going on.</summary>
-    public string StatusText => Stage switch
-    {
-        ImportStage.Analyzing => L10n.Get("Import.Analyzing"),
-        ImportStage.Running => L10n.Get("Import.Running"),
-        ImportStage.Paused => L10n.Get("Import.Paused"),
-        ImportStage.Cancelled => L10n.Get("Import.CancelledText"),
-        ImportStage.Done => L10n.Get("Import.DoneText"),
-        ImportStage.Failed => L10n.Get("Import.FailedText"),
-        _ => "",
-    };
+    partial void OnRangeFromChanged(DateTimeOffset? value) { OnPropertyChanged(nameof(RangeProblem)); OnPropertyChanged(nameof(CanStart)); }
+    partial void OnRangeToChanged(DateTimeOffset? value) { OnPropertyChanged(nameof(RangeProblem)); OnPropertyChanged(nameof(CanStart)); }
 
-    // ---- 1. file and address, 2. analysis
+    /// <summary>The range is wrong when it ends before it starts.</summary>
+    public string? RangeProblem => RangeFrom is { } f && RangeTo is { } t && t.Date < f.Date ? L10n.Get("Import.RangeBad") : null;
+    public DateOnly? RangeFromDay => RangeFrom is { } f ? DateOnly.FromDateTime(f.Date) : null;
+    public DateOnly? RangeToDay => RangeTo is { } t ? DateOnly.FromDateTime(t.Date) : null;
 
-    /// <summary>Takes the file and looks at it (read only). Without mails nothing can be started.</summary>
+    // ---- 1. file, 2. analysis and the addresses found
+
+    /// <summary>The addresses Mailgrove found in the PST, best first (empty when nothing was clear).</summary>
+    public IReadOnlyList<string> DetectedAddresses { get; private set; } = [];
+
+    /// <summary>One line over the address list: what was found, or what happens without an address.</summary>
+    public string AddressHintText => DetectedAddresses.Count > 0 ? L10n.Get("Import.AddressFound") : L10n.Get("Import.AddressHint");
+
+    /// <summary>Takes the file and looks at it (read only). Without mails nothing can be started. The addresses it points to are proposed and selected.</summary>
     public async Task SetFileAsync(string path, CancellationToken ct = default)
     {
         Path = path;
@@ -126,12 +112,10 @@ public sealed partial class ImportViewModel : ObservableObject
         ErrorText = null;
         Analysis = null;
         Stage = ImportStage.Analyzing;
-        // The address of an earlier import of the same file is preselected.
-        var known = _settings.Current.Imports.FirstOrDefault(i => string.Equals(i.PstFilePath, path, StringComparison.OrdinalIgnoreCase));
-        if (known?.EmailAddress is { } a) SelectedAddress = Addresses.FirstOrDefault(x => x.Address == a) ?? AddAddress(a);
         try
         {
             Analysis = await _service.AnalyzeAsync(path, ct);
+            ProposeAddresses(path);
             Stage = ImportStage.Ready;
             if (!HasMails) ErrorText = L10n.Get("Import.NoMails");
         }
@@ -144,109 +128,83 @@ public sealed partial class ImportViewModel : ObservableObject
         OnPropertyChanged(nameof(CanStart));
     }
 
-    private AddressChoice AddAddress(string address)
+    /// <summary>
+    /// The addresses of an earlier import of the same file are kept. Otherwise the ones found in the mails are selected, an address that an
+    /// account or import already uses first. Nothing found: nothing selected (the import goes to "Other sources").
+    /// </summary>
+    private void ProposeAddresses(string path)
     {
-        var choice = new AddressChoice(address, address);
-        Addresses.Add(choice);
-        return choice;
+        var settings = _settings.Current;
+        var known = AddressGroups.KnownAddresses(settings);
+        var earlier = settings.Imports.FirstOrDefault(i => string.Equals(i.PstFilePath, path, StringComparison.OrdinalIgnoreCase));
+        DetectedAddresses = AddressDetection.Propose(Analysis?.Evidence, known);
+        var chosen = earlier is { } e && e.AllAddresses.Count > 0 ? e.AllAddresses : DetectedAddresses;
+
+        foreach (var o in AddressOptions.ToList()) if (o.Detected) AddressOptions.Remove(o);
+        foreach (var o in AddressOptions) o.IsSelected = chosen.Contains(o.Address);
+        // detected ones first, then the known ones
+        var index = 0;
+        foreach (var a in DetectedAddresses)
+        {
+            var existing = AddressOptions.FirstOrDefault(o => o.Address == a);
+            if (existing is not null) { existing.Detected = true; AddressOptions.Move(AddressOptions.IndexOf(existing), index++); continue; }
+            AddressOptions.Insert(index++, new AddressOption(a, chosen.Contains(a), true));
+        }
+        foreach (var a in chosen.Where(a => AddressOptions.All(o => o.Address != a))) AddressOptions.Add(new AddressOption(a, true, false));
+        // the chosen ones come first, in their own order (the first is the main address of the import)
+        index = 0;
+        foreach (var a in chosen)
+            if (AddressOptions.FirstOrDefault(o => o.Address == a) is { } o) AddressOptions.Move(AddressOptions.IndexOf(o), index++);
+        OnPropertyChanged(nameof(AddressHintText));
+        OnPropertyChanged(nameof(DetectedAddresses));
     }
 
-    /// <summary>The address typed in the dropdown ("Other…" or a new one). Not an address: false and an error text.</summary>
-    public bool TrySetCustomAddress(string text)
+    public IReadOnlyList<string> SelectedAddresses => AddressOptions.Where(o => o.IsSelected).Select(o => o.Address).ToList();
+
+    /// <summary>An address typed in the dialog ("add address"): added and selected. Not an address: false and an error text.</summary>
+    public bool TryAddAddress(string text)
     {
         var normalized = AddressGroups.Normalize(text);
         if (normalized is null) { ErrorText = L10n.Format("Import.BadAddress", text.Trim()); return false; }
         ErrorText = null;
-        SelectedAddress = Addresses.FirstOrDefault(a => a.Address == normalized) ?? AddAddress(normalized);
+        var existing = AddressOptions.FirstOrDefault(o => o.Address == normalized);
+        if (existing is null) AddressOptions.Add(new AddressOption(normalized, true, false));
+        else existing.IsSelected = true;
         return true;
     }
 
-    // ---- 3. run
+    // ---- 3. into the queue
 
-    /// <summary>Saves the import entry (so the file is known to the tree and the agent), then runs. Also "Continue" after a pause or cancel.</summary>
+    /// <summary>True once the import is in the queue; the dialog closes then.</summary>
+    public bool Enqueued => Stage == ImportStage.Queued;
+
+    /// <summary>Saves the import entry (so the file is known to the tree and the agent) and puts it at the end of the queue. The same file again continues where it stopped.</summary>
     public async Task StartAsync()
     {
         if (!CanStart) return;
         ErrorText = null;
         var settings = _settings.Current;
+        ImportEntry entry;
         try
         {
-            var change = ConfigurationEdits.AddImport(settings, Path, SelectedAddress.Address);
-            if (!ReferenceEquals(change.Settings, settings)) await _settings.SaveAsync(change.Settings, CancellationToken.None);
+            var change = ConfigurationEdits.AddImport(settings, Path, AddressGroups.JoinList(SelectedAddresses));
+            var updated = change.Settings;
+            // Nothing selected on a file that had an address: the user took it away, so the import loses it (AddImport keeps the old one when none is given).
+            if (SelectedAddresses.Count == 0)
+            {
+                var id = updated.Imports.First(i => string.Equals(i.PstFilePath, System.IO.Path.GetFullPath(Path), StringComparison.OrdinalIgnoreCase)).Id;
+                updated = ConfigurationEdits.SetImportAddress(updated, id, null).Settings;
+            }
+            if (!ReferenceEquals(updated, settings)) await _settings.SaveAsync(updated, CancellationToken.None);
+            entry = updated.Imports.First(i => string.Equals(i.PstFilePath, System.IO.Path.GetFullPath(Path), StringComparison.OrdinalIgnoreCase));
         }
         catch (ConfigurationException ex) { ErrorText = ex.Message; return; }
 
-        _runCts = new CancellationTokenSource();
-        _pauseRequested = false;
-        _startedAt = _clock.GetUtcNow();
-        _firstReport = null;
-        Stage = ImportStage.Running;
-        var progress = new Progress<RunProgress>(Report);
-        ImportRunOutcome outcome;
-        try { outcome = await _service.RunAsync(Path, SelectedAddress.Address, progress, _runCts.Token); }
-        catch (OperationCanceledException) { outcome = new ImportRunOutcome(true, false, new ImportResult(0, 0, []), null); }
-        catch (Exception ex) { outcome = new ImportRunOutcome(false, true, new ImportResult(0, 0, []), ex.Message); }
-        finally { _runCts.Dispose(); _runCts = null; }
-        _elapsedBefore += _clock.GetUtcNow() - _startedAt;
-        await FinishAsync(outcome);
-    }
-
-    private async Task FinishAsync(ImportRunOutcome o)
-    {
-        NewCount += o.Result.New;
-        AlreadyCount += o.Result.AlreadyInArchive;
-        Skipped.Clear();
-        foreach (var s in o.Result.Skipped) Skipped.Add(s);
-        OnPropertyChanged(nameof(HasSkipped));
-        if (o.Failed) { ErrorText = o.Message ?? ""; Stage = ImportStage.Failed; }
-        else if (o.Cancelled) Stage = _pauseRequested ? ImportStage.Paused : ImportStage.Cancelled;
-        else { Percent = 100; Stage = ImportStage.Done; }
-        try { await _settings.LoadAsync(CancellationToken.None); } catch (Exception) { /* the agent saved the entry; the next page load reads it */ }
-    }
-
-    private void Report(RunProgress p)
-    {
-        // The start point first: whoever sees the new Done (the view, a test) must find the time of the first report already set.
-        _firstReport ??= (p.Processed, _clock.GetUtcNow());
-        Total = p.Total ?? Analysis?.MailCount ?? 0;
-        _lastTotal = Total;
-        Done = p.Processed;
-        Percent = Total > 0 ? Math.Clamp(100.0 * Done / Total, 0, 100) : 0;
-        Tick();
-    }
-
-    /// <summary>Recomputes elapsed and remaining time and the texts (also called by a timer in the view once a second).</summary>
-    public void Tick()
-    {
-        if (Stage != ImportStage.Running) return;
-        var elapsed = _elapsedBefore + (_clock.GetUtcNow() - _startedAt);
-        ElapsedText = L10n.Format("Import.Elapsed", ImportTexts.Clock(elapsed));
-        ProgressText = L10n.Format("Import.ProgressOf", Done.ToString("N0", Loc.Culture), _lastTotal.ToString("N0", Loc.Culture));
-        // MB is an approximation: the share of mails done times the file size (the run reports mails, not bytes).
-        var bytes = Analysis is { MailCount: > 0 } a ? (long)(a.TotalBytes * Math.Min(1.0, (double)Done / a.MailCount)) : 0;
-        SizeText = Analysis is null ? "" : L10n.Format("Import.SizeOf", ImportTexts.Size(bytes), ImportTexts.Size(Analysis.TotalBytes));
-        // Remaining time from the speed of this start (mails done since the first report), not from the sample.
-        RemainingText = _firstReport is { } first && Done > first.Done && _lastTotal > Done && _clock.GetUtcNow() > first.At
-            ? L10n.Format("Import.Remaining", ImportTexts.Clock(TimeSpan.FromSeconds((_clock.GetUtcNow() - first.At).TotalSeconds * (_lastTotal - Done) / (Done - first.Done))))
-            : L10n.Get("Import.RemainingUnknown");
-    }
-
-    private (long Done, DateTimeOffset At)? _firstReport;
-
-    /// <summary>"Pause": stops the run; "Continue" starts the same file again, which resumes where it stopped.</summary>
-    public void Pause()
-    {
-        if (!CanPause) return;
-        _pauseRequested = true;
-        _service.Cancel();
-    }
-
-    /// <summary>"Cancel": stops the run. What was archived stays; starting the same file again continues.</summary>
-    public void Cancel()
-    {
-        if (!CanCancel) return;
-        _pauseRequested = false;
-        if (Stage == ImportStage.Paused) { Stage = ImportStage.Cancelled; return; }
-        _service.Cancel();
+        try
+        {
+            if ((await _service.EnqueueAsync(entry, Analysis, RangeFromDay, RangeToDay)).RefusedRunning) { ErrorText = L10n.Get("Import.RunningOtherRange"); return; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ErrorText = L10n.Get("Queue.Locked"); return; }
+        Stage = ImportStage.Queued;
     }
 }

@@ -128,6 +128,38 @@ public sealed class JsonSchemaTests : IDisposable
     }
 
     [Fact]
+    public async Task The_json_output_of_the_import_queue_commands_keeps_its_schema()
+    {
+        var pst = Path.Combine(_h.Dir, "Old.pst");
+        File.WriteAllText(pst, "x");
+        _h.Seed(new AppSettings { LocalDataDir = _h.Dir });
+        var problems = new List<string>();
+
+        async Task Check(string name, params string[] args)
+        {
+            var r = await _h.RunAsync(args.Append("--json").ToArray());
+            var line = r.Out.Trim().Split('\n').LastOrDefault();
+            if (string.IsNullOrWhiteSpace(line)) { problems.Add($"{name}: no JSON on stdout (exit {r.Exit}): {r.Err}"); return; }
+            if (Compare(name, JsonDocument.Parse(line).RootElement) is { } p) problems.Add(p + $"(exit {r.Exit})");
+        }
+
+        await Check("import-pst-queued", "import-pst", pst, "--address", "alex.meyer@example.com", "--queue", "--no-worker");
+        var id = new SettingsService(_h.SettingsPath).Load().Imports[0].Id;
+        var queue = new ImportQueueStore(_h.Dir);
+        queue.MarkRunning(id);
+        queue.ReportProgress(id, 40, 100);
+        await Check("import-queue", "import", "queue");
+        await Check("import-list", "import", "list");
+        await Check("import-set", "import", "set", id, "--address", "alex.meyer@example.com", "--address", "a.meyer@example.org");
+        await Check("import-pause", "import", "pause", id);
+        await Check("import-resume", "import", "resume", id, "--no-worker");
+        await Check("import-cancel", "import", "cancel", id);
+        await Check("import-worker", "import", "worker");
+
+        Assert.True(problems.Count == 0, string.Join("\n\n", problems));
+    }
+
+    [Fact]
     public void The_skeleton_notices_renamed_removed_and_retyped_fields()
     {
         string S(string json) => Skeleton(JsonDocument.Parse(json).RootElement);

@@ -16,14 +16,22 @@ public sealed class FakeSettingsService : ISettingsService
     /// <summary>--demo-fresh: a first start (one default local target, no account), for the screenshots of the assistant.</summary>
     private static readonly bool Fresh = App.StartArgs.ContainsKey("demo-fresh");
 
-    /// <summary>--demo-imports: the old PST of the demo is an import entry (not an account); --demo-view addresses: the tree starts in the address view (screenshots).</summary>
+    /// <summary>--demo-imports: the old PST of the demo is an import entry (not an account); --demo-alias: it has a second address; --demo-view addresses: the tree starts in the address view (screenshots).</summary>
     private static readonly bool DemoImports = App.StartArgs.ContainsKey("demo-imports");
 
-    private AppSettings _current = Fresh ? new AppSettings { Storages = [StorageTarget.CreateDefaultLocal()] } : new()
+    /// <summary>The demo never shows the documents folder of the person who runs it (screenshots are public).</summary>
+    public const string ExampleLocalPath = @"C:\Users\Example\Documents\Mailgrove";
+
+    private AppSettings _current = Fresh ? new AppSettings { Storages = [StorageTarget.CreateDefaultLocal(ExampleLocalPath)] } : new()
     {
         Ui = new UiSettings { ArchiveView = App.StartArgs.GetValueOrDefault("demo-view", "sources") },
         Imports = DemoImports
-            ? [new ImportEntry { Id = FakeData.Pst2019Id, DisplayName = "archive-2019.pst", PstFilePath = @"D:\Old\archive-2019.pst", EmailAddress = FakeData.OwnAddress }]
+            ? [new ImportEntry
+            {
+                Id = FakeData.Pst2019Id, DisplayName = "archive-2019.pst", PstFilePath = @"D:\Old\archive-2019.pst", EmailAddress = FakeData.OwnAddress,
+                // --demo-alias: the same PST also belongs to a second address (it then appears under both)
+                ExtraAddresses = App.StartArgs.ContainsKey("demo-alias") ? ["a.meyer@example.org"] : [],
+            }]
             : [],
         AccountGroups = DemoGroup ? [new AccountGroupSettings(DemoGroupId, FakeData.OwnAddress)] : [],
         // --hotkey "Ctrl+Alt+Y": demo only, for tests (the default hotkey may be taken on the machine that runs them).
@@ -56,6 +64,13 @@ public sealed class FakeSettingsService : ISettingsService
 
     public AppSettings Current => _current;
     public string? LastWarning => null;
+    /// <summary>--demo-schedule off|failed: the status bar warns that the Windows task is missing (failed: with the long reason of a failed fix).</summary>
+    public string? ScheduleProblem => App.StartArgs.GetValueOrDefault("demo-schedule") switch
+    {
+        null => null,
+        "failed" => L10n.Get("Real.ScheduleOff") + " " + L10n.Format("Real.ScheduleFixFailedShort", Loc.Format("Scheduler.AccessDenied", "Mailgrove Archive", "0x80070005")),
+        _ => L10n.Get("Real.ScheduleOff"),
+    };
     public event EventHandler? Changed;
     public Task<AppSettings> LoadAsync(CancellationToken ct) => Task.FromResult(_current);
     public Task SaveAsync(AppSettings settings, CancellationToken ct) { _current = settings; Changed?.Invoke(this, EventArgs.Empty); return Task.CompletedTask; }
@@ -85,6 +100,8 @@ public sealed class FakeRunService : IRunService
             new(last.AddDays(-1).AddMinutes(12), last.AddDays(-1).AddMinutes(31), 2140, 0, 0, [], 0, "sync", 5, (long)(1.4 * 1024 * 1024 * 1024), L10n.Get("Demo.StorageNas")),
         ];
         _status = new RunStatus(false, null, _history[0], true, new DateTimeOffset(now.Date.AddDays(1).AddHours(2)));
+        // --demo-run: an archive run that stays at 38 % (screenshots of the status bar)
+        if (App.StartArgs.ContainsKey("demo-run")) _status = _status with { IsRunning = true, Progress = new RunProgress("Example Mail", "Enumerate", 1824, 4800, null) };
     }
 
     public RunStatus Status => _status;
@@ -317,41 +334,85 @@ public sealed class FakeOutlookStoreCatalog : IOutlookStoreCatalog
 }
 
 /// <summary>
-/// Demo of the import dialog: a fixed analysis and a run with progress for screenshots. --import-hold keeps the run at 38 %;
-/// --import-skips ends with a few skipped items.
+/// Demo of the import dialog and the queue view: a fixed analysis (with the addresses it "found") and an in-memory queue for screenshots.
+/// --demo-queue starts with a running import at 42 % and two waiting ones; --import-aliases lets the analysis find two addresses;
+/// --import-noaddress lets it find none.
 /// </summary>
 public sealed class FakeImportService : IImportService
 {
-    private CancellationTokenSource? _cts;
-
-    public Task<PstAnalysis> AnalyzeAsync(string pstPath, CancellationToken ct) =>
-        Task.FromResult(new PstAnalysis(12480, (long)(2.4 * 1024 * 1024 * 1024), 23, 30, TimeSpan.FromSeconds(3.1)));
-
-    public async Task<ImportRunOutcome> RunAsync(string pstPath, string? address, IProgress<RunProgress> progress, CancellationToken ct)
+    // --demo-queue: three imports; --demo-queue damaged: the notice about a damaged queue file; --demo-queue locked: the buttons find the file locked
+    private static readonly string? DemoState = App.StartArgs.GetValueOrDefault("demo-queue");
+    private ImportQueueSnapshot _queue = DemoState switch
     {
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var hold = App.StartArgs.ContainsKey("import-hold");
-        const long total = 12480;
-        try
-        {
-            for (var i = 0; i <= 100; i++)
+        null => new ImportQueueSnapshot(),
+        "damaged" => new ImportQueueSnapshot { DamagedCopy = "import-queue.damaged-20261212-021400000.json" },
+        _ => DemoQueue(),
+    };
+
+    private static ImportQueueSnapshot DemoQueue() => new()
+    {
+        CompletedInBatch = 0,
+        Entries =
+        [
+            new ImportQueueEntry
             {
-                _cts.Token.ThrowIfCancellationRequested();
-                var done = hold ? (long)(total * 0.38) : total * i / 100;
-                progress.Report(new RunProgress("import", "import", done, total, null));
-                if (hold) await Task.Delay(Timeout.Infinite, _cts.Token);
-                await Task.Delay(100, _cts.Token);
-            }
-            var skipped = App.StartArgs.ContainsKey("import-skips")
-                ? [new ImportSkipped(FakeData.Current.SkippedCalendarItem, L10n.Get("Demo.ImportSkipNoMail")), new ImportSkipped(FakeData.Current.SkippedInboxMail, L10n.Get("Demo.ImportSkipDamaged"))]
-                : new List<ImportSkipped>();
-            return new ImportRunOutcome(false, false, new ImportResult(11930, 548, skipped), null);
-        }
-        catch (OperationCanceledException)
-        {
-            return new ImportRunOutcome(true, false, new ImportResult(4700, 40, []), null);
-        }
+                ImportId = "import-archive-2019", PstFilePath = @"D:\Old\archive-2019.pst", DisplayName = "archive-2019.pst", Address = FakeData.OwnAddress,
+                State = ImportQueueState.Running, AddedAt = DateTimeOffset.UtcNow.AddMinutes(-20), TotalMails = 12480, TotalBytes = (long)(2.4 * 1024 * 1024 * 1024), Processed = 5242,
+                SegmentStartedAt = DateTimeOffset.UtcNow.AddMinutes(-9), SegmentStartProcessed = 100,
+            },
+            new ImportQueueEntry
+            {
+                ImportId = "import-archive-2016", PstFilePath = @"D:\Old\archive-2016.pst", DisplayName = "archive-2016.pst", Address = FakeData.OwnAddress,
+                AddedAt = DateTimeOffset.UtcNow.AddMinutes(-19), TotalMails = 8120, TotalBytes = (long)(1.3 * 1024 * 1024 * 1024),
+            },
+            new ImportQueueEntry
+            {
+                ImportId = "import-projekte", PstFilePath = @"D:\Old\projects.pst", DisplayName = "projects.pst", Address = null,
+                State = ImportQueueState.Paused, AddedAt = DateTimeOffset.UtcNow.AddMinutes(-18), TotalMails = 950, TotalBytes = 180L * 1024 * 1024,
+            },
+        ],
+    };
+
+    public Task<PstAnalysis> AnalyzeAsync(string pstPath, CancellationToken ct)
+    {
+        var own = FakeData.OwnAddress;
+        AddressEvidence evidence = App.StartArgs.ContainsKey("import-noaddress")
+            ? new AddressEvidence(new Dictionary<string, int>(), 0, new Dictionary<string, int>(), 0)
+            : App.StartArgs.ContainsKey("import-aliases")
+                ? new AddressEvidence(new Dictionary<string, int> { [own] = 640, ["a.meyer@example.org"] = 310 }, 950, new Dictionary<string, int> { [own] = 2200 }, 2400)
+                : new AddressEvidence(new Dictionary<string, int> { [own] = 640 }, 640, new Dictionary<string, int> { [own] = 2200 }, 2400);
+        return Task.FromResult(new PstAnalysis(12480, (long)(2.4 * 1024 * 1024 * 1024), 23, 30, TimeSpan.FromSeconds(3.1)) { Evidence = evidence });
     }
 
-    public void Cancel() => _cts?.Cancel();
+    public ImportQueueSnapshot ReadQueue() => _queue;
+
+    public Task<ImportEnqueueResult> EnqueueAsync(ImportEntry entry, PstAnalysis? analysis, DateOnly? rangeFrom, DateOnly? rangeTo)
+    {
+        var added = _queue.Find(entry.Id) is null;
+        if (added)
+            _queue = _queue with
+            {
+                Entries =
+                [
+                    .. _queue.Entries,
+                    new ImportQueueEntry
+                    {
+                        ImportId = entry.Id, PstFilePath = entry.PstFilePath, DisplayName = entry.DisplayName, Address = AddressGroups.JoinList(entry.AllAddresses) is { Length: > 0 } a ? a : null,
+                        AddedAt = DateTimeOffset.UtcNow, TotalMails = analysis?.MailCount ?? 0, TotalBytes = analysis?.TotalBytes ?? 0, RangeFrom = rangeFrom, RangeTo = rangeTo,
+                    },
+                ],
+            };
+        return Task.FromResult(new ImportEnqueueResult(_queue.Find(entry.Id)!, added));
+    }
+
+    private void Change(string id, Func<ImportQueueEntry, ImportQueueEntry?> f)
+    {
+        if (DemoState == "locked") throw new IOException("Locked by --demo-queue locked.");
+        _queue = _queue with { Entries = _queue.Entries.Select(e => e.ImportId == id ? f(e) : e).Where(e => e is not null).Select(e => e!).ToList() };
+    }
+
+    public void Pause(string importId) => Change(importId, e => e with { State = ImportQueueState.Paused });
+    public void Resume(string importId) => Change(importId, e => e.State == ImportQueueState.Paused ? e with { State = ImportQueueState.Waiting } : e);
+    public void Cancel(string importId) => Change(importId, _ => null);
+    public void EnsureWorker() { }
 }

@@ -53,7 +53,7 @@ public sealed partial class RecoveryBannersViewModel : ObservableObject
         var damaged = health.State == SettingsHealthState.Damaged || ForcedBanner == "settings";
         ShowSettingsDamaged = damaged;
         CanRestoreSettings = damaged && (health.BackupUsable || ForcedBanner == "settings");
-        SettingsMessage = damaged ? Loc.Get("Settings.Damaged") + (CanRestoreSettings ? "" : " " + L10n.Get("Restore.Banner.NoBackup")) : "";
+        SettingsMessage = !damaged ? "" : CanRestoreSettings ? L10n.Get("Restore.Banner.DamagedBackup") : L10n.Get("Restore.Banner.Damaged") + " " + L10n.Get("Restore.Banner.NoBackup");
     }
 
     /// <summary>"Turn it back on": deleting from the sources works again, as the retention settings say.</summary>

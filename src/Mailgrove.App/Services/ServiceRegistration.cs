@@ -91,8 +91,10 @@ public static class ServiceRegistration
         s.AddSingleton<IQuickSearchService>(p => p.GetRequiredService<Mailgrove.App.Views.QuickSearchController>());
         s.AddSingleton<ReadingPaneViewModel>();
         s.AddSingleton<ArchiveViewModel>();
+        s.AddSingleton<ImportQueueViewModel>(p => new ImportQueueViewModel(p.GetRequiredService<IImportService>()));
         s.AddSingleton<MainViewModel>();
-        s.AddSingleton<RunsViewModel>();
+        // The demo has no storage locations of its own: without the settings the GoBD log never reads the example paths on the real PC.
+        s.AddSingleton(p => new RunsViewModel(p.GetRequiredService<IRunService>(), App.StartArgs.ContainsKey("demo") ? null : p.GetRequiredService<ISettingsService>()));
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton(p => new OnboardingViewModel(p.GetRequiredService<ISettingsService>(), p.GetRequiredService<IStorageService>(),
             p.GetRequiredService<ICredentialStore>(), p.GetRequiredService<IOutlookAccountDiscovery>(), p.GetRequiredService<IRunService>(),

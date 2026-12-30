@@ -9,7 +9,7 @@
 
   <Grid>
     <!-- Empty state -->
-    <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+    <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
       <FontIcon Glyph="&#xE715;" FontSize="40" Foreground="{ThemeResource TextFillColorDisabledBrush}" />
       <TextBlock x:Uid="Reading_NoMessageSelected"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
     </StackPanel>
@@ -37,11 +37,11 @@
       </CommandBar>
 
       <!-- Header -->
-      <StackPanel Grid.Row="1" Padding="16,0,16,10" Spacing="4">
+      <StackPanel Grid.Row="1" Padding="16,0,16,12" Spacing="4">
         <TextBlock helpers:HighlightedText.Markup="{x:Bind ViewModel.SubjectMarkup, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"
                    TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-        <Grid ColumnSpacing="8" RowSpacing="2">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="48" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Grid ColumnSpacing="16" RowSpacing="4">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
           <TextBlock x:Uid="Reading_From"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <TextBlock x:Uid="Reading_FromValue" Grid.Column="1" Text="{x:Bind ViewModel.From, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
@@ -50,17 +50,16 @@
           <TextBlock x:Uid="Reading_Date" Grid.Row="2"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <TextBlock x:Uid="Reading_DateValue" Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.DateText, Mode=OneWay}" />
         </Grid>
-        <ItemsRepeater x:Name="AttachmentRepeater" ItemsSource="{x:Bind ViewModel.Attachments}" Margin="0,6,0,0"
+        <ItemsRepeater x:Name="AttachmentRepeater" ItemsSource="{x:Bind ViewModel.Attachments}" Margin="0,8,0,0"
                        Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasAttachments), Mode=OneWay}">
           <ItemsRepeater.Layout>
-            <controls:UniformGridLayout MinItemWidth="300" MinColumnSpacing="8" MinRowSpacing="6" ItemsStretch="None" />
+            <controls:UniformGridLayout MinItemWidth="300" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="None" />
           </ItemsRepeater.Layout>
           <ItemsRepeater.ItemTemplate>
             <DataTemplate x:DataType="vm:AttachmentItem">
-              <Button x:Uid="Reading_SaveAttachment2" Click="AttachmentChip_Click" Tag="{x:Bind}" CornerRadius="14" Padding="10,4"
-                      >
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <FontIcon Glyph="&#xE723;" FontSize="13" />
+              <Button x:Uid="Reading_SaveAttachment2" Click="AttachmentChip_Click" Tag="{x:Bind}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon Glyph="&#xE723;" FontSize="14" />
                   <TextBlock Text="{x:Bind Display}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
                 </StackPanel>
               </Button>
@@ -70,7 +69,7 @@
       </StackPanel>
 
       <InfoBar x:Uid="Reading_ExternalContentBlocked" Grid.Row="2" x:Name="RemoteBar" Severity="Informational"
-                IsClosable="False" Margin="12,0,12,6"
+                IsClosable="False" Margin="12,0,12,8"
                IsOpen="{x:Bind ViewModel.ShowRemoteBlockedInfo, Mode=OneWay}"
                Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowRemoteBlockedInfo), Mode=OneWay}">
         <InfoBar.ActionButton>
@@ -79,12 +78,12 @@
       </InfoBar>
 
       <InfoBar Grid.Row="3" Severity="{x:Bind helpers:Vis.Severity(ViewModel.NoticeIsError), Mode=OneWay}"
-               Message="{x:Bind ViewModel.Notice, Mode=OneWay}" Margin="12,0,12,6"
+               Message="{x:Bind ViewModel.Notice, Mode=OneWay}" Margin="12,0,12,8"
                IsOpen="{x:Bind helpers:Vis.HasText(ViewModel.Notice), Mode=OneWay}"
                Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.Notice), Mode=OneWay}" />
 
       <Grid Grid.Row="4" Margin="12,0,12,12">
-        <Border x:Name="WebFrame" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="White">
+        <Border x:Name="WebFrame" CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="White">
           <WebView2 x:Name="Web" />
         </Border>
         <!-- No WebView2 runtime (or it failed to start): plain text view (C-01). -->

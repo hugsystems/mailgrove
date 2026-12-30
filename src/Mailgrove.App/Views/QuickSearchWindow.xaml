@@ -15,7 +15,7 @@
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-      <Grid Grid.Row="0" Padding="18,14,18,12" ColumnSpacing="12">
+      <Grid Grid.Row="0" Padding="16,12" ColumnSpacing="12">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
@@ -41,7 +41,7 @@
         </ListView.ItemContainerStyle>
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="vm:MessageListItem">
-            <Grid Padding="6,7" RowSpacing="1" ColumnSpacing="8" Height="66">
+            <Grid Padding="0,8" ColumnSpacing="8" MinHeight="72">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
@@ -59,7 +59,7 @@
         </ListView.ItemTemplate>
       </ListView>
 
-      <Grid Grid.Row="2" Padding="18,8,18,9" ColumnSpacing="16" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+      <Grid Grid.Row="2" Padding="16,8" ColumnSpacing="16" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
@@ -67,7 +67,7 @@
                    Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
                    Foreground="{x:Bind StatusBrush(ViewModel.StatusIsError), Mode=OneWay}" />
         <TextBlock x:Uid="QuickSearch_EnterOpenInTheApp" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
-                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     />
       </Grid>
     </Grid>

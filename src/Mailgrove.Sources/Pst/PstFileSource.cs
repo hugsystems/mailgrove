@@ -161,6 +161,12 @@ internal static class PstFolderFilter
         DeletedItemsNames.Any(n => path.Equals(n, StringComparison.OrdinalIgnoreCase) ||
                                    path.StartsWith(n + "/", StringComparison.OrdinalIgnoreCase));
 
+    private static readonly string[] SentItemsNames = ["Sent Items", "Sent", "Sent Mail", "Sent Messages", "Gesendete Elemente", "Gesendete Objekte", "Gesendet"];   // L10N-DATA: folder names of German Outlook
+
+    /// <summary>A "Sent Items" folder (English/German names) at any level, or below one.</summary>
+    public static bool IsSentItems(string path) =>
+        path.Split('/').Any(seg => SentItemsNames.Any(n => seg.Equals(n, StringComparison.OrdinalIgnoreCase)));
+
     public static bool IsExcluded(string path, IReadOnlyList<string> excluded) =>
         excluded.Any(e =>
             path.Equals(e, StringComparison.OrdinalIgnoreCase) ||

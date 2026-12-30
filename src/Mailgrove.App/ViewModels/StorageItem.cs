@@ -173,6 +173,8 @@ public sealed partial class StorageItem : ObservableObject
 public sealed record StorageTestLine(string Symbol, StorageTestLevel Level, string Name, string Detail)
 {
     public static StorageTestLine From(StorageTestStep s) => new(s.Symbol, s.Level, s.Name, s.Detail);
+    /// <summary>The result is an icon on the screen; a screen reader hears it with the name of the step.</summary>
+    public string AccessibleName => $"{Symbol} {Name}";
     public bool IsOk => Level == StorageTestLevel.Ok;
     public bool IsWarning => Level == StorageTestLevel.Warning;
     public bool IsFailed => Level == StorageTestLevel.Failed;

@@ -90,8 +90,9 @@ public sealed partial class QuickSearchViewModel : ObservableObject
                 foreach (var i in items) Hits.Add(i);
                 ShownQuery = trimmed;
                 SelectedIndex = items.Count > 0 ? 0 : -1;
-                StatusIsError = false;
-                StatusText = items.Count == 0 ? L10n.Get("Quick.NoResults")
+                var badDate = SearchOperators.InvalidDates(trimmed);
+                StatusIsError = badDate.Count > 0;
+                StatusText = badDate.Count > 0 ? Mailgrove.Localization.Loc.Format("Search.BadDate", badDate[0]) : items.Count == 0 ? L10n.Get("Quick.NoResults")
                     : result.TotalCount > items.Count ? L10n.Plural("Quick.MoreResults", result.TotalCount - items.Count) : "";
                 OnPropertyChanged(nameof(HasHits));
             });

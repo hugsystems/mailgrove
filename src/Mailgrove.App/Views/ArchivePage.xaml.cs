@@ -9,7 +9,6 @@ namespace Mailgrove.App.Views;
 
 public sealed partial class ArchivePage : Page
 {
-    private bool _resetting;
     public ArchiveViewModel ViewModel { get; } = App.GetService<ArchiveViewModel>();
 
     public ArchivePage()
@@ -38,14 +37,15 @@ public sealed partial class ArchivePage : Page
     private void SyncViewSwitch()
     {
         _syncingSwitch = true;
-        ViewSwitch.SelectedIndex = ViewModel.IsAddressView ? 1 : 0;
+        ViewSwitch.SelectedItem = ViewModel.IsAddressView ? ViewAddressesItem : ViewSourcesItem;
         _syncingSwitch = false;
     }
 
-    private async void ViewSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void ViewSwitch_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (_syncingSwitch || ViewSwitch.SelectedIndex < 0 || (ViewSwitch.SelectedIndex == 1) == ViewModel.IsAddressView) return;
-        await SafeAsync.RunAsync(() => ViewModel.SetAddressViewAsync(ViewSwitch.SelectedIndex == 1), "ViewSwitch");
+        var addresses = ReferenceEquals(sender.SelectedItem, ViewAddressesItem);
+        if (_syncingSwitch || sender.SelectedItem is null || addresses == ViewModel.IsAddressView) return;
+        await SafeAsync.RunAsync(() => ViewModel.SetAddressViewAsync(addresses), "ViewSwitch");
     }
 
     /// <summary>The tree always shows the folder whose mails are listed (initially "All accounts").</summary>
@@ -69,11 +69,6 @@ public sealed partial class ArchivePage : Page
         if (ViewModel.SelectedMessage is not null && e.OriginalSource is FrameworkElement { DataContext: MessageListItem })
             await ViewModel.Reader.OpenInOutlookAsync();
     }
-
-    private void DateFrom_Changed(CalendarDatePicker s, CalendarDatePickerDateChangedEventArgs a) { if (!_resetting) ViewModel.DateFrom = a.NewDate; }
-    private void DateTo_Changed(CalendarDatePicker s, CalendarDatePickerDateChangedEventArgs a) { if (!_resetting) ViewModel.DateTo = a.NewDate; }
-    private void FromBox_TextChanged(object sender, TextChangedEventArgs e) { if (!_resetting) ViewModel.FromFilter = FromBox.Text; }
-    private void Attachment_Changed(object sender, RoutedEventArgs e) { if (!_resetting) ViewModel.OnlyAttachments = AttachmentCheck.IsChecked == true; }
 
     // ---- Account groups: several sources of the same address as one account in the tree
 
@@ -112,7 +107,7 @@ public sealed partial class ArchivePage : Page
         var info = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Text = L10n.Get("Archive.MergeInfo"),
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], Text = L10n.Get("Archive.MergeInfo"),
         };
         var dlg = DialogLayout.Apply(new ContentDialog
         {
@@ -133,13 +128,5 @@ public sealed partial class ArchivePage : Page
             Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = L10n.Get("Archive.DissolveInfo") },
         });
         if (await dlg.ShowAsync() == ContentDialogResult.Primary) await ViewModel.DissolveAsync(group);
-    }
-
-    private void ResetFilters_Click(object sender, RoutedEventArgs e)
-    {
-        _resetting = true;
-        DateFromPicker.Date = null; DateToPicker.Date = null; FromBox.Text = ""; AttachmentCheck.IsChecked = false;
-        _resetting = false;
-        ViewModel.ClearFilters();
     }
 }

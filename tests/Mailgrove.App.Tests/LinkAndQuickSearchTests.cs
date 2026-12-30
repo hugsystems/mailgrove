@@ -102,9 +102,7 @@ public class ArchiveLinkTests
     {
         var vm = await Ready();
         vm.SelectedFolder = vm.FolderRoots.First(f => f.AccountId == FakeData.Pst2019Id);
-        vm.FromFilter = "irgendwer";
-        vm.OnlyAttachments = true;
-        vm.DateFrom = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        vm.SearchText = "from:irgendwer has:attachment after:2020-01-01";   // the filters are operators in the search box
 
         await vm.ApplyLinkAsync(new SearchLink { Query = "Rechnung" });
 
@@ -113,7 +111,7 @@ public class ArchiveLinkTests
         Assert.Null(q.FolderPath);
         Assert.Null(q.HasAttachments);
         Assert.Null(q.From);
-        Assert.Equal("Rechnung", q.Text);
+        Assert.Equal("Rechnung", q.Text);                          // the old operators are gone with the old text
     }
 
     [Fact]

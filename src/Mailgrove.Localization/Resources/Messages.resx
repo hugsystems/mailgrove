@@ -219,6 +219,10 @@ The unchanged original is in the Mailgrove archive and attached to this email.</
   <data name="Source.Skipped.One" xml:space="preserve"><value>{0:N0} Outlook item could not be read and was skipped: {1}</value></data>
   <data name="Source.Skipped.Other" xml:space="preserve"><value>{0:N0} Outlook items could not be read and were skipped: {1}</value></data>
   <data name="Source.SkipReasons" xml:space="preserve"><value>Why items were skipped: {0}</value></data>
+  <data name="Source.FoldersUnreadable.One" xml:space="preserve"><value>{0:N0} Outlook folder could not be read and was skipped with its subfolders: {1}</value></data>
+  <data name="Source.FoldersUnreadable.Other" xml:space="preserve"><value>{0:N0} Outlook folders could not be read and were skipped with their subfolders: {1}</value></data>
+  <data name="Source.ClassesLeftOut.One" xml:space="preserve"><value>{0:N0} Outlook item is not a message and was not archived: {1}</value></data>
+  <data name="Source.ClassesLeftOut.Other" xml:space="preserve"><value>{0:N0} Outlook items are not messages and were not archived: {1}</value></data>
   <data name="Scheduler.AccessDenied" xml:space="preserve"><value>Windows refused access to the scheduled task "{0}". It probably belongs to another user or was created as administrator. First remove the old task in Task Scheduler, then click Fix in Mailgrove or run: mailgrove schedule repair ({1})</value></data>
   <data name="Source.RetryGaveUp.One" xml:space="preserve"><value>{0:N0} Outlook item still could not be read after {1} attempts and is not retried any more: {2}</value></data>
   <data name="Source.RetryGaveUp.Other" xml:space="preserve"><value>{0:N0} Outlook items still could not be read after {1} attempts and are not retried any more: {2}</value></data>
@@ -264,6 +268,7 @@ The unchanged original is in the Mailgrove archive and attached to this email.</
   <data name="Store.EntryUnreadable" xml:space="preserve"><value>{0} is not readable ({1})</value></data>
   <data name="Store.FlushFailed" xml:space="preserve"><value>Could not save to the storage locations: {0} The emails are kept on this PC and sent again at the next run.</value></data>
   <data name="Store.ForeignArchive" xml:space="preserve"><value>"{0}" holds a different archive (different archive set ID). It is not mixed with the other storage locations.</value></data>
+  <data name="Store.FormatMissing" xml:space="preserve"><value>{0} holds archive files, but format.json is missing there. Nothing was written or archived again. If this message stays, restore format.json from a backup of the storage location.</value></data>
   <data name="Store.FormatUnknown" xml:space="preserve"><value>format.json: unknown archive format.</value></data>
   <data name="Store.FormatUnreadable" xml:space="preserve"><value>format.json is not readable: {0}</value></data>
   <data name="Store.FormatVersion" xml:space="preserve"><value>Archive format version {0} is not supported by this version of Mailgrove.</value></data>
@@ -784,7 +789,7 @@ Please do not change any files in packs\ or journal\.
   <data name="Gobd.NoteAnchorBroken.Other" xml:space="preserve"><value>The chain anchor of {1} was made over a chain that already had {0} problems; it seals them in, it does not repair them.</value></data>
   <data name="Gobd.NoteTornTail" xml:space="preserve"><value>The audit log holds a cut-off line (for example after a power cut), recorded as entry {0} on {1} ({2} bytes). Not an error.</value></data>
   <data name="Gobd.NoteTornPending" xml:space="preserve"><value>The audit log ends with a cut-off line (line {0}); the next entry records it. Not an error.</value></data>
-  <data name="Verify.StateUnreadable" xml:space="preserve"><value>Deleting from the sources is paused: the file with the archive check results ({0}) cannot be read. It resumes after the next archive check has written it again; `mailgrove verify` does that at once.</value></data>
+  <data name="Verify.StateUnreadable" xml:space="preserve"><value>Deleting from the sources is paused: the file with the archive check results ({0}) cannot be read. It resumes after the next archive check has written it again; `mailgrove verify --deep` does that at once.</value></data>
   <data name="Gobd.BadYears" xml:space="preserve"><value>The retention period must be 6, 8 or 10 years.</value></data>
   <data name="Gobd.CannotShorten" xml:space="preserve"><value>The retention period cannot be shortened once GoBD mode was used (now {0} years). It can only be extended.</value></data>
   <data name="Gobd.On" xml:space="preserve"><value>on</value></data>
@@ -867,8 +872,51 @@ Please do not change any files in packs\ or journal\.
   <data name="Cli2.TrashConflict" xml:space="preserve"><value>Use either --include-trash or --no-trash, not both.</value></data>
   <data name="Help.Opt.include-trash" xml:space="preserve"><value>Archive the trash folder too (default)</value></data>
   <data name="Help.Opt.no-trash" xml:space="preserve"><value>Do not archive the trash folder</value></data>
-  <data name="Source.FoldersUnreadable.One" xml:space="preserve"><value>{0:N0} Outlook folder could not be read and was skipped with its subfolders: {1}</value></data>
-  <data name="Source.FoldersUnreadable.Other" xml:space="preserve"><value>{0:N0} Outlook folders could not be read and were skipped with their subfolders: {1}</value></data>
-  <data name="Source.ClassesLeftOut.One" xml:space="preserve"><value>{0:N0} Outlook item is not a message and was not archived: {1}</value></data>
-  <data name="Source.ClassesLeftOut.Other" xml:space="preserve"><value>{0:N0} Outlook items are not messages and were not archived: {1}</value></data>
+  <data name="Help.import.queue" xml:space="preserve"><value>Show the import queue</value></data>
+  <data name="Help.import.cancel" xml:space="preserve"><value>Cancel a running import, or take a waiting one out of the queue</value></data>
+  <data name="Help.import.pause" xml:space="preserve"><value>Pause an import (it continues where it stopped)</value></data>
+  <data name="Help.import.resume" xml:space="preserve"><value>Let a paused import continue</value></data>
+  <data name="Help.import.set" xml:space="preserve"><value>Change the address of an import</value></data>
+  <data name="Help.import.worker" xml:space="preserve"><value>Run the import queue (started by the app and by import-pst --queue)</value></data>
+  <data name="Help.Opt.queue" xml:space="preserve"><value>Put the import in the queue and return at once</value></data>
+  <data name="Help.Opt.no-worker" xml:space="preserve"><value>Only change the queue, do not start the worker</value></data>
+  <data name="Cli.ImportQueued" xml:space="preserve"><value>Import '{0}' is in the queue (place {1} of {2}).</value></data>
+  <data name="Cli.ImportQueuedAlready" xml:space="preserve"><value>Import '{0}' is already in the queue (place {1} of {2}).</value></data>
+  <data name="Cli.ImportQueueEmpty" xml:space="preserve"><value>The import queue is empty.</value></data>
+  <data name="Cli.ImportQueueLine" xml:space="preserve"><value>{0}. {1}  {2}  {3}  {4}</value></data>
+  <data name="Cli.ImportCancelledQueue" xml:space="preserve"><value>Import '{0}' cancelled and taken out of the queue. What was archived stays.</value></data>
+  <data name="Cli.ImportPaused" xml:space="preserve"><value>Import '{0}' paused.</value></data>
+  <data name="Cli.ImportResumed" xml:space="preserve"><value>Import '{0}' continues.</value></data>
+  <data name="Cli.ImportNotQueued" xml:space="preserve"><value>'{0}' is not in the import queue.</value></data>
+  <data name="Cli.ImportAddressSet" xml:space="preserve"><value>Import '{0}' now belongs to {1}.</value></data>
+  <data name="Cli.ImportWorkerBusy" xml:space="preserve"><value>The import queue is already being worked on.</value></data>
+  <data name="Cli.ImportWorkerDone" xml:space="preserve"><value>Import queue done: {0} finished, {1} stopped with a problem.</value></data>
+  <data name="Queue.State.Running" xml:space="preserve"><value>Running</value></data>
+  <data name="Queue.State.Waiting" xml:space="preserve"><value>Waiting</value></data>
+  <data name="Queue.State.Paused" xml:space="preserve"><value>Paused</value></data>
+  <data name="Queue.Status" xml:space="preserve"><value>Import {0} of {1} · {2} %</value></data>
+  <data name="Queue.StatusWaiting" xml:space="preserve"><value>Import {0} of {1} · waiting</value></data>
+  <data name="Queue.StatusPaused" xml:space="preserve"><value>Imports paused: {0}</value></data>
+  <data name="Queue.Detail.Mails" xml:space="preserve"><value>{0} of {1} emails</value></data>
+  <data name="Queue.Detail.Size" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="Queue.Detail.Remaining" xml:space="preserve"><value>about {0} left</value></data>
+  <data name="Queue.Detail.RemainingUnknown" xml:space="preserve"><value>time left: working it out</value></data>
+  <data name="Queue.Detail.Waiting" xml:space="preserve"><value>{0} emails, {1}</value></data>
+  <data name="Cli.ImportQueueNeedsEntry" xml:space="preserve"><value>--queue works only with a PST file of your own (not with --account).</value></data>
+  <data name="Cli.ImportSetNeedsAddress" xml:space="preserve"><value>Give --address &lt;email&gt; (several times for several addresses), or --address none.</value></data>
+  <data name="Tree.ImportName" xml:space="preserve"><value>PST import {0}</value></data>
+  <data name="Store.ArchiveGone" xml:space="preserve"><value>The storage location {0} no longer holds the archive this run started with. Nothing was written there.</value></data>
+  <data name="Conn.ArchiveFolderGone" xml:space="preserve"><value>The archive folder "{0}" is not there any more. Mailgrove does not create it again. Bring the folder back, or create an empty one there to start a new archive.</value></data>
+  <data name="Queue.Damaged" xml:space="preserve"><value>The import queue was damaged. The old file is kept as {0}. Add your imports again.</value></data>
+  <data name="Run.NotStartedImport" xml:space="preserve"><value>The scheduled run did not start: a running import did not make room in time. The next scheduled run tries again.</value></data>
+  <data name="Run.NotStartedOther" xml:space="preserve"><value>The scheduled run did not start: another run was still active. The next scheduled run tries again.</value></data>
+  <data name="Audit.EntryFailed" xml:space="preserve"><value>The audit log entry "{0}" could not be written to {1}: {2}</value></data>
+  <data name="Search.BadDate" xml:space="preserve"><value>"{0}" is not a date. Write a year, a month or a day, for example 2024, 2024-03 or 2024-03-31.</value></data>
+  <data name="Cli2.CancelImport" xml:space="preserve"><value>The import '{0}' was asked to stop and is paused. Go on with: mailgrove import resume {1}. Take it out of the queue with: mailgrove import cancel {1}.</value></data>
+  <data name="Cli.ImportRunningOtherRange" xml:space="preserve"><value>The import '{0}' is running with another time range. Pause it first (mailgrove import pause {1}), then add it with the new range.</value></data>
+  <data name="Cli.ImportRangeChanged" xml:space="preserve"><value>Import '{0}' is in the queue (place {1} of {2}) and has the new time range now.</value></data>
+  <data name="Verify.StateNotSaved" xml:space="preserve"><value>The result of the archive check of {0} could not be saved in {1}: {2}</value></data>
+  <data name="Run.ArchiveLost" xml:space="preserve"><value>{0} emails that were archived before are not confirmed in the storage locations any more: the archive was replaced or restored from an older state. Mailgrove archives what the mailbox still has again and deletes nothing in this run. The search can still show emails that only the old archive holds. If the old archive does not come back, rebuild the search index.</value></data>
+  <data name="Run.ArchiveUnclear" xml:space="preserve"><value>The archive in the storage location is not the one from the last run, and Mailgrove cannot tell yet which emails it lacks: a storage location is offline or not completely readable. New emails are archived, nothing is deleted. Connect all storage locations, then Mailgrove adds what is missing.</value></data>
+  <data name="Search.ArchiveChanged" xml:space="preserve"><value>The archive was replaced or restored on {0}. Some results may only be in the old archive. If it does not come back, rebuild the search index.</value></data>
 </root>

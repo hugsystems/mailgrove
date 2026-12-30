@@ -23,6 +23,12 @@ public static class AuditEvents
     public const string TornTail = "tornTail";
 }
 
+/// <summary>An audit entry that could not be written: where, which kind (<see cref="AuditEvents"/>) and why.</summary>
+public sealed record AuditFailure(string LocationPath, string Event, string Reason)
+{
+    public string Text => Localization.Loc.Format("Audit.EntryFailed", Event, LocationPath, Reason);
+}
+
 /// <summary>One line of <c>audit.jsonl</c>, parsed. <see cref="Raw"/> is the line exactly as stored (what the next entry's <c>prev</c> hashes).</summary>
 public sealed record AuditEntry(long Seq, DateTimeOffset Time, string Machine, string User, string Event, JsonObject? Details, string Prev, string Raw);
 
@@ -50,32 +56,44 @@ public static class AuditLog
     public static Func<string> UserName { get; set; } = () => Environment.UserName;
     public static Func<DateTimeOffset> Now { get; set; } = () => DateTimeOffset.UtcNow;
 
-    /// <summary>Appends one entry. Throws on I/O errors (the caller decides whether that blocks anything).</summary>
+    /// <summary>How long an entry waits for a file that somebody else holds (another writer, a backup, a virus scanner).</summary>
+    public static readonly TimeSpan AppendTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// An entry that <see cref="TryAppend"/> could not write. The recorded action goes on, but the gap must not stay silent: the command line logs
+    /// it, and a run adds it to its notices.
+    /// </summary>
+    public static event Action<AuditFailure>? Failed;
+
+    /// <summary>Appends one entry. Throws on I/O errors (the caller decides whether that blocks anything). A location that is not there is never created.</summary>
     public static AuditEntry Append(string locationPath, string eventName, object? details = null)
     {
-        Directory.CreateDirectory(locationPath);
+        if (!Directory.Exists(locationPath)) throw new DirectoryNotFoundException(Localization.Loc.Format("Store.TargetUnreachable", locationPath));
         var path = PathIn(locationPath);
+        var deadline = DateTime.UtcNow + AppendTimeout;
         // One writer at a time across processes (agent, app, CLI): the named mutex avoids the sharing violation in the first place;
         // the retry below stays as a second line of defence (a share, or a writer that does not use the mutex).
-        using var gate = NamedLock.Acquire("audit", path, TimeSpan.FromSeconds(20));
-        Exception? last = null;
-        for (var attempt = 0; attempt < 8; attempt++)
+        using var gate = NamedLock.Acquire("audit", path, AppendTimeout);
+        for (var pause = 50; ; pause = Math.Min(pause * 2, 1000))
         {
             try { return AppendOnce(path, eventName, details); }
-            catch (IOException ex) { last = ex; Thread.Sleep(100 * (attempt + 1)); }   // another process is appending right now
+            catch (IOException) when (DateTime.UtcNow < deadline && Directory.Exists(locationPath)) { Thread.Sleep(pause); }   // another process is appending right now
         }
-        throw last!;
     }
 
     /// <summary>
     /// Appends one entry; false (and no exception) if it could not be written, for whatever reason (location offline, access denied, a
-    /// damaged last line). Only a cancelled operation is passed on. An audit entry must never break the action it records.
+    /// damaged last line); <see cref="Failed"/> says so. Only a cancelled operation is passed on. An audit entry must never break the action it records.
     /// </summary>
     public static bool TryAppend(string locationPath, string eventName, object? details = null)
     {
         try { Append(locationPath, eventName, details); return true; }
         catch (OperationCanceledException) { throw; }
-        catch (Exception) { return false; }
+        catch (Exception ex)
+        {
+            Failed?.Invoke(new AuditFailure(locationPath, eventName, ex.Message));
+            return false;
+        }
     }
 
     private static string BuildLine(long seq, string eventName, object? details, string prev)

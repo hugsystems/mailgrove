@@ -115,9 +115,10 @@ public class Fx1EngineTests
         Assert.Empty(src.Deleted);
         Assert.Equal(0, afterReset.Summary.Deleted);
         Assert.Contains(afterReset.Summary.Errors, e => e.Contains("not confirmed in the storage locations", StringComparison.Ordinal));
+        Assert.Equal(2, afterReset.Summary.Added);              // the run that notices the loss archives the mails again from the source at once
 
-        var healed = await rig.RunAsync(account);               // the mails are archived again from the source, then deleted
-        Assert.Equal(2, healed.Summary.Added);
+        var healed = await rig.RunAsync(account);               // and only a later one deletes them
+        Assert.Equal(0, healed.Summary.Added);
         Assert.Equal(2, healed.Summary.Deleted);
         Assert.True(File.Exists(Path.Combine(rig.Share, "format.json")));
     }
@@ -216,7 +217,7 @@ public class Fx1EngineTests
     }
 
     [Fact]
-    public async Task M1_SourceMap_ArchiveIdRemoveAndClear()
+    public async Task M1_SourceMap_ArchiveIdRemoveAndForget()
     {
         using var dir = new TempDir();
         using (var map = new SourceMap(dir.Path, "acc"))
@@ -231,7 +232,7 @@ public class Fx1EngineTests
         using (var map = new SourceMap(dir.Path, "acc"))
         {
             Assert.Equal("arch-1", map.ArchiveId);
-            await map.ClearAsync(default);
+            await map.ForgetAsync(["y"], null, default);
             Assert.Null(await map.TryGetAsync("Inbox", "2", default));
             Assert.Null(map.ArchiveId);
         }

@@ -1048,16 +1048,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>No storage location has a check result yet: the status box is informational, not green.</summary>
     [ObservableProperty] private bool _checkStatusNoResult;
 
-    private void RefreshCheckStatus(AppSettings s)
+    private void RefreshCheckStatus(AppSettings s) => (CheckStatusText, CheckStatusIsError, CheckStatusNoResult) = ReadCheckStatus(s);
+
+    private static (string Text, bool IsError, bool NoResult) ReadCheckStatus(AppSettings s)
     {
         try
         {
             var now = DateTimeOffset.UtcNow;
-            CheckStatusText = string.Join("\n", Mailgrove.Engine.VerificationStatus.Lines(s, now));
-            CheckStatusIsError = Mailgrove.Engine.VerificationStatus.AnyFailed(s, now);
-            CheckStatusNoResult = Mailgrove.Engine.VerificationStatus.NoResultYet(s, now);
+            return (string.Join("\n", Mailgrove.Engine.VerificationStatus.Lines(s, now)),
+                Mailgrove.Engine.VerificationStatus.AnyFailed(s, now), Mailgrove.Engine.VerificationStatus.NoResultYet(s, now));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { CheckStatusText = ""; CheckStatusIsError = false; CheckStatusNoResult = false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ("", false, false); }
     }
 
     [RelayCommand]
@@ -1076,23 +1077,30 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task VerifyArchiveAsync()
     {
-        IsBusy = true; MaintenanceIsError = false; MaintenanceText = DeepVerify ? L10n.Get("Maint.VerifyingDeep") : L10n.Get("Maint.Verifying");
+        var deep = DeepVerify;
+        IsBusy = true; MaintenanceIsError = false; MaintenanceText = deep ? L10n.Get("Maint.VerifyingDeep") : L10n.Get("Maint.Verifying");
         try
         {
             // Per copy and the number of different mails; the sum over the copies would look like duplicates.
-            if (await _maintenance.VerifyPerTargetAsync(DeepVerify, CancellationToken.None) is { } checkedReport)
+            if (await _maintenance.VerifyPerTargetAsync(deep, CancellationToken.None) is { } checkedReport)
             {
                 // The GoBD chain check counts like a hash mismatch; a manual check is recorded so that a failed one can be cleared by checking again.
-                var perTarget = await Mailgrove.Engine.VerificationTools.WithExtraChecksAsync(_settings.Current, checkedReport, CancellationToken.None);
-                Mailgrove.Engine.VerificationTools.RecordManual(_settings.Current, perTarget, DeepVerify, DateTimeOffset.UtcNow);
-                RefreshCheckStatus(_settings.Current);
+                // In the background: the file with the check results may be locked, and recording waits for it. What is shown is set here again.
+                var settings = _settings.Current;
+                var (perTarget, status) = await Task.Run(async () =>
+                {
+                    var report = await Mailgrove.Engine.VerificationTools.WithExtraChecksAsync(settings, checkedReport, CancellationToken.None);
+                    Mailgrove.Engine.VerificationTools.RecordManual(settings, report, deep, DateTimeOffset.UtcNow);
+                    return (report, ReadCheckStatus(settings));
+                });
+                (CheckStatusText, CheckStatusIsError, CheckStatusNoResult) = status;
                 MaintenanceIsError = !perTarget.Ok;
                 MaintenanceText = perTarget.Ok
                     ? L10n.Format("Maint.VerifyOk", StorageTexts.VerifyLine(perTarget))
                     : L10n.Format("Maint.VerifyProblems", StorageTexts.VerifyLine(perTarget)) + " " + string.Join(" | ", perTarget.Targets.SelectMany(t => t.Problems.Select(p => $"[{t.Target.DisplayName}] {p}")).Take(3));
                 return;
             }
-            var r = await _maintenance.VerifyArchiveAsync(DeepVerify, CancellationToken.None);
+            var r = await _maintenance.VerifyArchiveAsync(deep, CancellationToken.None);
             MaintenanceIsError = !r.Ok;
             MaintenanceText = r.Ok
                 ? L10n.Format("Maint.VerifyOk", StorageTexts.Plural(r.PacksChecked, "Unit.File") + ", " + StorageTexts.Plural(r.MessagesChecked, "Unit.Mail"))

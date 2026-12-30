@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Mailgrove.Contracts;
+using Mailgrove.Localization;
 using Mailgrove.Store;
 
 namespace Mailgrove.Engine.Gobd;
@@ -110,6 +111,7 @@ public static class ChainAnchors
     /// </summary>
     public static ChainAnchor Create(string locationPath)
     {
+        if (!Directory.Exists(locationPath)) throw new DirectoryNotFoundException(Loc.Format("Store.TargetUnreachable", locationPath));
         // Before the new anchor seals everything in: is the chain intact right now? (Lines without prev are only a note here: that is the very
         // gap the new anchor exists to cover.)
         bool? chainOk = null;
@@ -144,8 +146,7 @@ public static class ChainAnchors
         var anchor = new ChainAnchor(AuditLog.Now(), AuditLog.MachineName(), AuditLog.UserName(), files.Count > 0 ? files[^1].Key : null, total,
             Convert.ToHexString(all.GetHashAndReset()).ToLowerInvariant(), per, chainOk, chainProblems, auditSeq, auditLast);
 
-        var dir = Path.Combine(locationPath, "gobd");
-        Directory.CreateDirectory(dir);
+        StorageFolder.CreateBelow(locationPath, "gobd");
         var text = JsonSerializer.Serialize(anchor, Options) + "\n";
         using (var fs = new FileStream(PathIn(locationPath), FileMode.Append, FileAccess.Write, FileShare.Read))
         {

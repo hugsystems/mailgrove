@@ -184,9 +184,10 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
             CREATE INDEX IF NOT EXISTS ix_locations_folder ON locations(account_id, folder_path);
             CREATE INDEX IF NOT EXISTS ix_locations_folder_nc ON locations(account_id, folder_path COLLATE NOCASE);
             CREATE TABLE IF NOT EXISTS account_groups (
-                account_id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
                 group_id TEXT NOT NULL,
-                group_name TEXT NOT NULL
+                group_name TEXT NOT NULL,
+                PRIMARY KEY (account_id, group_id)
             ) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS ix_account_groups_group ON account_groups(group_id);
             CREATE INDEX IF NOT EXISTS ix_messages_message_id ON messages(message_id);
@@ -493,13 +494,19 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
     {
         var sw = Stopwatch.StartNew();
         var parsed = SearchQueryBuilder.Parse(q.Text);
+        // A date that is none must not widen the search to everything.
+        if (parsed.InvalidDate) return new SearchResult([], 0, sw.Elapsed);
         var hasAtt = q.HasAttachments ?? parsed.HasAttachment;
         var match = parsed.Match;
         bool useFts = match != null;
+        // after:/before: (ISO day, both inclusive, local time) narrow the date range of the query object.
+        var qFrom = q.From; var qTo = q.To;
+        if (parsed.After is { } afterDay) { var d = SearchOperators.DayStart(afterDay); if (qFrom is null || d > qFrom) qFrom = d; }
+        if (parsed.Before is { } beforeDay) { var d = SearchOperators.DayEnd(beforeDay); if (qTo is null || d < qTo) qTo = d; }
 
         // WHERE clause (shared by count and page query). Parameters are bound, never concatenated.
         // The row id (see class comment) carries date and attachment flag, so those filters need no join.
-        bool hasLoc = !string.IsNullOrEmpty(q.AccountId) || !string.IsNullOrEmpty(q.FolderPath) || !string.IsNullOrEmpty(q.AccountGroupId);
+        bool hasLoc = !string.IsNullOrEmpty(q.AccountId) || !string.IsNullOrEmpty(q.FolderPath) || !string.IsNullOrEmpty(q.AccountGroupId) || parsed.Folder is not null;
         // Folder browsing without text: drive from the locations index instead of scanning all messages.
         bool locSource = !useFts && hasLoc;
         var idCol = useFts ? "fts.rowid" : locSource ? "l.msg_id" : "m.id";
@@ -507,13 +514,13 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
         var ps = new List<(string, object)>();
         if (useFts) { where.Add("fts MATCH $match"); ps.Add(("$match", match!)); }
         if (hasAtt is { } ha) where.Add($"({idCol} & 1) = {(ha ? 1 : 0)}");
-        if (q.From != null || q.To != null)
+        if (qFrom != null || qTo != null)
         {
             // lower bound 1 second: excludes messages without a date (stored as 0)
-            var lo = q.From is { } f0 ? Math.Max(1, DateSeconds(f0)) : 1;
+            var lo = qFrom is { } f0 ? Math.Max(1, DateSeconds(f0)) : 1;
             where.Add($"{idCol} >= $lo");
             ps.Add(("$lo", lo << IdDateShift));
-            if (q.To is { } t0)
+            if (qTo is { } t0)
             {
                 var hiSec = Math.Min(DateSeconds(t0), MaxDateSeconds - 1);
                 where.Add($"{idCol} <= $hi");
@@ -540,17 +547,32 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
                 ps.Add(("$folder", f));
                 ps.Add(("$folderLike", EscapeLike(f) + "/%"));
             }
+            if (parsed.Folder is { } opFolder)
+            {
+                // folder: matches the folder, its subfolders and a folder of that name anywhere in the tree, ignoring case.
+                locConds.Add("(l.folder_path = $ofolder COLLATE NOCASE OR l.folder_path LIKE $ofl1 ESCAPE '\\' OR l.folder_path LIKE $ofl2 ESCAPE '\\' OR l.folder_path LIKE $ofl3 ESCAPE '\\')");
+                ps.Add(("$ofolder", opFolder));
+                ps.Add(("$ofl1", EscapeLike(opFolder) + "/%"));
+                ps.Add(("$ofl2", "%/" + EscapeLike(opFolder)));
+                ps.Add(("$ofl3", "%/" + EscapeLike(opFolder) + "/%"));
+            }
             if (locSource) where.AddRange(locConds);
             else where.Add($"EXISTS (SELECT 1 FROM locations l WHERE l.msg_id = {idCol} AND {string.Join(" AND ", locConds)})");
         }
         if (q.CollapseDuplicates)
         {
             // Keep the message with the lowest id of each (Message-ID, date) pair inside one group (address). Display only.
-            const string grpA = "COALESCE((SELECT group_id FROM account_groups WHERE account_id = la.account_id), la.account_id)";
-            const string grpB = "COALESCE((SELECT group_id FROM account_groups WHERE account_id = lb.account_id), lb.account_id)";
+            // Same group = the same account, or one group row that both accounts have (an account can be in several groups).
+            const string sameGroup = "(la.account_id = lb.account_id OR EXISTS (SELECT 1 FROM account_groups ga JOIN account_groups gb ON gb.group_id = ga.group_id " +
+                                     "WHERE ga.account_id = la.account_id AND gb.account_id = lb.account_id))";
+            // Looking at one address: only the sources of that address can make a mail a duplicate (the same mail in another address stays).
+            string Member(string alias) => $"({alias}.account_id IN (SELECT account_id FROM account_groups WHERE group_id = $dgrp) " +
+                                           $"OR ({alias}.account_id = $dgrp AND NOT EXISTS (SELECT 1 FROM account_groups g WHERE g.account_id = {alias}.account_id)))";
+            var inScope = string.IsNullOrEmpty(q.AccountGroupId) ? "" : $" AND {Member("la")} AND {Member("lb")}";
+            if (!string.IsNullOrEmpty(q.AccountGroupId)) ps.Add(("$dgrp", q.AccountGroupId!));
             where.Add($"NOT EXISTS (SELECT 1 FROM messages me JOIN messages d ON d.message_id = me.message_id AND d.date = me.date AND d.id < me.id " +
                       $"WHERE me.id = {idCol} AND me.message_id IS NOT NULL AND me.message_id <> '' " +
-                      $"AND EXISTS (SELECT 1 FROM locations la JOIN locations lb ON lb.msg_id = d.id WHERE la.msg_id = me.id AND {grpA} = {grpB}))");
+                      $"AND EXISTS (SELECT 1 FROM locations la JOIN locations lb ON lb.msg_id = d.id WHERE la.msg_id = me.id AND {sameGroup}{inScope}))");
         }
         var whereSql = where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where);
         var source = useFts ? "fts" : locSource ? "locations l" : "messages m";
@@ -718,7 +740,11 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
             {
                 using var c = Open();
                 using var tx = c.BeginTransaction();
-                Run(c, tx, "DELETE FROM account_groups");
+                // U6: an account can be in several groups (an import with two addresses is in both address groups). Indexes made before U6 have
+                // "account_id" alone as the key, so the table is made new each time; it only holds what the settings say (derived data).
+                Run(c, tx, "DROP TABLE IF EXISTS account_groups");
+                Run(c, tx, "CREATE TABLE account_groups (account_id TEXT NOT NULL, group_id TEXT NOT NULL, group_name TEXT NOT NULL, PRIMARY KEY (account_id, group_id)) WITHOUT ROWID");
+                Run(c, tx, "CREATE INDEX ix_account_groups_group ON account_groups(group_id)");
                 foreach (var m in mappings)
                 {
                     // An account in its own group needs no row (group id = account id); keeps the table small and the tree unchanged.
@@ -735,7 +761,14 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
 
     public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(CancellationToken ct) => GetGroupedFolderTreeAsync(false, ct);
 
-    public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(bool collapseDuplicates, CancellationToken ct)
+    public Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(bool collapseDuplicates, CancellationToken ct) =>
+        BuildGroupedTreeAsync(collapseDuplicates, includeFolders: true, ct);
+
+    /// <summary>Only the roots (name, count, member accounts) of the groups: the address view builds the folders per source itself.</summary>
+    public async Task<IReadOnlyList<FolderNode>> GetGroupTotalsAsync(bool collapseDuplicates, CancellationToken ct) =>
+        await BuildGroupedTreeAsync(collapseDuplicates, includeFolders: false, ct).ConfigureAwait(false);
+
+    private Task<IReadOnlyList<FolderNode>> BuildGroupedTreeAsync(bool collapseDuplicates, bool includeFolders, CancellationToken ct)
     {
         ThrowIfDisposed();
         ct.ThrowIfCancellationRequested();
@@ -743,13 +776,17 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
         {
             using var c = Open();
 
-            // account -> (group id, group name); accounts without a row are their own group
-            var groupOf = new Dictionary<string, (string Id, string Name)>(StringComparer.Ordinal);
+            // account -> its groups (id, name); accounts without a row are their own group. An account may be in several groups (U6).
+            var groupOf = new Dictionary<string, List<(string Id, string Name)>>(StringComparer.Ordinal);
             using (var cmd = c.CreateCommand())
             {
                 cmd.CommandText = "SELECT account_id, group_id, group_name FROM account_groups";
                 using var r = cmd.ExecuteReader();
-                while (r.Read()) groupOf[r.GetString(0)] = (r.GetString(1), r.GetString(2));
+                while (r.Read())
+                {
+                    if (!groupOf.TryGetValue(r.GetString(0), out var list)) groupOf[r.GetString(0)] = list = [];
+                    list.Add((r.GetString(1), r.GetString(2)));
+                }
             }
             var accounts = new List<string>();
             using (var cmd = c.CreateCommand())
@@ -758,10 +795,15 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
                 using var r = cmd.ExecuteReader();
                 while (r.Read()) accounts.Add(r.GetString(0));
             }
-            (string Id, string Name) GroupFor(string account) => groupOf.TryGetValue(account, out var g) ? g : (account, account);
+            IReadOnlyList<(string Id, string Name)> GroupsFor(string account) => groupOf.TryGetValue(account, out var g) ? g : [(account, account)];
 
-            var members = accounts.GroupBy(a => GroupFor(a).Id, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => (Name: GroupFor(g.First()).Name, Accounts: g.ToList()), StringComparer.Ordinal);
+            var members = new Dictionary<string, (string Name, List<string> Accounts)>(StringComparer.Ordinal);
+            foreach (var account in accounts)
+                foreach (var (gid, gname) in GroupsFor(account))
+                {
+                    if (!members.TryGetValue(gid, out var m)) members[gid] = m = (gname, []);
+                    m.Accounts.Add(account);
+                }
 
             // distinct messages per (account, folder); merged to (group, folder, case-insensitive) in memory:
             // the same message in two member accounts counts once, so the merge happens in SQL per folder name below.
@@ -772,7 +814,9 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
             {
                 cmd.CommandText = "SELECT account_id, folder_path FROM locations GROUP BY account_id, folder_path ORDER BY account_id, folder_path";
                 using var r = cmd.ExecuteReader();
-                while (r.Read()) seenFolders.Add((GroupFor(r.GetString(0)).Id, r.GetString(1)));
+                if (includeFolders)
+                    while (r.Read())
+                        foreach (var (gid, _) in GroupsFor(r.GetString(0))) seenFolders.Add((gid, r.GetString(1)));
             }
             foreach (var (group, folder) in seenFolders)
             {
@@ -836,7 +880,7 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
                     var hasKids = children.TryGetValue(path, out var kids);
                     return new FolderNode(g.Key, g.Value.Name, path, Distinct(g.Key, path, hasKids), hasKids ? kids!.Select(Make).ToList() : []);
                 }
-                var top = children[""].Select(Make).ToList();
+                var top = includeFolders ? children[""].Select(Make).ToList() : [];
                 result.Add(new FolderNode(g.Key, g.Value.Name, "", Distinct(g.Key, "", false), top, g.Value.Accounts));
             }
             return result;

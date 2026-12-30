@@ -120,7 +120,7 @@ public class StorageTextsTests
             BytesPerSecond = 38 * 1024 * 1024, SecondsRemaining = 21 * 60,
         };
         Assert.Equal("12.4 of 61.0 GB · 20 % · 38 MB/s · 21 min left", StorageTexts.ProgressLine(p));
-        Assert.Equal("12.4 of 61.0 GB · 20 % · measuring speed …", StorageTexts.ProgressLine(p with { BytesPerSecond = 0, SecondsRemaining = null }));
+        Assert.Equal("12.4 of 61.0 GB · 20 % · measuring speed…", StorageTexts.ProgressLine(p with { BytesPerSecond = 0, SecondsRemaining = null }));
     }
 
     [Theory]

@@ -37,6 +37,8 @@ public partial class App : Application
         {
             LogCrash(e.Exception.ToString());
         };
+        // GoBD mode: an audit entry that could not be written (a settings change, for example) stops nothing, but it is in the log.
+        Engine.Gobd.AuditLog.Failed += f => LogCrash(f.Text);
         // WebView2 profile lives in the local data dir (MAILGROVE_DATA_DIR overrides it, used for tests/screenshots).
         var dir = Contracts.AppSettings.DefaultLocalDataDir;   // honours MAILGROVE_DATA_DIR
         Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Path.Combine(dir, "WebView2"));

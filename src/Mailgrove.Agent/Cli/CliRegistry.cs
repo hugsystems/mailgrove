@@ -14,7 +14,7 @@ public static class CliRegistry
         new AccountListCommand(), new AccountShowCommand(), new AccountAddImapCommand(), new AccountAddPstCommand(), new AccountAddOutlookCommand(),
         new AccountSetCommand(), new AccountRemoveCommand(), new AccountTestCommand(), new AccountDiscoverCommand(),
         new AccountGroupMergeCommand(), new AccountGroupUnmergeCommand(), new AccountGroupRenameCommand(),
-        new ImportListCommand(), new ImportRemoveCommand(),
+        new ImportListCommand(), new ImportRemoveCommand(), new ImportQueueCommand(), new ImportCancelCommand(), new ImportPauseCommand(), new ImportResumeCommand(), new ImportSetCommand(), new ImportWorkerCommand(),
         new StorageListCommand(), new StorageAddCommand(), new StorageSetCommand(), new StorageRemoveCommand(), new StorageTestCommand(),
         new StorageAnalyzeCommand(), new StorageRefillCommand(), new StorageStatusCommand(),
         new ScheduleShowCommand(), new ScheduleSetCommand(), new ScheduleRepairCommand(),

@@ -65,10 +65,10 @@ public static class ConfigBackup
         var dir = FolderOf(root);
         var current = Path.Combine(dir, CurrentFile);
         if (File.Exists(current) && string.Equals(File.ReadAllText(current), json, StringComparison.Ordinal)) return false;
-        Directory.CreateDirectory(dir);
+        StorageFolder.CreateBelow(root, Folder);   // never the location itself: it may have gone away since it was looked at
         var stamp = clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd'T'HHmmssfff'Z'");
-        AtomicFile.WriteAllText(Path.Combine(dir, $"settings-{stamp}.json"), json);
-        AtomicFile.WriteAllText(current, json);
+        Contracts.AtomicFile.WriteAllTextInExistingFolder(Path.Combine(dir, $"settings-{stamp}.json"), json);
+        Contracts.AtomicFile.WriteAllTextInExistingFolder(current, json);
         Prune(dir);
         return true;
     }
@@ -113,8 +113,11 @@ public static class ConfigBackup
         return Path.Combine(FolderOf(root), StateFolder, safe + ".json");
     }
 
-    public static void WriteState(string root, SourceStateHint hint) =>
-        AtomicFile.WriteAllText(StateFileFor(root, hint.SourceId), JsonSerializer.Serialize(hint, SettingsService.JsonOptions));
+    public static void WriteState(string root, SourceStateHint hint)
+    {
+        StorageFolder.CreateBelow(root, Folder, StateFolder);
+        Contracts.AtomicFile.WriteAllTextInExistingFolder(StateFileFor(root, hint.SourceId), JsonSerializer.Serialize(hint, SettingsService.JsonOptions));
+    }
 
     public static IReadOnlyList<SourceStateHint> ReadStates(string root)
     {

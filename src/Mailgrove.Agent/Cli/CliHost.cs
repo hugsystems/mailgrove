@@ -143,6 +143,9 @@ public static class CliHost
             Interactive = interactive ?? (real && !NoConsoleInput && !Console.IsInputRedirected && !Console.IsOutputRedirected),
         };
 
+        // An audit entry that could not be written never stops a command, but it is in the log.
+        void AuditGap(Mailgrove.Engine.Gobd.AuditFailure f) => log.Warn(f.Text);
+        Mailgrove.Engine.Gobd.AuditLog.Failed += AuditGap;
         try
         {
             return await command.RunAsync(ctx);
@@ -163,6 +166,7 @@ public static class CliHost
         }
         finally
         {
+            Mailgrove.Engine.Gobd.AuditLog.Failed -= AuditGap;
             watchStop.Cancel();
             if (cancelHandler is not null) Console.CancelKeyPress -= cancelHandler;
         }

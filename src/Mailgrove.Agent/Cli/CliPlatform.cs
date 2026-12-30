@@ -34,6 +34,9 @@ public interface ICliPlatform
 
     string AddinDllPath { get; }
     string? AppExePath { get; }
+
+    /// <summary>Starts the import worker in the background when the queue has work and none is alive (after a crash or a reboot). True when one was started.</summary>
+    bool EnsureImportWorker(string localDataDir, string? settingsFile);
 }
 
 /// <summary>The real platform. Test runs set MAILGROVE_NO_SCHEDULER=1, so that no task is created in the real scheduler.</summary>
@@ -45,6 +48,8 @@ public sealed class WindowsCliPlatform : ICliPlatform
     private static string AddinTool => Path.Combine(AddinFolder, "Mailgrove.OutlookAddin.Register.exe");
 
     public string AddinDllPath => Path.Combine(AddinFolder, "Mailgrove.OutlookAddin.dll");
+
+    public bool EnsureImportWorker(string localDataDir, string? settingsFile) => Mailgrove.Composition.ImportWorkerLauncher.EnsureRunning(localDataDir, settingsFile);
 
     public string? AppExePath => File.Exists(Path.Combine(BaseDir, "Mailgrove.exe")) ? Path.Combine(BaseDir, "Mailgrove.exe") : null;
 

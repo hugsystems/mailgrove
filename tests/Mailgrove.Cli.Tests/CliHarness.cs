@@ -40,6 +40,8 @@ internal sealed class FakePlatform : ICliPlatform
     public Task<(int ExitCode, string Output)> RunAddinToolAsync(IReadOnlyList<string> arguments, CancellationToken ct) => Task.FromResult((-1, ""));
     public string AddinDllPath => "";
     public string? AppExePath => null;
+    public List<(string Dir, string? SettingsFile)> WorkerStarts { get; } = [];
+    public bool EnsureImportWorker(string localDataDir, string? settingsFile) { WorkerStarts.Add((localDataDir, settingsFile)); return false; }
 }
 
 internal sealed record CliResult(int Exit, string Out, string Err)

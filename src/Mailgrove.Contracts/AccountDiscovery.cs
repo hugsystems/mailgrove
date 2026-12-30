@@ -103,6 +103,14 @@ public interface IAccountGrouping
     /// one group deliver (same Message-ID and date) counts once. Indexes that cannot do this ignore the flag.
     /// </summary>
     Task<IReadOnlyList<FolderNode>> GetGroupedFolderTreeAsync(bool collapseDuplicates, CancellationToken ct) => GetGroupedFolderTreeAsync(ct);
+
+    /// <summary>
+    /// U6: only the roots of the groups (name, count, <see cref="FolderNode.MemberAccountIds"/>), without folders. The address view lists every
+    /// source of an address as its own node with its own folders, so it needs the united folders of the group no more. An account may be in
+    /// several groups (an import with two addresses).
+    /// </summary>
+    async Task<IReadOnlyList<FolderNode>> GetGroupTotalsAsync(bool collapseDuplicates, CancellationToken ct) =>
+        (await GetGroupedFolderTreeAsync(collapseDuplicates, ct).ConfigureAwait(false)).Select(n => n with { Children = [] }).ToList();
 }
 
 public static class AccountIds

@@ -81,7 +81,7 @@ public class JsonCommandsTests
         Assert.Equal("test-pst", q.AccountId);
         Assert.Equal("Projekte", q.FolderPath);
         Assert.Equal(new DateTime(2024, 1, 1), q.From!.Value.DateTime);
-        Assert.Equal(new DateTime(2024, 2, 1), q.To!.Value.DateTime);   // exclusive upper bound = day after "--to"
+        Assert.Equal(new DateTime(2024, 1, 31, 23, 59, 59), q.To!.Value.DateTime);   // the index includes the bound: midnight would let in the next day
         Assert.Equal(JsonCommands.DefaultLimit, q.Take);
     }
 

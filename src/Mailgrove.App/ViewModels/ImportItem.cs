@@ -12,7 +12,7 @@ public sealed partial class ImportItem : ObservableObject
     public ImportItem(ImportEntry source)
     {
         _source = source;
-        _emailAddress = source.EmailAddress ?? "";
+        _emailAddress = AddressGroups.JoinList(source.AllAddresses);
     }
 
     public override string ToString() => DisplayName;
@@ -21,15 +21,18 @@ public sealed partial class ImportItem : ObservableObject
     public string DisplayName => _source.DisplayName;
     public string PstFilePath => _source.PstFilePath;
 
-    /// <summary>The address the import belongs to; empty = "Other sources".</summary>
+    /// <summary>The address(es) the import belongs to ("a@x.com, b@x.com"); empty = "Other sources".</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(AddressText), nameof(EmailProblem))] private string _emailAddress;
 
-    public string AddressText => AddressGroups.Normalize(EmailAddress) ?? L10n.Get("Archive.OtherSourcesAddress");
-    public string? EmailProblem => string.IsNullOrWhiteSpace(EmailAddress) || AddressGroups.Normalize(EmailAddress) is not null ? null : L10n.Format("Account.BadAddress", EmailAddress.Trim());
+    public string AddressText => AddressGroups.ParseList(EmailAddress, out _) is { Count: > 0 } list ? AddressGroups.JoinList(list) : L10n.Get("Archive.OtherSourcesAddress");
+    public string? EmailProblem => string.IsNullOrWhiteSpace(EmailAddress) || AddressGroups.ParseList(EmailAddress, out _) is not null ? null
+        : L10n.Format("Account.BadAddress", AddressGroups.ParseList(EmailAddress, out var bad) is null ? bad : EmailAddress.Trim());
     public string Detail => PstFilePath;
 
-    public ImportEntry ToSettings() => _source with
+    /// <summary>A bad address leaves the old addresses as they were (the problem is shown next to the field).</summary>
+    public ImportEntry ToSettings()
     {
-        EmailAddress = AddressGroups.Normalize(EmailAddress) ?? (string.IsNullOrWhiteSpace(EmailAddress) ? null : _source.EmailAddress),
-    };
+        var list = AddressGroups.ParseList(EmailAddress, out _);
+        return list is null ? _source : _source with { EmailAddress = list.Count > 0 ? list[0] : null, ExtraAddresses = list.Skip(1).ToList() };
+    }
 }

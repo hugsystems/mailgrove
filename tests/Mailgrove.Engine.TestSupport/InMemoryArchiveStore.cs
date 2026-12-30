@@ -74,6 +74,13 @@ public sealed class InMemoryArchiveStore : IArchiveStore
         }
     }
 
+    public Task<IReadOnlySet<string>?> MissingAsync(IReadOnlyCollection<string> sha256, CancellationToken ct)
+    {
+        lock (_gate)
+            return Task.FromResult<IReadOnlySet<string>?>(!ShareAvailable ? null
+                : sha256.Where(s => !_durable.Contains(s) && _staged.All(e => e.Sha256 != s)).ToHashSet(StringComparer.Ordinal));
+    }
+
     public Task<string?> GetArchiveIdAsync(CancellationToken ct)
     {
         lock (_gate) return Task.FromResult<string?>(ShareAvailable ? ArchiveId : null);

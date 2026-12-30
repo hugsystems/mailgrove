@@ -48,6 +48,8 @@ public sealed class RunItem
     public bool HasErrors { get; }
     public string ResultText { get; private set; }
     public string ResultGlyph { get; }
+    /// <summary>Accessible name of the row (screen reader, UI Automation).</summary>
+    public override string ToString() => $"{KindText}, {Started}, {ResultText}";
 }
 
 public sealed partial class RunsViewModel : ObservableObject

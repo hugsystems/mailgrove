@@ -37,6 +37,8 @@ public sealed record TargetVerification(string TargetId, string TargetName, Veri
 
 public sealed record VerificationRunResult(IReadOnlyList<TargetVerification> Targets)
 {
+    /// <summary>Results that could not be written to verify-state.json (one text per target): a failed check does not pause deleting then, so the run must say it.</summary>
+    public IReadOnlyList<string> NotSaved { get; init; } = [];
     public bool Ok => Targets.All(t => t.Ok);
     public IReadOnlyList<string> Problems => Targets.SelectMany(t => t.Problems.Select(p => $"[{t.TargetName}] {p}")).ToList();
 }
@@ -57,6 +59,7 @@ public sealed class ScheduledVerification(AppSettings settings, IReplicaStore vi
         var states = new VerificationStateStore(settings.LocalDataDir);
         var v = settings.Schedule.Verification;
         var results = new List<TargetVerification>();
+        var notSaved = new List<string>();
         using var low = LowPriority.Enter();
         foreach (var target in view.PackTargets)
         {
@@ -100,7 +103,12 @@ public sealed class ScheduledVerification(AppSettings settings, IReplicaStore vi
             var packProblems = r.Result.Problems.ToList();
             var chainProblems = await ExtraTargetChecks.RunAsync(settings, target.Path, ct).ConfigureAwait(false);
             var problems = packProblems.Concat(chainProblems).ToList();
-            Record(states, target.Id, state, kind, r.Packs, packProblems, _clock.GetUtcNow());
+            try { Record(states, target.Id, state, kind, r.Packs, packProblems, _clock.GetUtcNow()); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log.Error($"Archive check: the result for '{target.DisplayName}' could not be saved", ex);
+                notSaved.Add(Loc.Format("Verify.StateNotSaved", target.DisplayName, states.FilePath, ex.Message));
+            }
             results.Add(new TargetVerification(target.Id, target.DisplayName, kind, true, problems.Count == 0,
                 r.Packs.Report.PacksChecked, r.Packs.PacksPlanned, r.Packs.BytesRead, r.Packs.MegabytesPerSecond, r.Packs.Completed, problems));
         }
@@ -108,7 +116,7 @@ public sealed class ScheduledVerification(AppSettings settings, IReplicaStore vi
         var checkedTargets = results.Where(t => t.Reachable).ToList();
         if (checkedTargets.Count > 0)
             ExtraTargetChecks.Audit(settings, deep: true, checkedTargets.All(t => t.Problems.Count == 0), checkedTargets.Sum(t => t.Problems.Count));
-        return new VerificationRunResult(results);
+        return new VerificationRunResult(results) { NotSaved = notSaved };
     }
 
     /// <summary>Writes the new state of a target after a (partial) check and returns it.</summary>

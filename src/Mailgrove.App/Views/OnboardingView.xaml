@@ -26,12 +26,9 @@
       </Grid.RowDefinitions>
 
       <!-- Head: step, progress, title -->
-      <StackPanel Spacing="10">
+      <StackPanel Spacing="12">
         <Grid>
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Image Source="ms-appx:///Assets/mailgrove-32.png" Width="20" Height="20" VerticalAlignment="Center" />
-            <TextBlock x:Uid="Onboarding_WelcomeToMailgrove"  Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-          </StackPanel>
+          <TextBlock x:Uid="Onboarding_WelcomeToMailgrove"  Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
           <TextBlock x:Name="StepLabel" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                      Text="{x:Bind StepText(ViewModel.StepNumber), Mode=OneWay}" AutomationProperties.AutomationId="OnboardingStepLabel"
                      Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowStepProgress), Mode=OneWay}" />
@@ -48,7 +45,7 @@
           <TextBlock x:Uid="Onboarding_4Start" Grid.Column="3"  Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind StepBrush(ViewModel.StepIndex, 3), Mode=OneWay}" FontWeight="{x:Bind StepWeight(ViewModel.StepIndex, 3), Mode=OneWay}" />
           <TextBlock x:Uid="Onboarding_5Done" Grid.Column="4"  Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind StepBrush(ViewModel.StepIndex, 4), Mode=OneWay}" FontWeight="{x:Bind StepWeight(ViewModel.StepIndex, 4), Mode=OneWay}" />
         </Grid>
-        <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" Margin="0,8,0,0" AutomationProperties.AutomationId="OnboardingTitle" />
+        <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" Margin="0,4,0,0" AutomationProperties.AutomationId="OnboardingTitle" />
         <TextBlock Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
       </StackPanel>
 
@@ -68,10 +65,12 @@
           <!-- Storage locations (new archive) -->
           <StackPanel Spacing="12" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowStorageCards), Mode=OneWay}">
             <Border Style="{StaticResource WizardCard}">
-              <StackPanel Spacing="10">
-                <CheckBox x:Uid="Onboarding_LocalRecommended"  IsChecked="{x:Bind ViewModel.UseLocal, Mode=TwoWay}" FontWeight="SemiBold" AutomationProperties.AutomationId="UseLocal" />
-                <TextBlock x:Uid="Onboarding_TheArchiveFilesAreStored" Margin="32,-6,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                <Grid ColumnSpacing="8" Margin="32,0,0,0" Visibility="{x:Bind helpers:Vis.Show(ViewModel.UseLocal), Mode=OneWay}">
+              <StackPanel Spacing="12">
+                <StackPanel>
+                  <CheckBox x:Uid="Onboarding_LocalRecommended"  IsChecked="{x:Bind ViewModel.UseLocal, Mode=TwoWay}" FontWeight="SemiBold" AutomationProperties.AutomationId="UseLocal" />
+                  <TextBlock x:Uid="Onboarding_TheArchiveFilesAreStored" Margin="28,0,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <Grid ColumnSpacing="8" Margin="28,0,0,0" Visibility="{x:Bind helpers:Vis.Show(ViewModel.UseLocal), Mode=OneWay}">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                   <TextBox x:Uid="Onboarding_LocalPath" x:Name="LocalBox" Text="{x:Bind ViewModel.LocalPath, Mode=TwoWay}" LostFocus="LocalBox_LostFocus" AutomationProperties.AutomationId="LocalPath" />
                   <Button x:Uid="Onboarding_BrowseLocal" Grid.Column="1" Click="ChangeLocal_Click" VerticalAlignment="Bottom" />
@@ -80,11 +79,12 @@
             </Border>
 
             <Border Style="{StaticResource WizardCard}">
-              <StackPanel Spacing="10">
-                <CheckBox x:Uid="Onboarding_NetworkShare"  IsChecked="{x:Bind ViewModel.UseNetwork, Mode=TwoWay}" FontWeight="SemiBold" AutomationProperties.AutomationId="UseNetwork" />
-                <TextBlock x:Uid="Onboarding_ASecondCompleteCopyOn" Margin="32,-6,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                            />
-                <StackPanel Spacing="8" Margin="32,0,0,0" Visibility="{x:Bind helpers:Vis.Show(ViewModel.UseNetwork), Mode=OneWay}">
+              <StackPanel Spacing="12">
+                <StackPanel>
+                  <CheckBox x:Uid="Onboarding_NetworkShare"  IsChecked="{x:Bind ViewModel.UseNetwork, Mode=TwoWay}" FontWeight="SemiBold" AutomationProperties.AutomationId="UseNetwork" />
+                  <TextBlock x:Uid="Onboarding_ASecondCompleteCopyOn" Margin="28,0,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Spacing="8" Margin="28,0,0,0" Visibility="{x:Bind helpers:Vis.Show(ViewModel.UseNetwork), Mode=OneWay}">
                   <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <TextBox x:Uid="Onboarding_Path" x:Name="NetworkBox"   Text="{x:Bind ViewModel.NetworkPath, Mode=TwoWay}"
@@ -111,21 +111,23 @@
                     <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource MailgroveSuccessBrush}" />
                     <TextBlock Text="{x:Bind ViewModel.ConnectionText, Mode=OneWay}" Foreground="{ThemeResource MailgroveSuccessBrush}" AutomationProperties.AutomationId="ConnectionOk" />
                   </StackPanel>
-                  <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ConnectionFailed), Mode=OneWay}">
+                  <Grid ColumnSpacing="8" Visibility="{x:Bind helpers:Vis.Show(ViewModel.ConnectionFailed), Mode=OneWay}">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <FontIcon Glyph="&#xE711;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                    <TextBlock Text="{x:Bind ViewModel.ConnectionText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AutomationId="ConnectionFailed" />
-                  </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.ConnectionText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AutomationId="ConnectionFailed" />
+                  </Grid>
                 </StackPanel>
               </StackPanel>
             </Border>
 
             <!-- IMAP server as an additional storage location (package A3) -->
             <Border Style="{StaticResource WizardCard}">
-              <StackPanel Spacing="10">
-                <CheckBox x:Uid="Onboarding_IMAPServer"  IsChecked="{x:Bind ViewModel.UseImapServer, Mode=TwoWay}" FontWeight="SemiBold" AutomationProperties.AutomationId="UseImapServer" />
-                <TextBlock x:Uid="Onboarding_MessagesAreCopiedUnchangedTo" Margin="32,-6,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                            />
-                <views:ImapAccountFormView Margin="32,0,0,0" ShowBaseFolder="True" Form="{x:Bind ViewModel.ImapStorage, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.UseImapServer), Mode=OneWay}" />
+              <StackPanel Spacing="12">
+                <StackPanel>
+                  <CheckBox x:Uid="Onboarding_IMAPServer"  IsChecked="{x:Bind ViewModel.UseImapServer, Mode=TwoWay}" FontWeight="SemiBold" AutomationProperties.AutomationId="UseImapServer" />
+                  <TextBlock x:Uid="Onboarding_MessagesAreCopiedUnchangedTo" Margin="28,0,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <views:ImapAccountFormView Margin="28,0,0,0" ShowBaseFolder="True" Form="{x:Bind ViewModel.ImapStorage, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.UseImapServer), Mode=OneWay}" />
               </StackPanel>
             </Border>
           </StackPanel>
@@ -136,7 +138,7 @@
 
           <!-- 2. Accounts -->
           <StackPanel Spacing="12" Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsAccountsStep), Mode=OneWay}">
-            <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{x:Bind helpers:Vis.Show(ViewModel.Discovering), Mode=OneWay}">
+            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind helpers:Vis.Show(ViewModel.Discovering), Mode=OneWay}">
               <ProgressRing Width="18" Height="18" IsActive="{x:Bind ViewModel.Discovering, Mode=OneWay}" />
               <TextBlock x:Uid="Onboarding_ReadingOutlook"  VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
@@ -148,14 +150,15 @@
                        Visibility="{x:Bind helpers:Vis.Show(ViewModel.NoOutlook)}" AutomationProperties.AutomationId="OutlookHint" />
 
             <ItemsControl x:Uid="Onboarding_Accounts" x:Name="AccountCards" ItemsSource="{x:Bind ViewModel.Accounts}" >
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:OnboardingAccount">
-                  <Border Style="{StaticResource WizardCard}" Margin="0,0,0,8" Padding="16">
+                  <Border Style="{StaticResource WizardCard}">
                     <StackPanel Spacing="8">
-                      <Grid ColumnSpacing="8">
+                      <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind Title}" />
-                        <StackPanel Grid.Column="1" Spacing="2">
+                        <StackPanel Grid.Column="1" Spacing="2" Margin="0,6,0,0">
                           <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                           <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                           <TextBlock Text="{x:Bind NotReadyReason, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
@@ -174,7 +177,7 @@
                         <views:ImapAccountFormView Form="{x:Bind Form}" ShowPassword="{x:Bind FormShowsPassword}" />
                       </Expander>
                       <Expander helpers:ExpanderChevron.StaticGlyph="True" x:Uid="Onboarding_MoreOptions"  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{x:Bind helpers:Vis.Show(HasFallback)}">
-                        <StackPanel Spacing="6">
+                        <StackPanel Spacing="8">
                           <CheckBox x:Uid="Onboarding_ArchiveTheOutlookDataFile"  IsChecked="{x:Bind UseFallback, Mode=TwoWay}" />
                           <TextBlock x:Uid="Onboarding_OnlyAFallbackForExample" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                       />
@@ -210,7 +213,7 @@
 
             <!-- Retention for all selected accounts together -->
             <Border Style="{StaticResource WizardCard}">
-              <StackPanel Spacing="10">
+              <StackPanel Spacing="12">
                 <TextBlock x:Uid="Onboarding_Retention"  Style="{StaticResource SubtitleTextBlockStyle}" />
                 <StackPanel Orientation="Horizontal" Spacing="12">
                   <CheckBox x:Uid="Onboarding_DeleteFromSourceAfter" x:Name="DeleteCheck"  IsChecked="{x:Bind ViewModel.DeleteFromSource, Mode=TwoWay}"
@@ -246,7 +249,7 @@
           <!-- 3. Schedule -->
           <StackPanel Spacing="12" Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsScheduleStep), Mode=OneWay}">
             <Border Style="{StaticResource WizardCard}">
-              <StackPanel Spacing="14">
+              <StackPanel Spacing="12">
                 <RadioButtons x:Uid="Onboarding_Schedule" SelectedIndex="{x:Bind ViewModel.ScheduleModeIndex, Mode=TwoWay}"  AutomationProperties.AutomationId="ScheduleMode">
                   <RadioButton x:Uid="Onboarding_HourlyWhileThePCIs"  />
                   <RadioButton x:Uid="Onboarding_DailyAtAFixedTime"  />
@@ -262,7 +265,7 @@
           <!-- 4. Start -->
           <StackPanel Spacing="12" Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsStartStep), Mode=OneWay}">
             <Border Style="{StaticResource WizardCard}">
-              <StackPanel Spacing="10">
+              <StackPanel Spacing="8">
                 <ToggleSwitch x:Uid="Onboarding_StartWithWindowsInThe"    IsOn="{x:Bind ViewModel.AutostartInTray, Mode=TwoWay}"
                               AutomationProperties.AutomationId="AutostartInTray" />
                 <TextBlock x:Uid="Onboarding_MailgroveStartsAtSignIn" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -277,7 +280,7 @@
               <ItemsControl x:Uid="Onboarding_Summary" ItemsSource="{x:Bind ViewModel.SummaryLines, Mode=OneWay}" >
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SummaryLine">
-                    <Grid ColumnSpacing="16" Padding="0,6">
+                    <Grid ColumnSpacing="16" Padding="0,4">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="160" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                       <TextBlock Text="{x:Bind Label}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                       <TextBlock Grid.Column="1" Text="{x:Bind Value}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
@@ -293,7 +296,7 @@
       </ScrollViewer>
 
       <!-- Footer: message, skip, back, next -->
-      <StackPanel Grid.Row="2" Spacing="10">
+      <StackPanel Grid.Row="2" Spacing="12">
         <InfoBar IsClosable="False" Severity="Warning" IsOpen="{x:Bind helpers:Vis.HasText(ViewModel.Message), Mode=OneWay}" Message="{x:Bind ViewModel.Message, Mode=OneWay}"
                  Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.Message), Mode=OneWay}" AutomationProperties.AutomationId="OnboardingMessage" />
         <!-- A disabled "Next" always says why -->

@@ -16,7 +16,7 @@
   </Page.Resources>
 
   <ScrollViewer x:Name="Scroller">
-    <StackPanel MaxWidth="900" HorizontalAlignment="Stretch" Padding="24,0,24,32" Spacing="16">
+    <StackPanel MaxWidth="900" HorizontalAlignment="Stretch" Padding="24,16,24,32" Spacing="16">
       <Grid>
         <TextBlock x:Uid="Settings_Settings"  Style="{StaticResource TitleTextBlockStyle}" />
         <!-- Settings save automatically: briefly "Saved", errors stay -->
@@ -47,7 +47,7 @@
                    IsOpen="{x:Bind ViewModel.NoRequiredTarget, Mode=OneWay}"
                    Visibility="{x:Bind helpers:Vis.Show(ViewModel.NoRequiredTarget), Mode=OneWay}" />
           <ListView x:Uid="Settings_StorageLocations2" x:Name="StorageList" ItemsSource="{x:Bind ViewModel.Storages}" SelectionMode="None" IsItemClickEnabled="False"
-                    BorderThickness="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" CornerRadius="6"
+                    BorderThickness="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" CornerRadius="4"
                     >
             <ListView.ItemContainerStyle>
               <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
@@ -62,13 +62,13 @@
                     <!-- fixed width: the "Refill" buttons of all rows sit in one column, whatever reason text a row shows below its button -->
                     <ColumnDefinition Width="150" /><ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <Grid VerticalAlignment="Center" Width="12" Height="12">
+                  <Grid VerticalAlignment="Top" Margin="0,4,0,0" Width="12" Height="12">
                     <Ellipse x:Uid="Settings_Reachable" Fill="{ThemeResource MailgroveSuccessBrush}" Visibility="{x:Bind helpers:Vis.Show(IsOnline), Mode=OneWay}"  />
                     <Ellipse x:Uid="Settings_NotReachable" Fill="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind helpers:Vis.Show(IsOffline), Mode=OneWay}"  />
                     <Ellipse x:Uid="Settings_UnknownOrDisabled" Fill="{ThemeResource TextFillColorDisabledBrush}" Visibility="{x:Bind helpers:Vis.Show(IsUnknown), Mode=OneWay}"  />
                   </Grid>
-                  <FontIcon Grid.Column="1" Glyph="{x:Bind KindGlyph, Mode=OneWay}" FontSize="18" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <FontIcon Grid.Column="1" Glyph="{x:Bind KindGlyph, Mode=OneWay}" FontSize="18" VerticalAlignment="Top" Margin="0,2,0,0" />
+                  <StackPanel Grid.Column="2" VerticalAlignment="Top">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <TextBlock Text="{x:Bind DisplayName, Mode=OneWay}" FontWeight="SemiBold" />
                       <TextBlock Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -76,7 +76,7 @@
                     </StackPanel>
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                Text="{x:Bind Detail, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                    <StackPanel Orientation="Horizontal" Spacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
                       <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind StatusText, Mode=OneWay}" />
                       <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                  Text="{x:Bind LastSyncText, Mode=OneWay}" />
@@ -93,7 +93,7 @@
                                  Text="{x:Bind SpaceLine, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.NotEmpty(SpaceLine), Mode=OneWay}" />
                     </StackPanel>
                     <!-- running refill: bar with bytes, percent, rate and time left -->
-                    <Grid ColumnSpacing="12" RowSpacing="4" Margin="0,6,0,0" Visibility="{x:Bind helpers:Vis.Show(IsSyncing), Mode=OneWay}">
+                    <Grid ColumnSpacing="12" RowSpacing="4" Margin="0,8,0,0" Visibility="{x:Bind helpers:Vis.Show(IsSyncing), Mode=OneWay}">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                       <!-- Bar and "Cancel" sit in one row, centered at the same height -->
@@ -102,7 +102,7 @@
                       <TextBlock Grid.Row="1" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind SyncLine, Mode=OneWay}" AutomationProperties.AutomationId="StorageSyncLine" />
                     </Grid>
                   </StackPanel>
-                  <StackPanel Grid.Column="3" Spacing="2" VerticalAlignment="Top" Margin="0,2,0,0" HorizontalAlignment="Stretch">
+                  <StackPanel Grid.Column="3" Spacing="4" VerticalAlignment="Top" HorizontalAlignment="Stretch">
                     <Button x:Uid="Settings_SyncNow"  Click="SyncStorage_Click" Tag="{x:Bind}" IsEnabled="{x:Bind CanSync, Mode=OneWay}" HorizontalAlignment="Stretch"
                             ToolTipService.ToolTip="{x:Bind SyncReason, Mode=OneWay}"  />
                     <!-- A greyed-out button always says why: the reason is shown below it -->
@@ -110,7 +110,7 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind helpers:Vis.NotEmpty(SyncReason), Mode=OneWay}"
                                AutomationProperties.AutomationId="SyncReason" />
                   </StackPanel>
-                  <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                  <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
                     <Button x:Uid="Settings_EditStorageLocation" Click="EditStorage_Click" Tag="{x:Bind}"  Background="Transparent" BorderThickness="0"
                             ><FontIcon Glyph="&#xE70F;" FontSize="14" /></Button>
                     <Button x:Uid="Settings_RemoveFromMailgroveTheFiles" Click="RemoveStorage_Click" Tag="{x:Bind}"  Background="Transparent" BorderThickness="0"
@@ -145,9 +145,9 @@
                 <TextBlock x:Uid="Settings_MBOfTestData"  VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
               </StackPanel>
 <!-- Result of "Test storage location" -->
-              <Border x:Name="TestPanel" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="16"
+              <Border x:Name="TestPanel" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="16"
                   Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowTestPanel), Mode=OneWay}">
-            <StackPanel Spacing="10">
+            <StackPanel Spacing="12">
               <TextBlock Text="{x:Bind ViewModel.TestTitle, Mode=OneWay}" FontWeight="SemiBold" />
               <Grid ColumnSpacing="12" Visibility="{x:Bind helpers:Vis.Show(ViewModel.IsTestingStorage), Mode=OneWay}">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -158,14 +158,14 @@
               <ItemsControl x:Uid="Settings_TestResult" x:Name="TestResultList" ItemsSource="{x:Bind ViewModel.TestLines}" >
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:StorageTestLine">
-                    <Grid ColumnSpacing="10" Padding="0,3">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                      <Grid>
-                        <TextBlock Text="{x:Bind Symbol}" FontWeight="Bold" Foreground="{ThemeResource MailgroveSuccessBrush}" Visibility="{x:Bind helpers:Vis.Show(IsOk)}" />
-                        <TextBlock Text="{x:Bind Symbol}" FontWeight="Bold" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind helpers:Vis.Show(IsWarning)}" />
-                        <TextBlock Text="{x:Bind Symbol}" FontWeight="Bold" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind helpers:Vis.Show(IsFailed)}" />
+                    <Grid ColumnSpacing="12" Padding="0,4">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                      <Grid VerticalAlignment="Top" Margin="0,3,0,0">
+                        <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource MailgroveSuccessBrush}" Visibility="{x:Bind helpers:Vis.Show(IsOk)}" />
+                        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind helpers:Vis.Show(IsWarning)}" />
+                        <FontIcon Glyph="&#xE711;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind helpers:Vis.Show(IsFailed)}" />
                       </Grid>
-                      <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextWrapping="Wrap" AutomationProperties.Name="{x:Bind AccessibleName}" />
                       <TextBlock Grid.Column="2" Text="{x:Bind Detail}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                   </DataTemplate>
@@ -190,7 +190,7 @@
             <Button x:Uid="Settings_RunTheSetupAgain"  HorizontalAlignment="Right" Click="RestartOnboarding_Click" AutomationProperties.AutomationId="RestartOnboarding" />
           </Grid>
           <ListView x:Uid="Settings_Accounts2" x:Name="AccountList" ItemsSource="{x:Bind ViewModel.Accounts}" SelectedItem="{x:Bind ViewModel.SelectedAccount, Mode=TwoWay}"
-                    SelectionMode="Single" BorderThickness="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" CornerRadius="6" >
+                    SelectionMode="Single" BorderThickness="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" CornerRadius="4" >
             <ListView.ItemContainerStyle>
               <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -198,7 +198,7 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
               <DataTemplate x:DataType="vm:AccountItem">
-                <Grid ColumnSpacing="12" Padding="0,6">
+                <Grid ColumnSpacing="12" Padding="0,12">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
@@ -216,11 +216,11 @@
                     <!-- Trash: mail deleted before the next run is archived too; deleting after archiving never touches the trash -->
                     <CheckBox x:Uid="Settings_IncludeTrash" IsChecked="{x:Bind IncludeTrash, Mode=TwoWay}" Margin="0,8,0,0" MinWidth="0"
                               Visibility="{x:Bind helpers:Vis.Show(CanIncludeTrash)}" AutomationProperties.AutomationId="IncludeTrash" />
-                    <TextBlock x:Uid="Settings_IncludeTrashHint" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                    <TextBlock x:Uid="Settings_IncludeTrashHint" Margin="28,0,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
                                Visibility="{x:Bind helpers:Vis.Show(CanIncludeTrash)}" />
                     <!-- U1: the address the source belongs to (prefilled from Outlook, editable); a PST without one is listed under "Other sources" -->
                     <TextBox x:Uid="Settings_AccountEmail" Text="{x:Bind EmailAddress, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,12,0,0"
-                             MaxWidth="360" HorizontalAlignment="Left" AutomationProperties.AutomationId="AccountEmail" />
+                             Width="360" HorizontalAlignment="Left" AutomationProperties.AutomationId="AccountEmail" />
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
                                Text="{x:Bind EmailProblem, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.NotEmpty(EmailProblem), Mode=OneWay}" />
                     <!-- U1: a mailbox in Outlook that is an IMAP OST: say what it is and offer the IMAP account -->
@@ -229,8 +229,8 @@
                       <Button Click="AddImapFromOst_Click" Tag="{x:Bind}" Content="{x:Bind vm:AccountItem.OstSuggestion}" AutomationProperties.AutomationId="AddImapFromOst" />
                     </StackPanel>
                   </StackPanel>
-                  <TextBlock Grid.Column="2" Text="{x:Bind KindText, Mode=OneWay}" VerticalAlignment="Top" Margin="0,4,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                  <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top">
+                  <TextBlock Grid.Column="2" Text="{x:Bind KindText, Mode=OneWay}" VerticalAlignment="Top" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
                     <Button x:Uid="Settings_EditAccount" Click="EditAccount_Click" Tag="{x:Bind}"  Background="Transparent" BorderThickness="0"
                             Visibility="{x:Bind helpers:Vis.Show(IsImap)}" ><FontIcon Glyph="&#xE70F;" FontSize="14" /></Button>
                     <Button x:Uid="Settings_RemoveAccount" Click="RemoveAccount_Click" Tag="{x:Bind}"
@@ -260,7 +260,8 @@
           <TextBlock x:Uid="Settings_ImportsTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
           <TextBlock x:Uid="Settings_ImportsHint" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <TextBlock x:Uid="Settings_ImportsNone" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind helpers:Vis.Hide(ViewModel.HasImports), Mode=OneWay}" />
-          <ListView x:Name="ImportList" ItemsSource="{x:Bind ViewModel.Imports}" SelectionMode="None" AutomationProperties.AutomationId="ImportList">
+          <ListView x:Name="ImportList" ItemsSource="{x:Bind ViewModel.Imports}" SelectionMode="None" AutomationProperties.AutomationId="ImportList"
+                    BorderThickness="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" CornerRadius="4" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasImports), Mode=OneWay}">
             <ListView.ItemContainerStyle>
               <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -268,13 +269,13 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
               <DataTemplate x:DataType="vm:ImportItem">
-                <Grid ColumnSpacing="12" Padding="0,6">
+                <Grid ColumnSpacing="12" Padding="0,12">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                   <FontIcon Glyph="&#xE896;" FontSize="18" VerticalAlignment="Top" Margin="0,2,0,0" />
                   <StackPanel Grid.Column="1" VerticalAlignment="Top">
                     <TextBlock Text="{x:Bind DisplayName}" FontWeight="SemiBold" />
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Detail}" TextTrimming="CharacterEllipsis" />
-                    <TextBox x:Uid="Settings_ImportAddress" Text="{x:Bind EmailAddress, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,12,0,0" MaxWidth="360" HorizontalAlignment="Left" />
+                    <TextBox x:Uid="Settings_ImportAddress" Text="{x:Bind EmailAddress, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,12,0,0" Width="360" HorizontalAlignment="Left" />
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
                                Text="{x:Bind EmailProblem, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.NotEmpty(EmailProblem), Mode=OneWay}" />
                   </StackPanel>
@@ -337,9 +338,9 @@
                       />
           <Grid ColumnSpacing="20">
             <Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <StackPanel Spacing="6">
+            <StackPanel Spacing="8">
               <ListView x:Uid="Settings_AccountsForRetention" x:Name="RetentionList" ItemsSource="{x:Bind ViewModel.Accounts}" SelectionMode="Multiple" MaxHeight="300" BorderThickness="1"
-                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" CornerRadius="6" SelectionChanged="RetentionList_SelectionChanged"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" CornerRadius="4" SelectionChanged="RetentionList_SelectionChanged"
                          AutomationProperties.AutomationId="RetentionList">
                 <ListView.ItemTemplate>
                   <DataTemplate x:DataType="vm:AccountItem">
@@ -362,9 +363,9 @@
                          Visibility="{x:Bind helpers:Vis.Show(ViewModel.Retention.HasMixed), Mode=OneWay}" />
               <NumberBox x:Uid="Settings_ArchiveOnlyMessagesOlderThan"  Minimum="0" Maximum="36500" SpinButtonPlacementMode="Inline" SmallChange="30" Width="420" HorizontalAlignment="Left"
                          Value="{x:Bind ViewModel.Retention.ArchiveOlderThanDays, Mode=TwoWay}" />
-              <Border BorderBrush="{ThemeResource SystemFillColorCriticalBrush}" BorderThickness="1" CornerRadius="6" Padding="16"
+              <Border BorderBrush="{ThemeResource SystemFillColorCriticalBrush}" BorderThickness="1" CornerRadius="4" Padding="16"
                       Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE7BA;" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                     <TextBlock x:Uid="Settings_DeleteFromSource"  FontWeight="SemiBold" />
@@ -376,7 +377,7 @@
                   <ToggleSwitch x:Uid="Settings_DeleteFromSourceAfterArchiving" x:Name="DeleteToggle"
                                 IsOn="{x:Bind ViewModel.Retention.DeleteFromSource, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.Retention.CanDelete, Mode=OneWay}"
                                 Toggled="DeleteToggle_Toggled" AutomationProperties.AutomationId="DeleteToggle" />
-                  <UserControl IsEnabled="{x:Bind ViewModel.Retention.DeleteFromSource, Mode=OneWay}" HorizontalContentAlignment="Stretch"><StackPanel Spacing="10">
+                  <UserControl IsEnabled="{x:Bind ViewModel.Retention.DeleteFromSource, Mode=OneWay}" HorizontalContentAlignment="Stretch"><StackPanel Spacing="12">
                     <NumberBox x:Uid="Settings_DeleteOnlyIfOlderThan"  Minimum="1" Maximum="36500" SpinButtonPlacementMode="Inline"
                                SmallChange="30" Width="420" HorizontalAlignment="Left" Value="{x:Bind ViewModel.Retention.DeleteOlderThanDays, Mode=TwoWay}" />
                     <RadioButtons x:Uid="Settings_TypeOfDeletion" x:Name="DeleteMode"  SelectionChanged="DeleteMode_SelectionChanged">
@@ -473,16 +474,20 @@
                        Text="{x:Bind ViewModel.HotkeyStatusText, Mode=OneWay}"
                        Visibility="{x:Bind helpers:Vis.Hide(ViewModel.HotkeyStatusIsProblem), Mode=OneWay}" />
           </StackPanel></UserControl>
+          <StackPanel>
           <CheckBox x:Uid="Settings_StartWithWindowsInThe" x:Name="AutostartCheck"  IsChecked="{x:Bind ViewModel.AutostartInTray, Mode=TwoWay}"
                     AutomationProperties.AutomationId="AutostartCheck" />
-          <TextBlock x:Uid="Settings_MailgroveThenStartsAtSign" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+          <TextBlock x:Uid="Settings_MailgroveThenStartsAtSign" Margin="28,0,0,0" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                       />
+          </StackPanel>
           <TextBlock x:Name="AutostartErrorText" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                      Text="{x:Bind ViewModel.AutostartError, Mode=OneWay}" Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.AutostartError), Mode=OneWay}" />
+          <StackPanel>
           <CheckBox x:Uid="Settings_RegisterTheMailgroveLinkType"  IsChecked="{x:Bind ViewModel.RegisterProtocolOnStart, Mode=TwoWay}"
                     AutomationProperties.AutomationId="ProtocolCheck" />
-          <TextBlock x:Uid="Settings_ThisMakesSearchLinksWork" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+          <TextBlock x:Uid="Settings_ThisMakesSearchLinksWork" Margin="28,0,0,0" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                       />
+          </StackPanel>
         </StackPanel>
       </Border>
 
@@ -490,7 +495,7 @@
       <Border Style="{StaticResource CardStyle}" x:Name="OutlookCard">
         <StackPanel Spacing="12">
           <TextBlock x:Uid="Settings_Outlook"  Style="{StaticResource SubtitleTextBlockStyle}" />
-          <StackPanel Orientation="Horizontal" Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
             <FontIcon Glyph="&#xE715;" FontSize="18" VerticalAlignment="Center" />
             <TextBlock x:Uid="Settings_AddIn" x:Name="AddinStatusLabel"  VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock x:Name="AddinStatusText" Text="{x:Bind ViewModel.AddinStatusText, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center"
@@ -512,8 +517,10 @@
       </Border>
 
       <!-- Advanced: PST read mode (not asked in the setup); without classic Outlook there is only one way to read a PST, so nothing to choose -->
-      <Border Style="{StaticResource CardStyle}" Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasOutlook)}">
-        <Expander helpers:ExpanderChevron.StaticGlyph="True" x:Uid="Settings_Advanced"  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
+        <Expander helpers:ExpanderChevron.StaticGlyph="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="8" Padding="20"
+                  Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasOutlook)}">
+          <!-- 4 px on top of the header's own 16: the title stands under the titles of the cards above -->
+          <Expander.Header><TextBlock x:Uid="Settings_PstReading" Style="{StaticResource SubtitleTextBlockStyle}" Margin="4,16,0,16" /></Expander.Header>
           <StackPanel Spacing="12">
             <ComboBox x:Uid="Settings_ReadPSTFilesWith"  MinWidth="360" SelectedIndex="{x:Bind ViewModel.PstImportIndex, Mode=TwoWay}"
                       >
@@ -525,7 +532,6 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           </StackPanel>
         </Expander>
-      </Border>
 
       <!-- Language -->
       <Border Style="{StaticResource CardStyle}">
@@ -555,20 +561,21 @@
       </Border>
       <!-- About -->
       <Border Style="{StaticResource CardStyle}" xmlns:svc="using:Mailgrove.App.Services">
-        <StackPanel Spacing="8">
+        <StackPanel Spacing="12">
           <TextBlock x:Uid="Settings_AboutTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
           <TextBlock Text="{x:Bind svc:AboutInfo.VersionText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-          <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
             <Button x:Name="CheckUpdatesButton" x:Uid="Settings_CheckForUpdates" Click="CheckUpdates_Click" AutomationProperties.AutomationId="CheckForUpdates" />
-            <TextBlock x:Name="UpdateStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-          </StackPanel>
+            <TextBlock x:Name="UpdateStatus" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          </Grid>
           <ToggleSwitch x:Name="AutoCheckToggle" x:Uid="Settings_AutoCheckUpdates" Toggled="AutoCheck_Toggled" AutomationProperties.AutomationId="AutoCheckUpdates" />
           <ToggleSwitch x:Name="AutoInstallToggle" x:Uid="Settings_AutoInstallUpdates" Toggled="AutoInstall_Toggled" AutomationProperties.AutomationId="AutoInstallUpdates" />
           <StackPanel Orientation="Horizontal" Spacing="12">
             <HyperlinkButton x:Uid="Settings_OpenSourceLicenses" Click="OpenNotices_Click" Padding="0" AutomationProperties.AutomationId="OpenSourceLicenses" />
             <HyperlinkButton x:Uid="Settings_ProductLicense" Click="OpenLicense_Click" Padding="0" AutomationProperties.AutomationId="ProductLicense" />
           </StackPanel>
-          <TextBlock x:Name="AboutStatus" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
+          <TextBlock x:Name="AboutStatus" Visibility="{x:Bind helpers:Vis.NotEmpty(AboutStatus.Text), Mode=OneWay}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
     </StackPanel>

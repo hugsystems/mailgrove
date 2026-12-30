@@ -23,6 +23,18 @@ public static class CancelRequest
     /// <summary>Removes a stale request (call at start of a run, before watching).</summary>
     public static void Clear(string localDataDir) => AtomicFile.TryDelete(PathFor(localDataDir));
 
+    /// <summary>
+    /// For the import worker, which runs on for hours: takes a request that was made after <paramref name="sinceUtc"/>. An older one was meant for
+    /// something else and is left alone. True once the request file is really gone.
+    /// </summary>
+    public static bool TryTake(string localDataDir, DateTime sinceUtc)
+    {
+        var path = PathFor(localDataDir);
+        if (!File.Exists(path) || File.GetLastWriteTimeUtc(path) < sinceUtc) return false;
+        AtomicFile.TryDelete(path);
+        return !File.Exists(path);
+    }
+
     /// <summary>Polls for the request file until <paramref name="stop"/> is cancelled; on request cancels <paramref name="target"/>.</summary>
     public static Task WatchAsync(string localDataDir, CancellationTokenSource target, TimeSpan interval, CancellationToken stop) =>
         Task.Run(async () =>

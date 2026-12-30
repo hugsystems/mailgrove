@@ -37,7 +37,7 @@ public static class RealBackend
         if (!active.Any(t => t.IsPackTarget))
             throw new InvalidOperationException(Loc.Get("Store.ImapOnly"));
         credentials ??= CreateCredentialStore();
-        var connections = new StorageConnections(credentials);
+        var connections = new StorageConnections(credentials, localDataDir: s.LocalDataDir);
         try
         {
             foreach (var prep in connections.Prepare(active))

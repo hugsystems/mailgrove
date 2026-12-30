@@ -19,6 +19,14 @@ public static class DialogLayout
     /// <summary>Lines of one block (the analysis, the result): one fixed line spacing.</summary>
     public const double LineSpacing = 4;
 
+    /// <summary>A date field in the language of the app. By itself the control takes placeholder, calendar and format from the language of Windows.</summary>
+    public static CalendarDatePicker DateField(string header) => new()
+    {
+        Header = header, HorizontalAlignment = HorizontalAlignment.Stretch, Language = Mailgrove.Localization.Loc.Culture.Name,
+        PlaceholderText = Helpers.L10n.Get("Archive_DateFrom.PlaceholderText"),
+        DateFormat = Mailgrove.Localization.Loc.IsGerman ? "{day.integer}.{month.integer}.{year.full}" : "{month.integer}/{day.integer}/{year.full}",
+    };
+
     public static StackPanel Lines(params UIElement[] children)
     {
         var panel = new StackPanel { Spacing = LineSpacing };

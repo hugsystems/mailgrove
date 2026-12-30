@@ -37,6 +37,7 @@ public class FakeMailSource : IMailSource
     private int _yielded;
     private string? _lastYieldedId;
     private bool _lastOpened;
+    private bool _handedOut;
 
     /// <summary>Items the consumer did not open before asking for the next one.</summary>
     public List<string> UnopenedBeforeNext { get; } = [];
@@ -62,7 +63,9 @@ public class FakeMailSource : IMailSource
     /// <summary>Item ids whose content was opened (in call order).</summary>
     public List<string> OpenedIds { get; } = [];
     public int EnumerateCalls { get; private set; }
-    public SourceCursor CurrentCursor => new(AccountId, _position.ToString());
+    /// <summary>Like the real sources: an item counts in the cursor only when the next one is asked for (default: as soon as it is handed out).</summary>
+    public bool CountsWhenNextIsAsked { get; set; }
+    public SourceCursor CurrentCursor => new(AccountId, (CountsWhenNextIsAsked && _handedOut ? _position - 1 : _position).ToString());
 
     public virtual async IAsyncEnumerable<SourceMessage> EnumerateAsync(SourceCursor? cursor, SourceFilter filter,
         [EnumeratorCancellation] CancellationToken ct)
@@ -71,6 +74,7 @@ public class FakeMailSource : IMailSource
         ReceivedFilter = filter;
         EnumerateCalls++;
         _position = cursor is null ? 0 : int.Parse(cursor.State);
+        _handedOut = false;
         await Task.CompletedTask;
         while (_position < Items.Count)
         {
@@ -85,6 +89,7 @@ public class FakeMailSource : IMailSource
                 continue;
             }
             _position++;
+            _handedOut = true;
             _yielded++;
             _lastYieldedId = item.ItemId;
             _lastOpened = false;
@@ -109,6 +114,7 @@ public class FakeMailSource : IMailSource
                     ? throw (OpenFailsWith?.Invoke() ?? new IOException("cannot open item"))
                     : Task.FromResult<Stream>(new MemoryStream(bytes));
             });
+            _handedOut = false;
         }
     }
 }

@@ -73,7 +73,11 @@ public static class SmbErrors
 }
 
 /// <summary>Outcome of getting one storage target ready (connected, folder present).</summary>
-public sealed record StoragePreparation(StorageTarget Target, bool Ready, string? Message);
+public sealed record StoragePreparation(StorageTarget Target, bool Ready, string? Message)
+{
+    /// <summary>The folder was missing and has been created just now.</summary>
+    public bool Created { get; init; }
+}
 
 /// <summary>
 /// Makes storage targets reachable before anything touches them: SMB targets with a Credential Manager entry are connected
@@ -94,10 +98,13 @@ public sealed class StorageConnections : IDisposable
     private bool _disposed;
 
     private readonly Func<string, bool> _exists;
+    private readonly string? _localDataDir;
 
     /// <param name="exists">Folder check; tests replace it so no network is touched. Default: Directory.Exists with a timeout.</param>
-    public StorageConnections(ICredentialStore credentials, ISmbApi? api = null, Func<string, bool>? exists = null)
+    /// <param name="localDataDir">Where this PC remembers the archives it has worked with; the missing folder of a known archive is not created again.</param>
+    public StorageConnections(ICredentialStore credentials, ISmbApi? api = null, Func<string, bool>? exists = null, string? localDataDir = null)
     {
+        _localDataDir = localDataDir;
         _credentials = credentials;
         _api = api ?? new Win32SmbApi();
         _exists = exists ?? (p => Exists(p, ProbeTimeout));
@@ -183,15 +190,21 @@ public sealed class StorageConnections : IDisposable
             }
         }
 
+        var created = false;
         if (!_exists(path))
         {
             if (!createFolder) return Fail(Loc.Format("Conn.FolderNotFound", path));
+            // The archive was here before: the folder was moved or renamed, or its drive is missing. An empty one in its place would be a second archive.
+            if (_localDataDir is not null && PackArchiveStore.KnowsArchive(path, _localDataDir)) return Fail(Loc.Format("Conn.ArchiveFolderGone", path));
             // Folder missing: create it if its parent is there (never a share, never a whole path on a dead server).
             try
             {
                 var parent = Path.GetDirectoryName(path.TrimEnd('\\', '/'));
                 if (target.Kind == StorageKind.LocalFolder || (parent is { Length: > 0 } && _exists(parent)))
+                {
                     Directory.CreateDirectory(path);
+                    created = true;
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -202,7 +215,7 @@ public sealed class StorageConnections : IDisposable
         }
 
         lock (_gate) _failed.Remove(target.Id);
-        return new StoragePreparation(target, true, null);
+        return new StoragePreparation(target, true, null) { Created = created };
     }
 
     /// <summary>\\server\share from \\server\share\sub\folder; null if the path is not a UNC path with a share.</summary>

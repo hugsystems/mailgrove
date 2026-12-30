@@ -1,0 +1,4 @@
+alreadyRunning:boolean
+completed:number
+stopped:number
+version:number
