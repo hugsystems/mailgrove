@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Texts come from AddinTexts through the getLabel, getScreentip and getSupertip callbacks (Connect.GetLabel and friends), in the language of Office. Images: embedded Mailgrove logo, answered by loadImage.
+<!-- Texts come from AddinTexts through the getLabel, getScreentip and getSupertip callbacks (Connect.GetLabel and friends), in the language of Office. Images: the Mailgrove logo (embedded, answered by loadImage) only where Mailgrove itself is meant; everything else has a symbol of Office (imageMso), a different one for each command.
+     imageMso values: WebOpenInNewWindow, QuickSearchFrom, QuickSearchSubject, ArrangeByConversation, all in Microsoft's list outlookexplorercontrols.xlsx.
      idMso values: TabMail, ContextMenuMailItem. The own tab has no insertAfterMso: Outlook appends it after its own tabs. -->
 <customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="OnRibbonLoad" loadImage="OnLoadImage">
   <ribbon>
@@ -9,16 +10,16 @@
           <toggleButton id="MtTabToggle" getLabel="GetLabel" image="mailgrove-32" size="large"
                         getPressed="GetPanePressed" onAction="OnTogglePane"
                         getScreentip="GetScreentip" getSupertip="GetSupertip" />
-          <button id="MtTabOpen" getLabel="GetLabel" image="mailgrove-32" size="large"
-                  onAction="OnOpenArchiveClick" getScreentip="GetScreentip" />
+          <button id="MtTabOpen" getLabel="GetLabel" imageMso="WebOpenInNewWindow" size="large"
+                  onAction="OnOpenArchiveClick" getScreentip="GetScreentip" getSupertip="GetSupertip" />
         </group>
         <group id="MtTabGroupMail" getLabel="GetLabel">
-          <button id="MtTabSender" getLabel="GetLabel" image="mailgrove-16" onAction="OnSameSenderClick"
-                  getScreentip="GetScreentip" />
-          <button id="MtTabSubject" getLabel="GetLabel" image="mailgrove-16" onAction="OnSameSubjectClick"
-                  getScreentip="GetScreentip" />
-          <button id="MtTabConversation" getLabel="GetLabel" image="mailgrove-16" onAction="OnConversationClick"
-                  getScreentip="GetScreentip" />
+          <button id="MtTabSender" getLabel="GetLabel" imageMso="QuickSearchFrom" onAction="OnSameSenderClick"
+                  getScreentip="GetScreentip" getSupertip="GetSupertip" />
+          <button id="MtTabSubject" getLabel="GetLabel" imageMso="QuickSearchSubject" onAction="OnSameSubjectClick"
+                  getScreentip="GetScreentip" getSupertip="GetSupertip" />
+          <button id="MtTabConversation" getLabel="GetLabel" imageMso="ArrangeByConversation" onAction="OnConversationClick"
+                  getScreentip="GetScreentip" getSupertip="GetSupertip" />
         </group>
       </tab>
       <tab idMso="TabMail">
@@ -33,9 +34,12 @@
   <contextMenus>
     <contextMenu idMso="ContextMenuMailItem">
       <menuSeparator id="MtMenuSeparator" />
-      <button id="MtMenuSameSender" getLabel="GetLabel" image="mailgrove-16" onAction="OnSameSenderClick" />
-      <button id="MtMenuSameSubject" getLabel="GetLabel" image="mailgrove-16" onAction="OnSameSubjectClick" />
-      <button id="MtMenuConversation" getLabel="GetLabel" image="mailgrove-16" onAction="OnConversationClick" />
+      <!-- One line with a submenu, like Outlook's own "Find Related". -->
+      <menu id="MtMenu" getLabel="GetLabel" image="mailgrove-16">
+        <button id="MtMenuSameSender" getLabel="GetLabel" imageMso="QuickSearchFrom" onAction="OnSameSenderClick" />
+        <button id="MtMenuSameSubject" getLabel="GetLabel" imageMso="QuickSearchSubject" onAction="OnSameSubjectClick" />
+        <button id="MtMenuConversation" getLabel="GetLabel" imageMso="ArrangeByConversation" onAction="OnConversationClick" />
+      </menu>
     </contextMenu>
   </contextMenus>
 </customUI>

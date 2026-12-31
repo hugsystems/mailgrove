@@ -29,7 +29,7 @@ public sealed class RestoreCommand : CliCommand
             replace = true;
         }
         var service = RestoreServiceFactory.CreateForFile(ctx.Settings, ctx.Opt("settings"), ctx.Credentials, ctx.Log);
-        var progress = new Progress<RestoreProgress>(p => { if (!ctx.Json) ctx.Err.WriteLine($"{p.Phase}: {p.Processed}"); });
+        var progress = new InlineProgress<RestoreProgress>(p => { if (!ctx.Json) ctx.Err.WriteLine($"{p.Phase}: {p.Processed}"); });
         var result = await service.RestoreAsync(ctx.Positional(0), new RestoreOptions { DryRun = dry, ReplaceExisting = replace }, progress, ctx.Ct);
 
         var data = new

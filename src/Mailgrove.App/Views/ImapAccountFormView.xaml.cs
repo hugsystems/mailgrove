@@ -47,6 +47,8 @@ public sealed partial class ImapAccountFormView : UserControl
     public ImapAccountFormView()
     {
         InitializeComponent();
+        HostBox.TextChanged += (_, _) => HighlightPassword();
+        UserBox.TextChanged += (_, _) => HighlightPassword();
         FormChanged();
     }
 
@@ -72,16 +74,20 @@ public sealed partial class ImapAccountFormView : UserControl
         HighlightPassword();
     }
 
-    /// <summary>An empty password field gets the caution color around it: the form says once what is missing, here.</summary>
+    /// <summary>
+    /// The password gets the caution color around it when it is the last thing missing. A form nobody has filled in yet shows no warning,
+    /// and neither does one that keeps the stored password: its empty field says "saved".
+    /// </summary>
     private void HighlightPassword()
     {
         if (PasswordBox is null) return;
-        if (PasswordBox.Password.Length == 0 && RequirePassword)
+        PasswordBox.PlaceholderText = RequirePassword ? "" : Helpers.L10n.Get("ImapForm.PasswordSaved");
+        if (PasswordBox.Password.Length == 0 && RequirePassword && HostBox.Text.Trim().Length > 0 && UserBox.Text.Trim().Length > 0)
             PasswordBox.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
         else PasswordBox.ClearValue(Control.BorderBrushProperty);
     }
 
-    /// <summary>The password is required (new account): an empty field is highlighted.</summary>
+    /// <summary>The password is required (new account, or no stored one): an empty field can be highlighted. false: the stored password stays when the field is empty.</summary>
     public static readonly DependencyProperty RequirePasswordProperty = DependencyProperty.Register(
         nameof(RequirePassword), typeof(bool), typeof(ImapAccountFormView), new PropertyMetadata(true, (d, _) => ((ImapAccountFormView)d).HighlightPassword()));
 

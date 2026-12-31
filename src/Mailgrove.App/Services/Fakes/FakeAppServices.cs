@@ -93,6 +93,7 @@ public sealed class FakeRunService : IRunService
         _history =
         [
             new(FakeData.LastRunStarted, FakeData.LastRunFinished, 128, 14, 0, []),
+            new(last.AddDays(-1).AddHours(7), last.AddDays(-1).AddHours(7).AddMinutes(4), 0, 236, 0, [], Kind: RunKinds.Dedup),
             Run(1, 9, 311, 40, 0),
             Run(2, 2, 0, 0, 0, L10n.Format("Demo.RunNoStorage", "C:\\Users\\Example\\Documents\\Mailgrove, \\\\nas\\archive\\mailgrove")),
             Run(3, 21, 2210, 380, 1840, L10n.Format("Demo.RunSkipped", L10n.Get("Demo.OutlookPst"), FakeData.Current.SkippedMailSubject)),
@@ -100,8 +101,25 @@ public sealed class FakeRunService : IRunService
             new(last.AddDays(-1).AddMinutes(12), last.AddDays(-1).AddMinutes(31), 2140, 0, 0, [], 0, "sync", 5, (long)(1.4 * 1024 * 1024 * 1024), L10n.Get("Demo.StorageNas")),
         ];
         _status = new RunStatus(false, null, _history[0], true, new DateTimeOffset(now.Date.AddDays(1).AddHours(2)));
-        // --demo-run: an archive run that stays at 38 % (screenshots of the status bar)
-        if (App.StartArgs.ContainsKey("demo-run")) _status = _status with { IsRunning = true, Progress = new RunProgress("Example Mail", "Enumerate", 1824, 4800, null) };
+        // --demo-run notices: the newest run says what it did about emails that an earlier version skipped (screenshots of the runs list)
+        if (App.StartArgs.TryGetValue("demo-run", out var kind) && kind == "notices")
+        {
+            string Notice(string text) => "example-mail: " + Mailgrove.Engine.RunNotice.Make(text);
+            _history[0] = _history[0] with
+            {
+                Errors =
+                [
+                    Notice(Loc.Format("Run.CacheDamaged", "content-prints.damaged-20261220-020013482.db")), Notice(Loc.Get("Run.JournalUnclear")),
+                    Notice(Loc.Plural("Run.RecheckRead", 1240)), Notice(Loc.Plural("Run.RecheckAdded", 12)), Notice(Loc.Plural("Run.RecheckOpen", 380)),
+                    Notice(Loc.Plural("Run.RecheckGone", 2)), Notice(Loc.Plural("Run.RecheckUnreadable", 1)),
+                    Mailgrove.Engine.RunNotice.Make(Loc.Plural("Run.ImportRecheck", 7, "archive-2019")),
+                ],
+            };
+            _status = _status with { LastRun = _history[0] };
+        }
+        // --demo-run [dedup]: an archive run, or a deduplication, that stays at 38 % (screenshots of the status bar)
+        else if (kind is not null)
+            _status = _status with { IsRunning = true, Progress = kind == RunKinds.Dedup ? new RunProgress("", RunKinds.Dedup, 38_000_000, 100_000_000, "apply") : new RunProgress("Example Mail", "Enumerate", 1824, 4800, null) };
     }
 
     public RunStatus Status => _status;

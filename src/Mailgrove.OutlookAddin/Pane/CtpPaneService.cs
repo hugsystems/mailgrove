@@ -41,6 +41,7 @@ namespace Mailgrove.OutlookAddin.Pane
             content.Dock = DockStyle.Fill;
             Controls.Add(content);
             BackColor = content.BackColor;
+            content.BackColorChanged += (s, e) => { if (!IsDisposed) BackColor = content.BackColor; };   // the pane follows the Office theme while it is open
             ResumeLayout(true);
         }
     }
@@ -279,6 +280,7 @@ namespace Mailgrove.OutlookAddin.Pane
                     };
                     view.Dock = DockStyle.Fill;
                     form.Controls.Add(view);
+                    view.BackColorChanged += (s, e) => { if (!form.IsDisposed) form.BackColor = view.BackColor; };
                     form.FormClosed += (s, e) => { try { view.Model.Dispose(); } catch (Exception) { } VisibilityChanged?.Invoke(); };
                     _window = form;
                     _windowView = view;

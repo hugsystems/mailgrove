@@ -30,7 +30,9 @@
         <Image Source="ms-appx:///Assets/mailgrove-32.png" Width="18" Height="18" VerticalAlignment="Center" />
         <TextBlock Text="Mailgrove" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
       </StackPanel>
-      <Grid Grid.Column="1" Margin="24,0" ColumnSpacing="8" MaxWidth="720" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+      <!-- Gone during the setup. The column keeps its width, so nothing else in the title bar moves -->
+      <Grid x:Name="SearchArea" Grid.Column="1" Margin="24,0" ColumnSpacing="8" MaxWidth="720" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+            Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowSearch), Mode=OneWay}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
@@ -99,7 +101,7 @@
           </Grid.ColumnDefinitions>
           <FontIcon Glyph="&#xE73E;" FontSize="14" Visibility="{x:Bind helpers:Vis.ShowUnless(ViewModel.ShareReachable, ViewModel.HasStatusWarning), Mode=OneWay}"
                     Foreground="{ThemeResource MailgroveSuccessBrush}" />
-          <!-- Scheduled runs are off, the last archive check failed, the archive was replaced or the import queue was damaged: no green tick next to a warning -->
+          <!-- Scheduled runs are off, the last archive check failed, the settings are damaged, deleting is paused, the archive was replaced or the import queue was damaged: no green tick next to a warning -->
           <FontIcon Glyph="&#xE7BA;" FontSize="14" Visibility="{x:Bind helpers:Vis.ShowBoth(ViewModel.ShareReachable, ViewModel.HasStatusWarning), Mode=OneWay}"
                     Foreground="{ThemeResource SystemFillColorCautionBrush}" />
           <FontIcon Glyph="&#xE7BA;" FontSize="14" Visibility="{x:Bind helpers:Vis.Hide(ViewModel.ShareReachable), Mode=OneWay}"

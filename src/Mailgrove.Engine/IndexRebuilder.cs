@@ -7,7 +7,9 @@ public sealed record RebuildResult(long Added, long Located, long Tombstoned, IR
 
 /// <summary>
 /// Clears the local index and replays the store journal (Added / Located / Tombstoned), parsing each
-/// message from the store. Streams the journal; memory is bounded by one index batch.
+/// message from the store. Streams the journal; memory is bounded by one index batch and the hashes of hidden duplicates.
+/// A message whose content is damaged or gone does not vanish: an intact duplicate that a deduplication has hidden takes its place. Without one, a damaged message is shown with what the
+/// journal knows; one that is not in the archive at all is only reported.
 /// </summary>
 public sealed class IndexRebuilder
 {
@@ -34,6 +36,14 @@ public sealed class IndexRebuilder
         var tombstonedNow = new HashSet<string>();   // hashes whose latest event so far is a Tombstone
         var errors = new List<string>();
         long added = 0, located = 0, tombstoned = 0, processed = 0;
+        var unreadable = new Dictionary<string, Unreadable>(StringComparer.Ordinal);   // shown by the journal, but not in the index
+        var stands = new Dictionary<string, string>(StringComparer.Ordinal);           // hidden duplicate -> the copy that stays
+
+        void NotReadable(JournalEvent ev)
+        {
+            tombstonedNow.Remove(ev.Sha256);
+            unreadable[ev.Sha256] = new Unreadable(ev.PackId ?? "", _lastIsMissing, [ev.Envelope!]);
+        }
 
         async Task FlushBatchAsync()
         {
@@ -52,8 +62,14 @@ public sealed class IndexRebuilder
                         errors.Add(Loc.Format("Index.NoMetadata", ev.Sha256));
                         break;
                     }
+                    stands.Remove(ev.Sha256);
                     var doc = await TryBuildAsync(ev, errors, ct);
-                    if (doc is null) break;
+                    if (doc is null)
+                    {
+                        if (!await _index.ContainsAsync(ev.Sha256, ct)) NotReadable(ev);
+                        break;
+                    }
+                    unreadable.Remove(ev.Sha256);
                     tombstonedNow.Remove(ev.Sha256);   // an Added after a Tombstone revives the message
                     docs.Add(doc);
                     batchShas.Add(ev.Sha256);
@@ -63,6 +79,8 @@ public sealed class IndexRebuilder
 
                 case JournalEventType.Located:
                     if (ev.Envelope is null) break;
+                    stands.Remove(ev.Sha256);
+                    if (unreadable.TryGetValue(ev.Sha256, out var waiting)) { waiting.Places.Add(ev.Envelope); break; }
                     if (batchShas.Contains(ev.Sha256)) await FlushBatchAsync();
                     if (!await _index.ContainsAsync(ev.Sha256, ct))
                     {
@@ -70,7 +88,7 @@ public sealed class IndexRebuilder
                         // again with the newly seen location). Otherwise the message could not be indexed (already reported).
                         if (!tombstonedNow.Remove(ev.Sha256)) break;
                         var revived = await TryBuildAsync(ev, errors, ct);
-                        if (revived is null) break;
+                        if (revived is null) { NotReadable(ev); break; }
                         docs.Add(revived);
                         batchShas.Add(ev.Sha256);
                         located++;
@@ -84,6 +102,8 @@ public sealed class IndexRebuilder
                 case JournalEventType.Tombstoned:
                     if (batchShas.Contains(ev.Sha256)) await FlushBatchAsync();
                     await _index.RemoveAsync(ev.Sha256, ct);
+                    unreadable.Remove(ev.Sha256);
+                    if (DuplicateMark.Parse(ev.Reason) is { } mark) stands[ev.Sha256] = mark.Sha256; else stands.Remove(ev.Sha256);
                     tombstonedNow.Add(ev.Sha256);
                     tombstoned++;
                     break;
@@ -92,40 +112,51 @@ public sealed class IndexRebuilder
             progress?.Report(new RunProgress("", "RebuildIndex", processed, null, null));
         }
         await FlushBatchAsync();
+        await ShowUnreadableAsync(unreadable, stands, errors, ct);
         return new RebuildResult(added, located, tombstoned, errors);
+    }
+
+    private sealed record Unreadable(string PackId, bool IsMissing, List<MessageEnvelope> Places);
+    private bool _lastIsMissing;   // why TryBuildAsync returned null
+
+    private async Task ShowUnreadableAsync(Dictionary<string, Unreadable> unreadable, Dictionary<string, string> stands, List<string> errors, CancellationToken ct)
+    {
+        if (unreadable.Count == 0) return;
+        var hidden = stands.ToLookup(s => s.Value, s => s.Key, StringComparer.Ordinal);
+        foreach (var (sha, message) in unreadable)
+        {
+            IndexDocument? doc = null;
+            // Also a duplicate of a duplicate: they all have the same content.
+            var open = new Queue<string>(hidden[sha]);
+            for (var seen = new HashSet<string>(StringComparer.Ordinal) { sha }; doc is null && open.TryDequeue(out var copy);)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!seen.Add(copy)) continue;
+                foreach (var further in hidden[copy]) open.Enqueue(further);
+                try { doc = await IndexDocuments.BuildAsync(_store, _parser, copy, message.Places[0], "", _log, null, ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _log.Warn($"Index: duplicate {copy} not readable either ({ex.GetType().Name})"); }
+            }
+            if (doc is not null) errors.Add(Loc.Format("Index.DuplicateUsed", sha, doc.Message.Sha256));
+            else if (message.IsMissing) continue;
+            doc ??= IndexDocuments.HeaderOnly(sha, message.Places[0], message.PackId);
+            await _index.AddAsync([doc], ct);
+            foreach (var place in message.Places.Skip(1)) await _index.AddLocationAsync(doc.Message.Sha256, place, ct);
+        }
     }
 
     private async Task<IndexDocument?> TryBuildAsync(JournalEvent ev, List<string> errors, CancellationToken ct)
     {
-        var envelope = ev.Envelope!;
-        Stream stream;
         try
         {
-            stream = await _store.OpenAsync(ev.Sha256, ct);
+            return await IndexDocuments.BuildAsync(_store, _parser, ev.Sha256, ev.Envelope!, ev.PackId ?? "", _log,
+                ex => errors.Add(Loc.Format("Index.NotParsable", ev.Sha256, ex.Message)), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            _lastIsMissing = ex is FileNotFoundException or DirectoryNotFoundException;
             errors.Add(Loc.Format("Index.NotReadable", ev.Sha256, ex.Message));
             _log.Warn($"Index: {ev.Sha256} not readable ({ex.GetType().Name})");
             return null;
-        }
-
-        await using (stream)
-        {
-            var size = stream.CanSeek ? stream.Length : 0;
-            var archived = new ArchivedMessage(ev.Sha256, size, envelope, ev.PackId ?? "");
-            try
-            {
-                var parsed = _parser.Parse(stream, envelope.Format, envelope);
-                var names = string.Join(' ', parsed.Attachments.Select(a => a.FileName));
-                var text = await AttachmentIndexText.ExtractAsync(_parser, stream, envelope.Format, _log, ev.Sha256, ct);
-                return new IndexDocument(archived, parsed.TextBody, AttachmentIndexText.Combine(names, text));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                errors.Add(Loc.Format("Index.NotParsable", ev.Sha256, ex.Message));
-                return new IndexDocument(archived, "", "");
-            }
         }
     }
 }

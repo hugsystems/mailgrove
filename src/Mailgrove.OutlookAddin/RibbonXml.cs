@@ -33,9 +33,10 @@ namespace Mailgrove.OutlookAddin
                 case "MtTabSender": return AddinTexts.SenderButtonLabel;
                 case "MtTabSubject": return AddinTexts.SubjectButtonLabel;
                 case "MtTabConversation": return AddinTexts.ConversationButtonLabel;
-                case "MtMenuSameSender": return AddinTexts.MenuSameSenderLabel;
-                case "MtMenuSameSubject": return AddinTexts.MenuSameSubjectLabel;
-                case "MtMenuConversation": return AddinTexts.MenuConversationLabel;
+                case "MtMenu": return AddinTexts.MenuLabel;
+                case "MtMenuSameSender": return AddinTexts.SameSenderTitle;
+                case "MtMenuSameSubject": return AddinTexts.SameSubjectTitle;
+                case "MtMenuConversation": return AddinTexts.ConversationTitle;
                 default: return "";
             }
         }
@@ -46,16 +47,24 @@ namespace Mailgrove.OutlookAddin
             {
                 case "MtTabToggle": case "MtSearchToggle": return AddinTexts.ToggleScreentip;
                 case "MtTabOpen": return AddinTexts.OpenButtonScreentip;
-                case "MtTabSender": return AddinTexts.MenuSameSenderLabel;
-                case "MtTabSubject": return AddinTexts.MenuSameSubjectLabel;
-                case "MtTabConversation": return AddinTexts.MenuConversationLabel;
+                case "MtTabSender": return AddinTexts.SameSenderTitle;
+                case "MtTabSubject": return AddinTexts.SameSubjectTitle;
+                case "MtTabConversation": return AddinTexts.ConversationTitle;
                 default: return "";
             }
         }
 
         public static string SupertipFor(string? id)
         {
-            return id == "MtTabToggle" || id == "MtSearchToggle" ? AddinTexts.ToggleSupertip : "";
+            switch (id)
+            {
+                case "MtTabToggle": case "MtSearchToggle": return AddinTexts.ToggleSupertip;
+                case "MtTabOpen": return AddinTexts.OpenButtonSupertip;
+                case "MtTabSender": return AddinTexts.SameSenderSupertip;
+                case "MtTabSubject": return AddinTexts.SameSubjectSupertip;
+                case "MtTabConversation": return AddinTexts.ConversationSupertip;
+                default: return "";
+            }
         }
 
         private static string ReadTemplate()

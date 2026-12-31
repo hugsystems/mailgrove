@@ -76,16 +76,16 @@ namespace Mailgrove.OutlookAddin.Tests
 
                 Assert.Equal(2, rig.Last.Hits.Count);
                 Assert.Equal(14, rig.Last.Total);
-                Assert.Equal("14 results · 12 ms · newest 2 shown", rig.Last.Message);
+                Assert.Equal("14 results · newest 2 shown", rig.Last.Message);
             }
         }
 
         [Fact]
         public void Summary_formats_singular_thousands_and_complete_lists()
         {
-            Assert.Equal("1 result · 3 ms", SearchPaneModel.Summary(new SearchResponse { Total = 1, ElapsedMs = 3, Hits = new[] { new ArchiveHit() } }, 99));
-            Assert.Equal("0 results · 99 ms", SearchPaneModel.Summary(new SearchResponse { Total = 0, ElapsedMs = 0 }, 99));
-            Assert.StartsWith("1,234 results", SearchPaneModel.Summary(new SearchResponse { Total = 1234, ElapsedMs = 5 }, 5));
+            Assert.Equal("1 result", SearchPaneModel.Summary(new SearchResponse { Total = 1, ElapsedMs = 3, Hits = new[] { new ArchiveHit() } }));
+            Assert.Equal("0 results", SearchPaneModel.Summary(new SearchResponse { Total = 0, ElapsedMs = 0 }));
+            Assert.StartsWith("1,234 results", SearchPaneModel.Summary(new SearchResponse { Total = 1234, ElapsedMs = 5 }));
         }
 
         [Fact]
@@ -330,7 +330,7 @@ namespace Mailgrove.OutlookAddin.Tests
 
             var target = Path.Combine(rig.Dir, "Mail.msg");
             rig.Actions.SaveAs(Hit(), target);
-            rig.WaitReport("Gespeichert: Mail.msg");
+            rig.WaitReport("Saved: Mail.msg");
             Assert.Equal(new[] { Sha + " -> " + target }, rig.Client.Extracted.ToArray());
         }
 
@@ -414,6 +414,7 @@ namespace Mailgrove.OutlookAddin.Tests
         {
             Assert.False(Dark(0, 0));      // Colorful stays light even if Windows is dark
             Assert.False(Dark(5, 0));      // White
+            Assert.False(Dark(7, 0));      // Colorful in current versions
             Assert.True(Dark(3, 1));       // Dark Gray
             Assert.True(Dark(4, 1));       // Black
             Assert.True(Dark(6, 0));       // Use system setting + Windows dark
@@ -423,17 +424,17 @@ namespace Mailgrove.OutlookAddin.Tests
         }
 
         [Fact]
-        public void Both_themes_have_enough_contrast_between_text_and_background_and_the_brand_accent()
+        public void Both_themes_have_enough_contrast_between_text_and_background_and_the_mailgrove_accent()
         {
-            foreach (var t in new[] { PaneTheme.Light, PaneTheme.DarkTheme })
+            foreach (var t in new[] { PaneTheme.Light, PaneTheme.DarkGray, PaneTheme.DarkTheme })
             {
                 Assert.True(Contrast(t.Text, t.Back) >= 7, "text/back " + t.Dark);
                 Assert.True(Contrast(t.SubText, t.Back) >= 4.5, "subtext/back " + t.Dark);
                 Assert.True(Contrast(t.SelectedText, t.Selected) >= 7, "selected " + t.Dark);
                 Assert.True(Contrast(t.Error, t.Back) >= 4.5, "error " + t.Dark);
-                Assert.True(Contrast(t.Accent, t.Back) >= 3, "accent (large/UI) " + t.Dark);
+                Assert.True(Contrast(t.Accent, t.Frame) >= 4.5, "accent " + t.Dark);
             }
-            Assert.Equal(System.Drawing.Color.FromArgb(0x07, 0x84, 0x68), PaneTheme.Light.Accent);
+            Assert.Equal(System.Drawing.Color.FromArgb(0x07, 0x7A, 0x60), PaneTheme.Light.Accent);
             Assert.Equal(System.Drawing.Color.FromArgb(0x37, 0xDF, 0xAC), PaneTheme.DarkTheme.Accent);
         }
 

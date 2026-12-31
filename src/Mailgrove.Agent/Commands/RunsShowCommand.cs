@@ -21,7 +21,7 @@ public sealed class RunsShowCommand : CliCommand
         return ctx.Emit(new { run = RunsListCommand.RunView(run) }, o =>
         {
             o.WriteLine(RunsListCommand.RunLine(run));
-            foreach (var e in run.Errors) o.WriteLine("  " + Loc.Format("Cli.Error", e));
+            foreach (var e in run.Errors) o.WriteLine("  " + AgentProgram.EntryLine(e));
         });
     }
 }

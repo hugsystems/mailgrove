@@ -29,7 +29,7 @@ These switches exist for tests, screenshots and diagnosis. A normal installation
 | `--page archive\|runs\|settings` | Opens this page first. |
 | `--search <text>`, `--select <n>`, `--scroll <0..1>` | Search, selection and scroll position for screenshots. |
 | `--capture <png>`, `--capture-delay <s>`, `--capture-size <w>x<h>` | Renders the window content to a picture and exits; also works in a disconnected session. |
-| `--demo-schedule off\|failed`, `--demo-run`, `--demo-queue [damaged\|locked]`, `--demo-audit`, `--demo-restore`, `--demo-no-tray [n]`, `--dialog <name>` | Only with `--demo`: states and dialogs for screenshots (missing Windows task, running archive run, import queue, GoBD log, found archive, tray icon refused by Windows). |
+| `--demo-schedule off\|failed`, `--demo-run [dedup\|notices]`, `--demo-queue [damaged\|locked]`, `--demo-audit`, `--demo-restore`, `--demo-no-tray [n]`, `--dialog <name>` | Only with `--demo`: states and dialogs for screenshots (missing Windows task, running archive run or deduplication, finished run with notices, import queue, GoBD log, found archive, tray icon refused by Windows). |
 | `--tray` | Starts in the tray without a window (autostart). |
 | `--quicksearch` | Shows only the quick search window. |
 | `--wait-for-pid <pid>` | Waits for that process to end before it starts (restart from the settings). |

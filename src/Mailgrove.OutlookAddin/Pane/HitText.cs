@@ -132,18 +132,34 @@ namespace Mailgrove.OutlookAddin.Pane
         }
 
         /// <summary>
-        /// One date format for the whole pane: today the time, yesterday "Yesterday", within the last 7 days the weekday, otherwise the short date.
-        /// All in the current UI language.
+        /// The date in the hit list, like Outlook's "best fit" column: today the time, earlier this week weekday and time, last week weekday and
+        /// day, otherwise the short date. The week starts as the language says. All in the current UI language.
         /// </summary>
         public static string FormatListDate(DateTimeOffset date, DateTime now)
         {
             var culture = Loc.Culture;
             var local = date.ToLocalTime().DateTime;
-            var days = (now.Date - local.Date).Days;
-            if (days == 0) return local.ToString("t", culture);
-            if (days == 1) return Loc.Addin("Pane.Yesterday");
-            if (days > 1 && days < 7) return local.ToString("dddd", culture);
+            var today = now.Date;
+            if (local.Date == today) return local.ToString("t", culture);
+            var weekStart = today.AddDays(-(((int)today.DayOfWeek - (int)culture.DateTimeFormat.FirstDayOfWeek + 7) % 7));
+            if (local.Date < today && local.Date >= weekStart) return local.ToString("ddd ", culture) + local.ToString("t", culture);
+            if (local.Date < today && local.Date >= weekStart.AddDays(-7)) return local.ToString("ddd ", culture) + local.ToString(DayAndMonth(culture), culture);
             return local.ToString("d", culture);
+        }
+
+        /// <summary>The full date of the preview header, like Outlook's reading pane: weekday, short date, time.</summary>
+        public static string FormatHeaderDate(DateTimeOffset date)
+        {
+            var culture = Loc.Culture;
+            var local = date.ToLocalTime().DateTime;
+            return local.ToString("ddd ", culture) + local.ToString("d", culture) + " " + local.ToString("t", culture);
+        }
+
+        /// <summary>The short date pattern without the year: "M/d", "dd.MM.".</summary>
+        private static string DayAndMonth(System.Globalization.CultureInfo culture)
+        {
+            var pattern = Regex.Replace(culture.DateTimeFormat.ShortDatePattern, "[/-]?y+", "").Trim(' ', '/', '-');
+            return pattern.Length < 2 ? "d" : pattern;
         }
     }
 
@@ -164,7 +180,7 @@ namespace Mailgrove.OutlookAddin.Pane
         }
     }
 
-    /// <summary>Single-line text with quiet highlights behind the matched words (GDI text rendering, same look as the other pane text).</summary>
+    /// <summary>Single-line text with the matched words marked (GDI text rendering, same look as the other pane text).</summary>
     internal static class TextPaint
     {
         private const TextFormatFlags Measure = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.Left;
@@ -177,30 +193,32 @@ namespace Mailgrove.OutlookAddin.Pane
             return probe - TextRenderer.MeasureText(g, "x", font, new Size(int.MaxValue, int.MaxValue), Measure).Width;
         }
 
-        /// <summary>Draws <paramref name="text"/> left aligned and vertically centred, cut with an ellipsis where it does not fit.</summary>
-        public static void DrawLine(Graphics g, string text, Font font, Rectangle bounds, Color color, Color tint, IList<TextSpan>? marks)
+        /// <summary>
+        /// Draws <paramref name="text"/> left aligned and vertically centred, cut with an ellipsis where it does not fit. Matched words get the
+        /// background <paramref name="mark"/>; <paramref name="markText"/> is their text colour where the normal one would not be readable on it.
+        /// </summary>
+        public static void DrawLine(Graphics g, string text, Font font, Rectangle bounds, Color color, Color mark, IList<TextSpan>? marks, Color? markText = null)
         {
             if (text.Length == 0 || bounds.Width <= 4) return;
             var shown = Fit(g, text, font, bounds.Width);
-            if (marks != null && marks.Count > 0)
-            {
-                var lineH = font.Height;
-                var top = bounds.Y + Math.Max(0, (bounds.Height - lineH) / 2);
-                var old = g.SmoothingMode;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var brush = new SolidBrush(tint))
-                    foreach (var m in marks)
-                    {
-                        var end = Math.Min(m.End, shown.Length);
-                        if (m.Start >= end) continue;
-                        var x0 = bounds.X + Width(g, shown.Substring(0, m.Start), font);
-                        var x1 = bounds.X + Width(g, shown.Substring(0, end), font);
-                        var r = new Rectangle(x0 - 1, top, Math.Max(3, x1 - x0 + 2), lineH);
-                        using (var path = Rounded(r, 3)) g.FillPath(brush, path);
-                    }
-                g.SmoothingMode = old;
-            }
             TextRenderer.DrawText(g, shown, font, bounds, color, Measure | TextFormatFlags.VerticalCenter);
+            if (marks == null || marks.Count == 0) return;
+            var top = bounds.Y + Math.Max(0, (bounds.Height - font.Height) / 2);
+            using (var brush = new SolidBrush(mark))
+            using (var clip = g.Clip)
+                foreach (var m in marks)
+                {
+                    var end = Math.Min(m.End, shown.Length);
+                    if (m.Start >= end) continue;
+                    var x0 = bounds.X + Width(g, shown.Substring(0, m.Start), font);
+                    var x1 = bounds.X + Width(g, shown.Substring(0, end), font);
+                    var r = new Rectangle(x0, top, Math.Max(3, x1 - x0), font.Height);
+                    g.FillRectangle(brush, r);
+                    // the whole line again, clipped to the mark: the letters stay exactly where they are
+                    g.SetClip(r, CombineMode.Intersect);
+                    TextRenderer.DrawText(g, shown, font, bounds, markText ?? color, Measure | TextFormatFlags.VerticalCenter | TextFormatFlags.PreserveGraphicsClipping);
+                    g.Clip = clip;
+                }
         }
 
         /// <summary>The longest start of <paramref name="text"/> that fits (with "…" when cut).</summary>
@@ -214,6 +232,27 @@ namespace Mailgrove.OutlookAddin.Pane
                 if (Width(g, text.Substring(0, mid).TrimEnd() + "…", font) <= width) lo = mid; else hi = mid - 1;
             }
             return lo <= 0 ? "…" : text.Substring(0, lo).TrimEnd() + "…";
+        }
+
+        /// <summary>
+        /// Breaks <paramref name="text"/> into at most <paramref name="maxLines"/> lines: between words, inside a word only when it is longer than
+        /// a line; the last line ends with "…" when something is left. (GDI's own ellipsis cuts at the first long word.)
+        /// </summary>
+        public static List<string> Wrap(Graphics g, string text, Font font, int width, int maxLines)
+        {
+            var lines = new List<string>();
+            var rest = Regex.Replace(text, @"\s+", " ").Trim();
+            while (rest.Length > 0)
+            {
+                if (lines.Count == maxLines - 1 || Width(g, rest, font) <= width) { lines.Add(Fit(g, rest, font, width)); break; }
+                int lo = 1, hi = rest.Length;
+                while (lo < hi) { var mid = (lo + hi + 1) / 2; if (Width(g, rest.Substring(0, mid), font) <= width) lo = mid; else hi = mid - 1; }
+                var cut = rest[lo] == ' ' ? lo : rest.LastIndexOf(' ', lo - 1);
+                if (cut <= 0) cut = char.IsLowSurrogate(rest[lo]) && lo > 1 ? lo - 1 : lo;   // one long word
+                lines.Add(rest.Substring(0, cut).TrimEnd());
+                rest = rest.Substring(cut).TrimStart();
+            }
+            return lines;
         }
 
         public static GraphicsPath Rounded(Rectangle r, int radius)

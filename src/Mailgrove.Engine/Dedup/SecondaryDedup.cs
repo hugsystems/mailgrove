@@ -16,9 +16,12 @@ namespace Mailgrove.Engine;
 /// </list>
 /// The keys belong to one archive (<see cref="ArchiveId"/>): after a replaced archive the old ones do not hide a mail, and they are right again
 /// when the old archive comes back. Keys without an archive (older versions, a restore) are looked up as well.
+/// These keys name the account and stay valid for it. Copies from other accounts are found by the Message-ID in the search index, and where the
+/// parser can compare contents, no candidate counts without that comparison (<see cref="RunDedup"/>).
+/// The table <c>hidden</c> says which copy stands for a duplicate that was hidden (<see cref="ArchiveDeduplicator"/>).
 /// Both keys are recorded for every archived message, only one is looked up. A hit is accepted by the runner only if the hash is still in
 /// the search index (a tombstoned or lost message is stored again). Local state in &lt;localData&gt;/dedup.db: a cache, filled by every
-/// run and, after a restore, from the journal. A damaged file is recreated.
+/// run and, after a restore, from the journal. A damaged file is put aside (<see cref="DamagedCopy"/>); what is hidden then comes from the journal again (<see cref="KnowsHidden"/>).
 /// </summary>
 public sealed class SecondaryDedup : IDisposable
 {
@@ -49,14 +52,42 @@ public sealed class SecondaryDedup : IDisposable
         {
             _connection = Open(FilePath);
         }
-        catch (SqliteException)
+        catch (SqliteException ex) when (DamagedDatabase.Is(ex))
         {
-            DeleteFiles(FilePath);   // not a database / corrupt: it is only a cache
+            DamagedCopy = DamagedDatabase.PutAside(FilePath);
+            if (DamagedCopy is null) throw;
             _connection = Open(FilePath);
         }
         _get = _connection.CreateCommand();
         _get.CommandText = "SELECT sha FROM keys WHERE key = $k";
         _get.Parameters.Add("$k", SqliteType.Blob);
+    }
+
+    /// <summary>The name under which a damaged file was kept, or null.</summary>
+    public string? DamagedCopy { get; }
+
+    /// <summary>
+    /// The table of hidden duplicates is complete. A new file does not know them: without them a hidden duplicate would be shown again when it is read again, and a copy that stands for
+    /// others would not be recognised before deleting.
+    /// </summary>
+    public bool KnowsHidden
+    {
+        get
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT 1 FROM meta WHERE key = 'hidden'";
+            return cmd.ExecuteScalar() is not null;
+        }
+    }
+
+    /// <summary>Replaces the table of hidden duplicates by what the journal says.</summary>
+    public void ReplaceHidden(IEnumerable<(string Sha, string? Survivor)> duplicates)
+    {
+        ClearHidden();
+        SetHidden(duplicates);
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "INSERT OR REPLACE INTO meta (key, value) VALUES ('hidden', '1')";
+        cmd.ExecuteNonQuery();
     }
 
     private static void DeleteFiles(string path)
@@ -78,12 +109,22 @@ public sealed class SecondaryDedup : IDisposable
         try
         {
             using var cmd = connection.CreateCommand();
+            // Two entries per email, so this takes a moment only. Damage that shows up in the middle of a run would come too late.
+            cmd.CommandText = "PRAGMA quick_check(1)";
+            if (cmd.ExecuteScalar() as string != "ok") throw new SqliteException("damaged", 11);
             cmd.CommandText = """
                 PRAGMA journal_mode = WAL;
                 PRAGMA synchronous = NORMAL;
                 CREATE TABLE IF NOT EXISTS keys (
                     key BLOB NOT NULL PRIMARY KEY,
                     sha TEXT NOT NULL) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS hidden (
+                    sha TEXT NOT NULL PRIMARY KEY,
+                    survivor TEXT NOT NULL) WITHOUT ROWID;
+                CREATE INDEX IF NOT EXISTS ix_hidden_survivor ON hidden(survivor);
+                CREATE TABLE IF NOT EXISTS meta (
+                    key   TEXT NOT NULL PRIMARY KEY,
+                    value TEXT NOT NULL) WITHOUT ROWID;
                 """;
             cmd.ExecuteNonQuery();
             return connection;
@@ -204,6 +245,80 @@ public sealed class SecondaryDedup : IDisposable
         foreach (var key in TextsToRecord(e, size))
             if (replace || !_pending.ContainsKey(key)) _pending[key] = (sha, replace);
         if (_pending.Count >= PendingLimit) Commit();
+    }
+
+    // ---- hidden duplicates
+
+    /// <summary>The copy that stands for this hidden duplicate, or null when the hash is no hidden duplicate.</summary>
+    public string? SurvivorOf(string sha)
+    {
+        string? found = null;
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT survivor FROM hidden WHERE sha = $s";
+        var s = cmd.Parameters.Add("$s", SqliteType.Text);
+        // The copy that stayed may have been hidden by a later run itself. The limit ends a circle, which a damaged file could hold.
+        for (var steps = 0; steps < 20; steps++)
+        {
+            s.Value = found ?? sha;
+            if (cmd.ExecuteScalar() is not string next) return found == sha ? null : found;
+            found = next;
+        }
+        return null;
+    }
+
+    /// <summary>This copy stands for at least one hidden duplicate.</summary>
+    public bool StandsForOthers(string sha)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM hidden WHERE survivor = $s LIMIT 1";
+        cmd.Parameters.AddWithValue("$s", sha);
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    /// <summary>Records hidden duplicates (survivor given) and duplicates that are shown again (survivor null).</summary>
+    public void SetHidden(IEnumerable<(string Sha, string? Survivor)> duplicates)
+    {
+        using var tx = _connection.BeginTransaction();
+        using var cmd = _connection.CreateCommand();
+        cmd.Transaction = tx;
+        var s = cmd.Parameters.Add("$s", SqliteType.Text);
+        var v = cmd.Parameters.Add("$v", SqliteType.Text);
+        foreach (var (sha, survivor) in duplicates)
+        {
+            cmd.CommandText = survivor is null ? "DELETE FROM hidden WHERE sha = $s" : "INSERT OR REPLACE INTO hidden (sha, survivor) VALUES ($s, $v)";
+            s.Value = sha;
+            v.Value = (object?)survivor ?? DBNull.Value;
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
+    /// <summary>Everything this PC takes for hidden.</summary>
+    public IReadOnlyList<string> HiddenHere()
+    {
+        var list = new List<string>();
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT sha FROM hidden";
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(r.GetString(0));
+        return list;
+    }
+
+    /// <summary>Forgets all hidden duplicates; the caller then records what the journal says.</summary>
+    public void ClearHidden()
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM hidden";
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Lets every key that names a hidden duplicate name the copy that stays. One pass over the table.</summary>
+    public void PointKeysToSurvivors()
+    {
+        Commit(evenWithoutArchive: true);
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "UPDATE keys SET sha = (SELECT survivor FROM hidden h WHERE h.sha = keys.sha) WHERE sha IN (SELECT sha FROM hidden)";
+        cmd.ExecuteNonQuery();
     }
 
     public void Commit() => Commit(evenWithoutArchive: !WaitsForArchiveId);

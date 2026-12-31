@@ -120,4 +120,4 @@ internal sealed class NotInstalledUpdateClient : Mailgrove.Updates.IUpdateClient
 }
 
 [CollectionDefinition("cli", DisableParallelization = true)]
-public sealed class CliCollection;
+public sealed class CliCollection : ICollectionFixture<Mailgrove.AgentTests.AgentTestTurn>;

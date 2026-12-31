@@ -23,6 +23,7 @@
   <data name="Account.RemoveButton" xml:space="preserve"><value>Remove</value></data>
   <data name="Account.RemoveTitle" xml:space="preserve"><value>Remove account?</value></data>
   <data name="Account.RunNoteLead" xml:space="preserve"><value>Note: {0}</value></data>
+  <data name="Account.RunNoticeLead" xml:space="preserve"><value>Notice: {0}</value></data>
   <data name="Account.SourceUnchangedOnce" xml:space="preserve"><value>source stays unchanged (one-time import)</value></data>
   <data name="Account.ToDeletedItems" xml:space="preserve"><value>(to "Deleted Items")</value></data>
   <data name="Account.Unencrypted" xml:space="preserve"><value>UNENCRYPTED</value></data>
@@ -238,6 +239,9 @@ Details are in the log.</value></data>
   <data name="Main.Starting" xml:space="preserve"><value>Starting the run…</value></data>
   <data name="Main.StorageUnknown" xml:space="preserve"><value>Storage locations: status not available</value></data>
   <data name="Main.SyncTo" xml:space="preserve"><value>Refill → {0}</value></data>
+  <data name="Main.DedupFind" xml:space="preserve"><value>Finding duplicates</value></data>
+  <data name="Main.DedupApply" xml:space="preserve"><value>Hiding duplicates</value></data>
+  <data name="Main.DedupUndo" xml:space="preserve"><value>Showing duplicates again</value></data>
   <data name="Main_Archive.Content" xml:space="preserve"><value>Archive</value></data>
   <data name="Main_Archive.ToolTipService.ToolTip" xml:space="preserve"><value>Archive</value></data>
   <data name="Main_ArchiveNow.AutomationProperties.Name" xml:space="preserve"><value>Archive now</value></data>
@@ -452,6 +456,12 @@ Mailgrove removes them from the source after archiving them and checking the arc
   <data name="Runs.KindImport" xml:space="preserve"><value>PST import</value></data>
   <data name="Runs.KindRun" xml:space="preserve"><value>Archive run</value></data>
   <data name="Runs.KindSync" xml:space="preserve"><value>Refill</value></data>
+  <data name="Runs.KindDedup" xml:space="preserve"><value>Hide duplicates</value></data>
+  <data name="Runs.KindDedupUndo" xml:space="preserve"><value>Show duplicates again</value></data>
+  <data name="Runs.DedupHidden.One" xml:space="preserve"><value>{0:N0} duplicate hidden</value></data>
+  <data name="Runs.DedupHidden.Other" xml:space="preserve"><value>{0:N0} duplicates hidden</value></data>
+  <data name="Runs.DedupShown.One" xml:space="preserve"><value>{0:N0} duplicate shown again</value></data>
+  <data name="Runs.DedupShown.Other" xml:space="preserve"><value>{0:N0} duplicates shown again</value></data>
   <data name="Runs.NoErrors" xml:space="preserve"><value>No errors or notes.</value></data>
   <data name="Runs.Notes.One" xml:space="preserve"><value>{0:N0} note</value></data>
   <data name="Runs.Notes.Other" xml:space="preserve"><value>{0:N0} notes</value></data>
@@ -875,6 +885,10 @@ The files in the storage location stay as they are. Nothing is deleted, and the 
   <data name="Audit.Event.restore" xml:space="preserve"><value>Archive restored</value></data>
   <data name="Audit.Event.chainAnchor" xml:space="preserve"><value>Checkpoint set</value></data>
   <data name="Audit.Event.tornTail" xml:space="preserve"><value>Incomplete last entry found</value></data>
+  <data name="Audit.Event.dedupStart" xml:space="preserve"><value>Started hiding duplicates</value></data>
+  <data name="Audit.Event.dedupStartUndo" xml:space="preserve"><value>Started showing duplicates again</value></data>
+  <data name="Audit.Event.dedup" xml:space="preserve"><value>Duplicates hidden</value></data>
+  <data name="Audit.Event.dedupUndo" xml:space="preserve"><value>Duplicates shown again</value></data>
   <data name="Import.AddToQueue" xml:space="preserve"><value>Add to queue</value></data>
   <data name="Import.AddressFound" xml:space="preserve"><value>The emails appear in the address view under the ticked addresses. The ones Mailgrove found in the PST are preselected.</value></data>
   <data name="Import.AddAddressButton" xml:space="preserve"><value>Add</value></data>
@@ -918,4 +932,14 @@ The files in the storage location stay as they are. Nothing is deleted, and the 
   <data name="Queue.DamagedShort" xml:space="preserve"><value>Import queue was damaged</value></data>
   <data name="Archive.MaybeOldArchive" xml:space="preserve"><value>some results may only be in the old archive</value></data>
   <data name="Main.ArchiveChanged" xml:space="preserve"><value>Archive replaced: rebuild the search index if the old archive does not come back</value></data>
+  <data name="Main.SettingsDamaged" xml:space="preserve"><value>Settings damaged</value></data>
+  <data name="Main.DeletePaused" xml:space="preserve"><value>Deleting paused</value></data>
+  <data name="ImapForm.PasswordSaved" xml:space="preserve"><value>saved</value></data>
+  <data name="Archive.NoResults" xml:space="preserve"><value>No emails found</value></data>
+  <data name="Archive.NoResultsWords" xml:space="preserve"><value>Check the spelling or try other words.</value></data>
+  <data name="Archive.NoResultsFilters" xml:space="preserve"><value>Filters in the search box narrow the search.</value></data>
+  <data name="Archive.NoResultsScope" xml:space="preserve"><value>Searched {0}.</value></data>
+  <data name="Archive.NoResultsFiltersScope" xml:space="preserve"><value>Searched {0}, with filters in the search box.</value></data>
+  <data name="Archive.NoResultsReset" xml:space="preserve"><value>Reset filters</value></data>
+  <data name="Archive.NoResultsAllAccounts" xml:space="preserve"><value>Search all accounts</value></data>
 </root>

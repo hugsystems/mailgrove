@@ -122,7 +122,7 @@ public static class ArchiveInspector
 
         var backup = ConfigBackup.ReadLatest(root, out var backupProblem);
         var accounts = MergeAccounts(journal, backup?.Settings);
-        var count = Math.Max(0, journal.Added - journal.Tombstoned);
+        var count = Math.Max(0, journal.Added - journal.Hidden.Count);
         var inspection = new ArchiveInspection
         {
             State = ArchiveInspectionState.Ok,
@@ -160,7 +160,8 @@ public static class ArchiveInspector
 
     private sealed class JournalScan
     {
-        public long Lines, Unreadable, Added, Tombstoned;
+        public long Lines, Unreadable, Added;
+        public readonly HashSet<string> Hidden = new(StringComparer.Ordinal);   // tombstoned and not seen again
         public DateTimeOffset? Oldest, Newest;
         public string? Error;
         public readonly Dictionary<string, AccountScan> Accounts = new(StringComparer.Ordinal);
@@ -208,8 +209,9 @@ public static class ArchiveInspector
 
     private static void Count(JournalScan scan, JournalEvent ev)
     {
-        if (ev.Type == JournalEventType.Tombstoned) { scan.Tombstoned++; return; }
+        if (ev.Type == JournalEventType.Tombstoned) { scan.Hidden.Add(ev.Sha256); return; }
         if (ev.Envelope is not { } e) return;
+        scan.Hidden.Remove(ev.Sha256);
         if (ev.Type == JournalEventType.Added)
         {
             scan.Added++;

@@ -20,9 +20,15 @@ namespace Mailgrove.OutlookAddin
         public static string ToggleSupertip { get { return Loc.Addin("Ribbon.ToggleSupertip"); } }
         public static string OpenButtonLabel { get { return Loc.Addin("Ribbon.Open"); } }
         public static string OpenButtonScreentip { get { return Loc.Addin("Ribbon.OpenScreentip"); } }
-        public static string MenuSameSenderLabel { get { return Loc.Addin("Ribbon.MenuSender"); } }
-        public static string MenuSameSubjectLabel { get { return Loc.Addin("Ribbon.MenuSubject"); } }
-        public static string MenuConversationLabel { get { return Loc.Addin("Ribbon.MenuConversation"); } }
+        public static string OpenButtonSupertip { get { return Loc.Addin("Ribbon.OpenSupertip"); } }
+        public static string MenuLabel { get { return Loc.Addin("Ribbon.Menu"); } }
+        /// <summary>Title of the tool tip on the tab and label in the context menu.</summary>
+        public static string SameSenderTitle { get { return Loc.Addin("Ribbon.SenderScreentip"); } }
+        public static string SameSubjectTitle { get { return Loc.Addin("Ribbon.SubjectScreentip"); } }
+        public static string ConversationTitle { get { return Loc.Addin("Ribbon.ConversationScreentip"); } }
+        public static string SameSenderSupertip { get { return Loc.Addin("Ribbon.SenderSupertip"); } }
+        public static string SameSubjectSupertip { get { return Loc.Addin("Ribbon.SubjectSupertip"); } }
+        public static string ConversationSupertip { get { return Loc.Addin("Ribbon.ConversationSupertip"); } }
         public static string SenderButtonLabel { get { return Loc.Addin("Ribbon.Sender"); } }
         public static string SubjectButtonLabel { get { return Loc.Addin("Ribbon.Subject"); } }
         public static string ConversationButtonLabel { get { return Loc.Addin("Ribbon.Conversation"); } }
@@ -32,7 +38,7 @@ namespace Mailgrove.OutlookAddin
         public static string IdleHint { get { return Loc.Addin("Pane.IdleHint"); } }
     }
 
-    /// <summary>The Mailgrove logo (embedded PNGs from the app's assets) for the ribbon, the search box and the empty state.</summary>
+    /// <summary>The Mailgrove logo (embedded PNGs from the app's assets) for the ribbon.</summary>
     internal static class Branding
     {
         private const string Prefix = "Mailgrove.OutlookAddin.Assets.";

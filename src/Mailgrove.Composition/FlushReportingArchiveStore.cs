@@ -14,7 +14,7 @@ namespace Mailgrove.Composition;
 /// targets that could not be connected earlier.
 /// </summary>
 public sealed class FlushReportingArchiveStore(ReplicatedArchiveStore inner, StorageConnections? connections = null, Action<string>? warn = null,
-    string? localDataDir = null) : IArchiveStore, IReplicaStore
+    string? localDataDir = null) : IArchiveStore, IReplicaStore, IJournalWriter
 {
     public ReplicatedArchiveStore Inner => inner;
 
@@ -82,6 +82,17 @@ public sealed class FlushReportingArchiveStore(ReplicatedArchiveStore inner, Sto
         connections?.RetryFailed();
         return inner.OpenAsync(sha256, ct);
     }
+
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => inner.LocateAsync(sha256, envelope, ct);
+
+    public async Task CommitEventsAsync(IReadOnlyList<JournalEvent> events, CancellationToken ct)
+    {
+        connections?.RetryFailed();
+        await inner.CommitEventsAsync(events, ct).ConfigureAwait(false);
+        foreach (var w in inner.LastFlushWarnings) warn?.Invoke(w);
+    }
+
+    public Task<IReadOnlyList<IAsyncEnumerable<JournalEvent>>> ReadJournalsAsync(CancellationToken ct) => inner.ReadJournalsAsync(ct);
 
     public Task TombstoneAsync(string sha256, string reason, CancellationToken ct) => inner.TombstoneAsync(sha256, reason, ct);
     public IAsyncEnumerable<JournalEvent> ReadJournalAsync(CancellationToken ct) => inner.ReadJournalAsync(ct);

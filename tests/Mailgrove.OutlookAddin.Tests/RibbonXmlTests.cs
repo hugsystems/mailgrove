@@ -91,18 +91,54 @@ namespace Mailgrove.OutlookAddin.Tests
         {
             var menu = Doc().Descendants(Ui + "contextMenu").Single();
             Assert.Equal("ContextMenuMailItem", (string?)menu.Attribute("idMso"));
-            var labels = menu.Descendants(Ui + "button").Select(Label).ToArray();
-            Assert.Equal(new[] { "Search Mailgrove: sender", "Search Mailgrove: subject", "Search Mailgrove: conversation" }, labels);
+            var submenu = menu.Elements(Ui + "menu").Single();   // one line in Outlook's menu, the entries behind it
+            Assert.Equal("Search Mailgrove", Label(submenu));
+            Assert.Empty(menu.Elements(Ui + "button"));
+            var labels = submenu.Elements(Ui + "button").Select(Label).ToArray();
+            Assert.Equal(new[] { "Emails from this sender", "Emails with this subject", "Emails in this conversation" }, labels);
             using (Loc.Scope("de"))
-                Assert.Equal(new[] { "In Mailgrove suchen: Absender", "In Mailgrove suchen: Betreff", "In Mailgrove suchen: Unterhaltung" }, menu.Descendants(Ui + "button").Select(Label).ToArray());
+                Assert.Equal(new[] { "E-Mails von diesem Absender", "E-Mails mit diesem Betreff", "E-Mails in dieser Unterhaltung" }, menu.Descendants(Ui + "button").Select(Label).ToArray());
         }
 
         [Fact]
         public void Only_known_idMso_values_are_used()
         {
-            var used = Doc().Descendants().SelectMany(e => e.Attributes()).Where(a => a.Name.LocalName.EndsWith("Mso", StringComparison.Ordinal)).Select(a => a.Value).ToList();
+            var used = Doc().Descendants().SelectMany(e => e.Attributes()).Where(a => a.Name.LocalName.Equals("idMso", StringComparison.Ordinal)).Select(a => a.Value).ToList();
             Assert.NotEmpty(used);
             Assert.All(used, v => Assert.Contains(v, KnownIdMso));
+        }
+
+        // Symbols that Microsoft lists for Outlook's explorer window (OfficeDev/office-fluent-ui-command-identifiers) and that have a picture.
+        private static readonly HashSet<string> KnownImageMso = new HashSet<string> { "WebOpenInNewWindow", "QuickSearchFrom", "QuickSearchSubject", "ArrangeByConversation" };
+
+        [Fact]
+        public void Commands_have_an_office_symbol_of_their_own_and_only_Mailgrove_itself_has_the_logo()
+        {
+            foreach (var part in Doc().Descendants().Where(e => e.Name == Ui + "tab" || e.Name == Ui + "contextMenu"))
+            {
+                var commands = part.Descendants().Where(e => e.Name == Ui + "button" || e.Name == Ui + "toggleButton" || e.Name == Ui + "menu").ToList();
+                var symbols = commands.Select(e => (string?)e.Attribute("imageMso") ?? (string?)e.Attribute("image")).ToList();
+                Assert.DoesNotContain(null, symbols);
+                Assert.Equal(symbols.Count, symbols.Distinct().Count());
+            }
+            Assert.All(Doc().Descendants().Attributes("imageMso"), a => Assert.Contains(a.Value, KnownImageMso));
+            Assert.Equal(new[] { "MtTabToggle", "MtSearchToggle", "MtMenu" }, Doc().Descendants().Where(e => e.Attribute("image") != null).Select(e => (string?)e.Attribute("id")).ToArray());
+        }
+
+        [Fact]
+        public void Every_ribbon_command_has_a_tool_tip_with_a_title_without_period_and_a_description_in_sentences()
+        {
+            foreach (var lang in new[] { "en", "de" })
+                using (Loc.Scope(lang))
+                    foreach (var e in Doc().Descendants(Ui + "ribbon").Single().Descendants().Where(x => x.Attribute("onAction") != null))
+                    {
+                        var id = (string?)e.Attribute("id");
+                        Assert.Equal("GetScreentip", (string?)e.Attribute("getScreentip"));
+                        Assert.Equal("GetSupertip", (string?)e.Attribute("getSupertip"));
+                        Assert.NotEmpty(RibbonXml.ScreentipFor(id));
+                        Assert.False(RibbonXml.ScreentipFor(id).EndsWith("."), id + " title " + lang);
+                        Assert.EndsWith(".", RibbonXml.SupertipFor(id));
+                    }
         }
 
         [Fact]
@@ -152,7 +188,7 @@ namespace Mailgrove.OutlookAddin.Tests
             using (Loc.Scope("de"))
             {
                 Assert.Equal("Mailgrove-Suche", RibbonXml.LabelFor("MtTabToggle"));
-                Assert.Equal("Markierte Mail", RibbonXml.LabelFor("MtTabGroupMail"));
+                Assert.Equal("Ähnliche E-Mails suchen", RibbonXml.LabelFor("MtTabGroupMail"));
             }
         }
 

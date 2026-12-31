@@ -1,6 +1,6 @@
 # Outlook add-in and search links
 
-Search the Mailgrove archive from classic Outlook: a tab *Mailgrove*, a group *Mailgrove* with the large button *Mailgrove search* on the *Home* tab, and three entries *Search Mailgrove: …* in the context menu of an email. The button shows and hides the **docked *Mailgrove* pane** on the right of the Explorer (section "The Mailgrove pane" below): type, results appear at once, and below them the reading preview. The app stays closed. The earlier route (a `mailgrove://search?...` link through the Windows shell, the app takes over the search) remains for *Open Mailgrove*, for *Show in Mailgrove* and as a fallback.
+Search the Mailgrove archive from classic Outlook: a tab *Mailgrove*, a group *Mailgrove* with the large button *Mailgrove search* on the *Home* tab, and the entry *Search Mailgrove* with three choices in the context menu of an email. The button shows and hides the **docked *Mailgrove* pane** on the right of the Explorer (section "The Mailgrove pane" below): type, results appear at once, and below them the reading preview. The app stays closed. The earlier route (a `mailgrove://search?...` link through the Windows shell, the app takes over the search) remains for *Open Mailgrove*, for *Show in Mailgrove* and as a fallback.
 
 The language of the add-in follows the Office UI language (`LanguageSettings.LanguageID(msoLanguageIDUI)`), unless Mailgrove's setting `ui.language` (`en` or `de`) overrides it. Ribbon labels come from `getLabel`, `getScreentip` and `getSupertip` callbacks, so they follow the language too. Texts live in `src/Mailgrove.Localization/Resources/Addin.resx` (English) and `Addin.de.resx` (German). Log files are always English.
 
@@ -24,10 +24,10 @@ Outlook loads COM add-ins into its own process. Microsoft supports only the .NET
 
 - `Connect` (COM class) implements `IDTExtensibility2`, `IRibbonExtensibility` and `ICustomTaskPaneConsumer` (plus `ICustomQueryInterface` only for the diagnostic log). The interfaces are declared in `Interop/ComInterfaces.cs` itself (no Office PIA, no VSTO runtime). The declarations match the Office type library (`MSO.DLL`), see "Cause: why `CTPFactoryAvailable` never came".
 - **No work in `OnConnection`** (and the other lifecycle methods): they only remember the `Application` (and, only with the test hook file, create the automation object); `OnDisconnection`/`OnBeginShutdown` clean up. The language is chosen in `OnConnection` (`AddinLanguage.Apply`, never throws, only reads `settings.json` and one Office property). Outlook disables add-ins that take too long at start. `CTPFactoryAvailable` only remembers the factory (and writes a log line).
-- The ribbon XML is an embedded resource (`Ribbon/Ribbon.xml`) with callbacks for all texts (`getLabel`, `getScreentip`, `getSupertip`; `Connect.GetLabel…`, `RibbonXml.LabelFor/ScreentipFor/SupertipFor`). The logo comes from the embedded PNGs (`Assets/mailgrove-16.png`, `-32.png`, copies of the app assets; `loadImage` returns them as `IPictureDisp` through `AxHost.GetIPictureDispFromPicture`). The ribbon is delivered only for the Explorer (`Microsoft.Outlook.Explorer`).
-  - **Own tab *Mailgrove*** (no `insertAfterMso`: Outlook places it after its own tabs): group *Mailgrove* with the large toggle *Mailgrove search* (`toggleButton`, `getPressed`) and *Open Mailgrove*; group *Selected email* with *Sender*, *Subject*, *Conversation*.
+- The ribbon XML is an embedded resource (`Ribbon/Ribbon.xml`) with callbacks for all texts (`getLabel`, `getScreentip`, `getSupertip`; `Connect.GetLabel…`, `RibbonXml.LabelFor/ScreentipFor/SupertipFor`). The logo stands only for Mailgrove itself (the two toggles and the context menu entry). It comes from the embedded PNGs (`Assets/mailgrove-16.png`, `-32.png`, copies of the app assets; `loadImage` returns them as `IPictureDisp` through `AxHost.GetIPictureDispFromPicture`). All other commands use a symbol of Office (`imageMso`), a different one each: `WebOpenInNewWindow`, `QuickSearchFrom`, `QuickSearchSubject`, `ArrangeByConversation`. The names are in Microsoft's list for Outlook ([office-fluent-ui-command-identifiers](https://github.com/OfficeDev/office-fluent-ui-command-identifiers), `outlookexplorercontrols.xlsx`). Not every listed control has a picture: `FindRelatedMessages` has none. The ribbon is delivered only for the Explorer (`Microsoft.Outlook.Explorer`).
+  - **Own tab *Mailgrove*** (no `insertAfterMso`: Outlook places it after its own tabs): group *Mailgrove* with the large toggle *Mailgrove search* (`toggleButton`, `getPressed`) and *Open Mailgrove*; group *Find related emails* with *Sender*, *Subject*, *Conversation*. Every command has a tool tip with a title and a description.
   - Tab `TabMail` (*Home*), group *Mailgrove*: the same large toggle *Mailgrove search*. No search box in the ribbon any more (the former one did nothing before you pressed the button).
-  - Context menu `ContextMenuMailItem`: *Search Mailgrove: sender*, *… subject* (without `AW:`, `RE:`, `WG:`, `FW:`, `FWD:`), *… conversation* (`ConversationTopic`, otherwise subject). They open the pane with the search filled in.
+  - Context menu `ContextMenuMailItem`: one line *Search Mailgrove* with a submenu, like Outlook's own *Find Related*: *Emails from this sender*, *Emails with this subject* (without `AW:`, `RE:`, `WG:`, `FW:`, `FWD:`), *Emails in this conversation* (`ConversationTopic`, otherwise subject). They open the pane with the search filled in.
   - The toggle follows the pane: `onAction(control, pressed)` shows (pressed) or hides; the state of the button wins, so a stale button never needs two clicks. `getPressed` never creates the pane service. When the pane changes visibly, the add-in calls `IRibbonUI.Invalidate()`.
 - Callbacks (`OnTogglePane`, `GetPanePressed`, `OnLoadImage`, `OnSameSenderClick`, …) are public methods; Outlook finds them through IDispatch (`ClassInterfaceType.AutoDispatch`). With `ClassInterfaceType.None` the class would have no IDispatch interface of its own and Office could not resolve `onAction="OnTogglePane"`; the test `With_AutoDispatch_the_host_resolves_the_ribbon_callbacks_by_name_through_IDispatch` calls `GetIDsOfNames` through the vtable.
 - `AddinCommands` builds the link and opens it with `Process.Start` (`UseShellExecute`, does not wait). Before that it checks whether the protocol is registered; otherwise an understandable message appears. Every error is caught and written to the log, never passed on to Outlook.
@@ -40,30 +40,57 @@ Outlook loads COM add-ins into its own process. Microsoft supports only the .NET
 
 A custom task pane *Mailgrove*, docked on the right of the Explorer, with WinForms content. Layout from top to bottom (screenshots with invented test data, offscreen with `DrawToBitmap`, produced by `PaneScreenshotTests`; English UI): see `docs/screenshots/l1/addin-*.png`.
 
-1. **Search box** in a rounded frame with the Mailgrove logo, placeholder *Search Mailgrove …*, clear icon on the right.
-2. **Filter chips**: account, period, *With attachment* (appends `has:attachment` to the query). A chosen restriction has a green background.
-3. **Status line**: count, duration of the index, *Open in Mailgrove* (app with the same search).
-4. **Result list in Outlook style**: sender in bold, date on the right, paperclip for an attachment, subject, preview line, folder and account in small text. Selection: rounded, green bar on the left; hover highlight; the searched words have a subtle green background (subject, preview line, sender). All highlights use the same offsets, so they line up with the text.
-5. **Splitter** (height remembered while the pane is open) and below it the **reading preview** of the selected email: header (subject, From, To, Cc, date, attachments with size) and the text. The preview scrolls on its own; there are no two stacked scroll areas around it.
+The pane looks like a part of Outlook and still says whose it is. Layout, fonts, rows, dates, selection and backgrounds come from Outlook's message list. Two things come from Mailgrove:
 
-**Dates** use one format in the list and the preview: today the time, yesterday *Yesterday*, within the last 7 days the weekday, otherwise the short date of the current culture.
+- **The logo to the left of the search box**, 24 px, in line with the texts below it, the same place in every state and at every width. It stands beside the box and not in it, so the box keeps the magnifier on the left like every search box. It also tells the box apart from Outlook's own search box. There is no second, larger logo: the empty pane and errors show only their message.
+- **The green** as the accent: a filter in use, the link, the line around the focused search box. Never as a fill and never in the list. Each theme has its own step with at least 4.5:1: light `#077A60`, Dark Gray `#A9F5DC`, Black `#37DFAC`.
 
-Empty state: logo and *Type to search your Mailgrove archive*, below it a hint on `from:`, `subject:`, `has:attachment`. Without a selected email: *Select an email to see its preview.* Errors are plain text (index missing, archive/location not reachable, timeout, agent missing), separately in the list and in the preview.
+The name is not repeated: Outlook shows it in the title of the pane. In high contrast the logo is drawn as shapes in the system text colour (`MailgroveMark`).
+
+1. **Search box** with the logo to its left, magnifier at the left end, placeholder *Search Mailgrove* (painted by the pane: the cue banner of Windows needs the version 6 common controls, which a host does not always provide), and a clear symbol at the right end as soon as there is text.
+2. **Filters**: account, period, *With attachment* (appends `has:attachment` to the query). Plain text with an arrow like *By Date* above Outlook's list. A filter in use has the accent colour and a line below, the menu marks the choice.
+3. **Status line**: count, *Open in Mailgrove* (app with the same search). A problem that leaves the hits on the screen (Outlook could not show or open a mail) gets its own lines below, always with the whole text.
+4. **Result list** like Outlook's compact list: sender in a larger size with the paper clip on the right, subject with the date on the right, preview line, folder and account. Rows go from edge to edge with a thin line between them. **Never bold and no coloured bar on the left**: both mean "unread" in Outlook. The selected row is pale blue while the list has the focus and grey otherwise; before a hit is picked, the focused list shows only a frame around its first row. The searched words are yellow, like in Outlook's own search.
+5. **Splitter** (height remembered while the pane is open) and below it the **reading preview** of the selected email: header like Outlook's reading pane (subject, sender, To with the full date on the right, Cc, attachments with size) and the text. The preview scrolls on its own; there are no two stacked scroll areas around it. It stays open while the next archived mail is loading.
+
+**Dates** in the list follow Outlook's "best fit" column: today `8:12 AM`, earlier this week `Tue 4:40 PM`, last week `Wed 12/23`, otherwise the short date. The preview shows `Wed 12/30/2026 8:12 AM`. The border between "last week" and "older" is an estimate from a published screenshot.
+
+Empty state: *Type to search your Mailgrove archive*, below it a hint on `from:`, `subject:`, `has:attachment`. Errors are plain text (index missing, archive/location not reachable, timeout, agent missing), separately in the list and in the preview.
 
 ### Use
 
-- Open: the toggle *Mailgrove search* (tab *Mailgrove* and tab *Home*) and the three context menu entries. Each Explorer window has its own pane (key: IUnknown of the Explorer; the pane of a closed window is recognised at the next call and created again). *Open Mailgrove* starts the app.
+- Open: the toggle *Mailgrove search* (tab *Mailgrove* and tab *Home*) and the context menu entries. Each Explorer window has its own pane (key: IUnknown of the Explorer; the pane of a closed window is recognised at the next call and created again). *Open Mailgrove* starts the app.
 - **Width remembered**: if the user changes the width, the service writes it after 600 ms of rest (and when hiding and quitting) to `%LOCALAPPDATA%\Mailgrove\outlook-pane.txt` (`width2=NNN`, 300 to 1000, default 420; the old key `width=` is ignored since W4) and uses it for every new pane. Outlook does not remember the width of an add-in pane itself.
-- Search box: live search with **250 ms** debounce, Enter searches at once, Down jumps into the list, Esc clears, the clear icon clears. A new input cancels the running search. At most the 200 newest results are shown.
-- Result list: double-click or Enter opens the email as an Outlook inspector (reply and forward work). Context menu: *Open*, *Show in Mailgrove* (link with search text and message ID to the app), *Save as file…* (`.msg`/`.eml`, unchanged).
-- Look: Mailgrove green `#078468` (dark `#37DFAC`), Segoe UI Variable Text (otherwise Segoe UI), 4 pixel grid, custom drawing for list and chips (the standard combo box ignores dark colors). Light/dark follows the Office theme (`HKCU\Software\Microsoft\Office\16.0\Common\UI Theme`: 3 and 4 dark, 0 and 5 light, otherwise the Windows setting *Apps*); read again at every show. **High contrast** (`SystemInformation.HighContrast`): system colors only (`PaneTheme.FromSystemColors`), no tints.
+- Search box: live search with **250 ms** debounce, Enter searches at once, Down goes into the list and picks the first hit, Esc clears (also from the list, like in Outlook), the clear icon clears. A new input cancels the running search. At most the 200 newest results are shown.
+- **Outlook moves only when the user says so.** Typing, results that arrive, filters and searches from the ribbon select nothing: Outlook keeps its folder and its mail, and no preview is fetched. A click, an arrow key, or Enter in a list without a selection picks a hit; only that shows the mail (in Outlook, or below the list when it is only in the archive). New results drop the selection.
+  - Why the first hit is not marked with a preview while typing: a marked row means "this mail is shown", which would not be true for Outlook. It would also start a second agent process and read the archive (often a network share) after every pause in typing, and the preview would take half of the list.
+  - Enter in the search box never picks a hit. Otherwise it would depend on the speed of typing whether Enter searches or moves Outlook.
+  - When the preview opens, the list scrolls so that the picked hit stays in view.
+- Result list: double-click, Enter or Ctrl+O opens the email as an Outlook inspector (reply and forward work). Context menu: *Open*, *Show in Mailgrove* (link with search text and message ID to the app), *Save as file…* (`.msg`/`.eml`, unchanged).
+- Keyboard: Tab goes from the search box over the filters and the link to the list and the preview. The context menu key opens the menu at the selected row. Esc in the preview goes back to the list. F6 is left to Outlook, which moves between its panes with it.
+- Screen readers: the filters report their value and state, a hit reads as sender, subject, date and attachment, the status line reads its text.
+- Look: Segoe UI, 4 pixel grid, custom drawing for list, filters and menus (the standard controls ignore dark colors).
+- **Office theme** (`HKCU\Software\Microsoft\Office\16.0\Common\UI Theme`):
+
+  | Value | Theme | Pane |
+  |---|---|---|
+  | 0, 7 | Colorful (7 in current versions) | light |
+  | 5 | White | light |
+  | 3 | Dark Gray | dark frame `#666666`, light list `#D4D4D4`, mail text on white |
+  | 4 | Black | dark |
+  | 6 or no value | Use system setting (the default of new installations) | Windows setting *Apps*: light or dark |
+
+  0, 3, 4 and 5 are the numbers of Microsoft's policy *Default Office theme*. 6 and 7 are not documented by Microsoft; two independent articles name them ([isladogs](https://www.isladogs.co.uk/create-theme-aware-forms/), [excel-bits](https://excel-bits.net/2025/03/23/reading-the-office-ui-theme/)). Office offers COM add-ins no colours, so the values in `PaneTheme` are measured in published screenshots of Outlook. A theme set only by policy (`default ui theme`) is not read.
+- **Theme change while the pane is open**: `ThemeWatch` waits for a change of the two registry keys (`RegNotifyChangeKeyValue` on the thread pool, no polling) and for `SystemEvents.UserPreferenceChanged`; the view reads the theme again on the UI thread. The view disposes the watch.
+- **High contrast** (`SystemInformation.HighContrast`): system colors only (`PaneTheme.FromSystemColors`), no tints.
+- **Scaling**: a task pane runs with the system scaling, and Office passes no change on to it. On a screen with another scaling Windows stretches the pane, which can look blurred ([Microsoft on DPI in Office solutions](https://learn.microsoft.com/en-us/office/client-developer/ddpi/handle-high-dpi-and-dpi-scaling-in-your-office-solution)).
 
 ### Reading preview: choice of data source and control
 
 - **Source: new agent command `preview <sha256> --json [--text-only]`** (schema 1). It reads the email like `extract` from the archive, parses it with the app-side MessageParser (MimeKit for `.eml`, MsgReader for `.msg`) and returns header, text, sanitized HTML (no scripts and remote content, cid images embedded) and the attachment list. Nothing is written to disk. The add-in asks with `--text-only` (no HTML, saves the sanitizing); measured about 0.4 s per email including process start.
 - Why not `extract` plus MimeKit/MsgReader in the add-in: Outlook has no `app.config`, so there would be no binding redirects for MimeKit and its dependencies (BouncyCastle, System.Memory …) in the Outlook process; a failure there would sit in the user's process instead of a child process. Also, unencrypted emails would additionally lie in the temp folder. The agent is the only program that knows archive and parser anyway, and a broken attachment or a huge email can only hit the child process (timeout 45 s).
 - **Control: text in a read-only `RichTextBox`, no WebView2.** WebView2 would pull the native runtime with `WebView2Loader.dll` and two managed assemblies into the Outlook process (again without binding redirects, with a data folder and asynchronous initialization); if that fails, the pane stands there without a preview. The text preview is plain text: no HTML, no scripts, no links that open (`DetectUrls = false`), no remote content, and it follows the dark theme and high contrast without a special case. The price: no formatting and no images; for that there is double-click (inspector) and *Show in Mailgrove* (app with a locked-down WebView2). The agent still returns the sanitized HTML (without `--text-only`), in case a locked-down browser control is added later.
-- Display: line breaks normalized, control characters removed, at most one blank line in a row, shortened with a note above 60,000 characters. The searched words have a green background in the text.
+- Display: line breaks normalized, control characters removed, at most one blank line in a row, shortened with a note above 60,000 characters. The searched words are marked yellow in the text.
 - The preview loads 150 ms after the selection (arrow keys through the list do not start a process per row), the previous one is cancelled, the last 12 emails are cached.
 - **Preview line in the list:** the index returns only the hit snippet (`snippet`, hits with markers), not the start of the text. The line shows this snippet (at most 120 characters, hit highlighted). If the snippet is just the subject (hit in the subject), the line stays empty. The first 120 characters of the text would need a new field in `search --json` from the index (not part of this brief).
 
@@ -143,7 +170,7 @@ Then press *Mailgrove search*: `Task pane opened (width 420).` (and no `Task pan
 
 ### Click on a hit: Outlook's reading pane shows the mail (brief U1)
 
-Outlook does not let an add-in replace the central reading pane. The pane therefore **selects the mail in Outlook** (`Explorer.CurrentFolder`, `ClearSelection`, `AddToSelection`), and Outlook's normal preview shows it in the middle. A click, and arrow keys through the list (after a 150 ms pause, like the archive preview), do this when the mail still exists in Outlook:
+Outlook does not let an add-in replace the central reading pane. The pane therefore **selects the mail in Outlook** (`Explorer.CurrentFolder`, `ClearSelection`, `AddToSelection`), and Outlook's normal preview shows it in the middle. A click, and arrow keys through the list (after a 150 ms pause, like the archive preview), do this when the mail still exists in Outlook (typing and filters never do):
 
 | Hit comes from | Lookup | Otherwise |
 |---|---|---|
@@ -232,7 +259,7 @@ If Outlook disabled the add-in, it is listed under *File → Options → Add-ins
 - The add-in is not signed. Strong name or Authenticode are not needed (registration through `CodeBase` works, checked on this machine), but policies like "only signed add-ins" would reject it. Signing is an installer topic.
 - Messages appear as message boxes (modal, short) and only after a click.
 - `messageId` is foreseen in the link, the add-in does not set it yet (that would need `PR_INTERNET_MESSAGE_ID`). The app can evaluate it.
-- The `imageMso` icons (`AdvancedFind`, `FileOpen`) and the position of the group (at the end of the tab) are not checked in Outlook.
+- The look of the `imageMso` symbols and the position of the group (at the end of the tab) are not checked in Outlook.
 - The ribbon XML is tested for well-formedness, namespace, unique IDs, known `idMso` values and existing callbacks, **not** against the Office customUI schema (no local XSD).
 
 ## Integration in the app
@@ -346,15 +373,15 @@ Prerequisites: Windows 10/11, classic Outlook (Microsoft 365 Apps or Office 2016
 4. [ ] `mailgrove://search?q=test` in the Run dialog: the app opens (with a running app: no second window) and shows `test` in the search box.
 5. [ ] Start Outlook. The start does not take noticeably longer than before.
 6. [ ] *File → Options → Add-ins*: "Mailgrove" is listed under "Active Application Add-ins" (not under "Disabled").
-7. [ ] Tab *Home*: group *Mailgrove* with the large button *Mailgrove search* (Mailgrove logo) is visible, no search box next to it. The tab *Mailgrove* is there (group *Mailgrove* with *Mailgrove search* and *Open Mailgrove*, group *Selected email*).
-8. [ ] Press *Mailgrove search*: the pane *Mailgrove* appears on the right, the cursor is in the search box, the button looks pressed. Type `invoice`: results appear after a short pause without Enter, the first email is selected and the preview below shows header and text.
+7. [ ] Tab *Home*: group *Mailgrove* with the large button *Mailgrove search* (Mailgrove logo) is visible, no search box next to it. The tab *Mailgrove* is there (group *Mailgrove* with *Mailgrove search* and *Open Mailgrove*, group *Find related emails*). Each command has its own symbol, only the toggle has the logo.
+8. [ ] Press *Mailgrove search*: the pane *Mailgrove* appears on the right, the cursor is in the search box, the button looks pressed. Type `invoice`: results appear after a short pause without Enter, none is selected and Outlook keeps its folder and email. Change a filter: the same. Click a result: Outlook shows that email, or the preview opens below the list if it is only in the archive. Down in the search box picks the first result.
 9. [ ] Press the button again (or close the pane with its close icon): the pane disappears, the button jumps back. Change the width, hide and show the pane and restart Outlook: the width stays.
 10. [ ] *Open Mailgrove* (tab *Mailgrove*): the app appears.
-11. [ ] Right-click an email from an SMTP sender (POP3/IMAP account): the three entries *Search Mailgrove: …* are in the context menu.
-12. [ ] *Search Mailgrove: sender*: the pane opens with `from:"…"` in the search box and shows results at once.
+11. [ ] Right-click an email from an SMTP sender (POP3/IMAP account): the entry *Search Mailgrove* with its three choices is in the context menu.
+12. [ ] *Search Mailgrove* > *Emails from this sender*: the pane opens with `from:"…"` in the search box and shows results at once.
 13. [ ] The same with an email from an Exchange sender (if available): the SMTP address is used, not `/O=…`.
-14. [ ] *Search Mailgrove: subject* on an email `RE: FW: Test`: search for `Test`.
-15. [ ] *Search Mailgrove: conversation*: search for the conversation topic.
+14. [ ] *Search Mailgrove* > *Emails with this subject* on an email `RE: FW: Test`: search for `Test`.
+15. [ ] *Search Mailgrove* > *Emails in this conversation*: search for the conversation topic.
 16. [ ] Email with umlauts, `&` and quotation marks in the subject: the search shows the subject unchanged.
 17. [ ] Email opened in its own window (double-click): the *Message* tab has no archive group (not foreseen); the context menu entry appears only in the main list.
 18. [ ] Select several emails, context menu: the first selected email is used, no error.
@@ -365,7 +392,8 @@ Prerequisites: Windows 10/11, classic Outlook (Microsoft 365 Apps or Office 2016
 23. [ ] Bitness check: if Outlook runs as 32 bit, the add-in is loaded only if `status` shows that both CLSID branches exist (`reg query "HKCU\Software\Classes\WOW6432Node\CLSID\{FBED0A58-A9A3-4C0B-ADCB-116FB7C75CC9}"`).
 24. [ ] New Outlook: the add-in does not appear there and causes no errors (expected).
 25. [ ] Language: with Office in German (or `ui.language` = `de` in `settings.json`), ribbon labels, context menu and pane texts are German; with Office in English they are English. Restart Outlook after changing the setting.
-26. [ ] Uninstall: close Outlook, `uninstall --with-protocol`, start Outlook: group and context menu entries are gone. `status`: "not registered". `reg query` on `HKCU\Software\Classes\CLSID\{FBED0A58-A9A3-4C0B-ADCB-116FB7C75CC9}`, `HKCU\Software\Classes\WOW6432Node\CLSID\{…}`, `HKCU\Software\Classes\Mailgrove.OutlookAddin`, `HKCU\Software\Microsoft\Office\Outlook\Addins\Mailgrove.OutlookAddin` and `HKCU\Software\Classes\mailgrove` return "not found".
+26. [ ] Office theme: with the pane open, switch *File → Office Account → Office Theme* through all five choices. The pane follows at once and matches the message list next to it; logo and green text stay readable.
+27. [ ] Uninstall: close Outlook, `uninstall --with-protocol`, start Outlook: group and context menu entries are gone. `status`: "not registered". `reg query` on `HKCU\Software\Classes\CLSID\{FBED0A58-A9A3-4C0B-ADCB-116FB7C75CC9}`, `HKCU\Software\Classes\WOW6432Node\CLSID\{…}`, `HKCU\Software\Classes\Mailgrove.OutlookAddin`, `HKCU\Software\Microsoft\Office\Outlook\Addins\Mailgrove.OutlookAddin` and `HKCU\Software\Classes\mailgrove` return "not found".
 
 If there are problems: read the log, run `status`, check whether `File: … (MISSING)` appears, and whether an entry under `HKCU\Software\Microsoft\Office\16.0\Outlook\Resiliency\DisabledItems` has disabled the add-in (delete the entry and set `LoadBehavior` to 3).
 
@@ -382,6 +410,11 @@ dotnet test tests\Mailgrove.OutlookAddin.Tests
 - `TaskPaneConsumerComTests` (brief A1): the Office type library, `QueryInterface`/vtable call on the COM wrapper, IDispatch name resolution of the ribbon callbacks.
 - `AddinLanguageTests`: reading `ui.language`, the setting wins over Office, "system" follows the Office UI language, an application that does not answer never throws.
 - `PaneScreenshotTests` writes the offscreen images to `%TEMP%\mailgrove-pane-shots` (or `MAILGROVE_PANE_SHOTS`); the images in `tests\Mailgrove.OutlookAddin.Tests\screenshots\` are a state of that (invented test data).
+- `PaneGalleryTests` renders every state (four themes, both languages, three widths, 100 to 200 %) when `MAILGROVE_PANE_GALLERY` names a folder; otherwise it does nothing.
+- `PaneThemeTests` checks the contrast of every text (at least 4.5:1), the theme change of an open pane, and that opening, closing and theme changes lose no GDI, USER or kernel handles.
+- `PaneJumpOnDemandTests`: typing, results and filters never move Outlook; click, arrow keys and Enter do (real window messages). `PaneBrandTests`: the logo beside the search box in every state and theme, no second logo, no overlap at 300 px and at 200 %, and high contrast.
+- `ProcessWideCollection` holds the test classes that show windows, change the language of the process or count its handles. They run one after another, after the parallel tests. A new test class of that kind belongs there too: a window activated by another test takes the keyboard focus away. A window of another program that comes to the front during the run can still do that.
+- `SampleMailbox` holds the invented mails of the gallery and writes the Outlook side of them as `postfach.tsv` for montages, so that both sides show the same mails.
 - Agent command `preview`: `tests\Mailgrove.Engine.Tests\PreviewCommandTests.cs`.
 - Untested without an Outlook restart: that Office itself calls `CTPFactoryAvailable` and `CreateCTP` returns a real pane, visibility and icons of the new ribbon (tab, toggle, logo), width in a real pane. Untested without classic Outlook at all: loading by Outlook, real Outlook COM objects (`ComMailItemData` is checked only against fakes with the same object shape), Exchange resolution against a real server, load time, Outlook security prompts.
 

@@ -14,7 +14,7 @@ namespace Mailgrove.Index;
 /// Notes: a message has one "primary" location (the first one added, kept in <c>messages</c>) plus any number of
 /// rows in <c>locations</c>. Hits report the primary envelope; account/folder filters match any location.
 /// </summary>
-public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFeatures, IIndexRecovery
+public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFeatures, IIndexRecovery, IDuplicateLookup
 {
     private const int SchemaVersion = 1;
     /// <summary>Upper bound on indexed body characters per message (keeps the index small for mail with huge text parts).</summary>
@@ -464,6 +464,78 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
             using var cmd = c.CreateCommand();
             cmd.CommandText = "SELECT 1 FROM messages WHERE sha256 = $sha LIMIT 1";
             cmd.Parameters.AddWithValue("$sha", sha256);
+            return cmd.ExecuteScalar() != null;
+        }, ct);
+    }
+
+    /// <summary>Some senders give every message the same id; more candidates than this are not worth comparing.</summary>
+    private const int MaxSimilar = 200;
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<string>> FindSimilarAsync(string? messageId, DateTimeOffset? date, string subject, long size, CancellationToken ct)
+    {
+        ThrowIfDisposed();
+        ct.ThrowIfCancellationRequested();
+        return Task.Run<IReadOnlyList<string>>(() =>
+        {
+            // Sources write the id with or without the angle brackets.
+            var bare = (messageId ?? "").Trim().Trim('<', '>').Trim();
+            if (bare.Length == 0 && date is null) return [];
+            using var c = Open();
+            using var cmd = c.CreateCommand();
+            if (bare.Length > 0)
+            {
+                cmd.CommandText = "SELECT sha256 FROM messages WHERE message_id IN ($bare, '<' || $bare || '>')";
+                cmd.Parameters.AddWithValue("$bare", bare);
+            }
+            else
+            {
+                // The row id begins with the date, so one second is a short range of the table itself.
+                var second = DateSeconds(date);
+                cmd.CommandText = "SELECT sha256 FROM messages WHERE id >= $lo AND id < $hi AND date = $date AND subject = $subject AND COALESCE(message_id, '') = ''";
+                cmd.Parameters.AddWithValue("$lo", second << IdDateShift);
+                cmd.Parameters.AddWithValue("$hi", (second + 1) << IdDateShift);
+                cmd.Parameters.AddWithValue("$date", date!.Value.ToUnixTimeSeconds());
+                cmd.Parameters.AddWithValue("$subject", subject);
+            }
+            cmd.CommandText += " ORDER BY size <> $size, id LIMIT " + MaxSimilar;
+            cmd.Parameters.AddWithValue("$size", size);
+            using var r = cmd.ExecuteReader();
+            var list = new List<string>();
+            while (r.Read()) list.Add(r.GetString(0));
+            return list;
+        }, ct);
+    }
+
+    /// <inheritdoc />
+    public Task<string?> GetItemIdAsync(string sha256, string accountId, string folderPath, CancellationToken ct)
+    {
+        ThrowIfDisposed();
+        ct.ThrowIfCancellationRequested();
+        return Task.Run(() =>
+        {
+            using var c = Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT source_item_id FROM locations WHERE msg_id = (SELECT id FROM messages WHERE sha256 = $sha) AND account_id = $acc AND folder_path = $folder";
+            cmd.Parameters.AddWithValue("$sha", sha256);
+            cmd.Parameters.AddWithValue("$acc", accountId);
+            cmd.Parameters.AddWithValue("$folder", folderPath);
+            return cmd.ExecuteScalar() as string;
+        }, ct);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> IsLocatedInAsync(string sha256, string accountId, CancellationToken ct)
+    {
+        ThrowIfDisposed();
+        ct.ThrowIfCancellationRequested();
+        return Task.Run(() =>
+        {
+            using var c = Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT 1 FROM locations WHERE msg_id = (SELECT id FROM messages WHERE sha256 = $sha) AND account_id = $acc LIMIT 1";
+            cmd.Parameters.AddWithValue("$sha", sha256);
+            cmd.Parameters.AddWithValue("$acc", accountId);
             return cmd.ExecuteScalar() != null;
         }, ct);
     }

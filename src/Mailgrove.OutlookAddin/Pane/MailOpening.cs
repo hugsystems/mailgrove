@@ -236,7 +236,7 @@ namespace Mailgrove.OutlookAddin.Pane
                 {
                     using (var cts = new CancellationTokenSource(AgentArchiveClient.ExtractTimeout + TimeSpan.FromSeconds(5)))
                         await _client.ExtractAsync(hit.Sha256, targetPath, cts.Token).ConfigureAwait(false);
-                    message = "Gespeichert: " + Path.GetFileName(targetPath);
+                    message = Loc.AddinFormat("Open.Saved", Path.GetFileName(targetPath));
                 }
                 catch (ArchiveException ex) { message = ex.Message; error = true; }
                 catch (Exception ex) { _log.Error("Save as failed", ex); message = Loc.AddinFormat("Open.SaveFailed", FirstLine(ex.Message)); error = true; }

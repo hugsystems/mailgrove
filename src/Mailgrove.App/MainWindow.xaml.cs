@@ -55,6 +55,7 @@ public sealed partial class MainWindow : WindowEx
         _onboarding ??= App.GetService<OnboardingViewModel>();
         _onboarding.Closed -= OnOnboardingClosed;
         _onboarding.Closed += OnOnboardingClosed;
+        ViewModel.BeginSetup(_onboarding);
         _onboarding.Reset();
         if (App.StartArgs.ContainsKey("demo")) _onboarding.LocalPath = Services.Fakes.FakeSettingsService.ExampleLocalPath;
         OnboardingHost.Visibility = Visibility.Visible;
@@ -285,6 +286,7 @@ public sealed partial class MainWindow : WindowEx
     private void FocusSearch_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
+        if (!ViewModel.ShowSearch) return;   // during the setup; it would also change the page behind it
         if (Nav.SelectedItem != Nav.MenuItems[0]) Nav.SelectedItem = Nav.MenuItems[0];
         SearchBox.Focus(FocusState.Keyboard);
     }

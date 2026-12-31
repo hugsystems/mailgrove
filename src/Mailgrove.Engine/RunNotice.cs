@@ -17,6 +17,18 @@ public static class RunNotice
         entry.StartsWith(Prefix, StringComparison.Ordinal) || entry.Contains(": " + Prefix, StringComparison.Ordinal) ||
         entry.StartsWith(LegacyPrefix, StringComparison.Ordinal) || entry.Contains(": " + LegacyPrefix, StringComparison.Ordinal);
 
+    /// <summary>The entry without the marker, for a place that says by itself that it is a notice ("account: text" stays "account: text").</summary>
+    public static string TextOf(string entry)
+    {
+        foreach (var marker in new[] { Prefix, LegacyPrefix })
+        {
+            if (entry.StartsWith(marker, StringComparison.Ordinal)) return entry[marker.Length..];
+            var at = entry.IndexOf(": " + marker, StringComparison.Ordinal);
+            if (at >= 0) return entry[..(at + 2)] + entry[(at + 2 + marker.Length)..];
+        }
+        return entry;
+    }
+
     /// <summary>True if the list holds at least one real error.</summary>
     public static bool HasFailures(IEnumerable<string> entries) => entries.Any(e => !IsNotice(e));
 }

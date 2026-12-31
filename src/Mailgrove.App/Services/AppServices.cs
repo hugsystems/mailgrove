@@ -31,6 +31,21 @@ public interface ISettingsService
     Task<string?> RepairScheduleAsync(CancellationToken ct) => Task.FromResult<string?>(null);
 }
 
+/// <summary>The kinds of a run in runs.jsonl and as the phase in status.json that the window tells apart from an archive run.</summary>
+public static class RunKinds
+{
+    public const string Sync = "sync";
+    /// <summary>"mailgrove dedup --apply": hides duplicates that are already in the archive.</summary>
+    public const string Dedup = "dedup";
+    /// <summary>"mailgrove dedup undo": shows them again.</summary>
+    public const string DedupUndo = "dedup-undo";
+
+    public static bool IsDedup(string? kind) => kind is Dedup or DedupUndo;
+
+    /// <summary>An archive run or an import. A refill and a deduplication archive nothing, so they are never "the last run" of the status bar.</summary>
+    public static bool Archives(string? kind) => kind != Sync && !IsDedup(kind);
+}
+
 /// <summary>Snapshot of the archive run state, shown in the status bar and tray.</summary>
 public sealed record RunStatus(bool IsRunning, RunProgress? Progress, RunSummary? LastRun, bool ShareReachable, DateTimeOffset? NextRun);
 

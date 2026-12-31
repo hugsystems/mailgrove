@@ -139,6 +139,10 @@ public sealed class RunCoordinator
 
         // W4 P3: the archive check that follows a scheduled run (sample or full as the planner says). Same lock, so never together with an archive run.
         var extra = new List<string>();
+        // A completed import does not run again by itself, so the user is told which file to import once more.
+        foreach (var import in report.OpenImports)
+            extra.Add(RunNotice.Make(Loc.Plural("Run.ImportRecheck", import.Emails, _settings.Imports.FirstOrDefault(i => SourceMap.FileNameOf(i.Id) == import.Account)?.DisplayName
+                                                                                   ?? _settings.Accounts.FirstOrDefault(a => SourceMap.FileNameOf(a.Id) == import.Account)?.DisplayName ?? import.Account)));
         if (deleteBlockedByCheck) extra.Add(RunNotice.Make(verifyBlock!));
         if (!report.Cancelled && !ct.IsCancellationRequested && request.Scheduled && !request.DryRunDelete && request.AccountId is null && _verifyView is not null)
             extra.AddRange(await RunVerificationAsync(running, ct));
@@ -216,7 +220,7 @@ public sealed class RunCoordinator
         try
         {
             var result = await new ScheduledVerification(_settings, _verifyView!, _clock, _log)
-                .RunAsync(new Progress<string>(name => _status.Write(running with { Phase = "Verify", CurrentAccountId = name })), ct);
+                .RunAsync(new InlineProgress<string>(name => _status.Write(running with { Phase = "Verify", CurrentAccountId = name })), ct);
             var lines = new List<string>(result.NotSaved);
             foreach (var t in result.Targets)
             {

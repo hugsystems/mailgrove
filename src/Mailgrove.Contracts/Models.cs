@@ -141,8 +141,9 @@ public sealed record RunProgress(string AccountId, string Phase, long Processed,
 
 /// <summary><paramref name="WouldDelete"/>: messages a dry run (probe) would have deleted from the source; 0 for real runs.</summary>
 /// <remarks>
-/// <paramref name="Kind"/> is "run" (archive run), "import-pst" or "sync" (storage fill-up, S2). For "sync" <paramref name="Added"/> is the
+/// <paramref name="Kind"/> is "run" (archive run), "import-pst", "dedup", "dedup-undo" or "sync" (storage fill-up, S2). For "sync" <paramref name="Added"/> is the
 /// number of messages copied to <paramref name="Target"/> (storage id), <paramref name="Packs"/> and <paramref name="Bytes"/> what was copied.
+/// "dedup" and "dedup-undo" archive nothing: <paramref name="Duplicates"/> is the number of emails that were hidden, or shown again.
 /// </remarks>
 public sealed record RunSummary(DateTimeOffset Started, DateTimeOffset Finished, long Added, long Duplicates, long Deleted, IReadOnlyList<string> Errors, long WouldDelete = 0,
     string Kind = "run", long Packs = 0, long Bytes = 0, string? Target = null);

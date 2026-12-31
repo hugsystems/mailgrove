@@ -5,7 +5,7 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="Err.AgentError" xml:space="preserve"><value>Search failed (code {0}). Details are in the log.</value></data>
-  <data name="Err.AgentMissing" xml:space="preserve"><value>Mailgrove's search part is missing. Reinstall or update Mailgrove.</value></data>
+  <data name="Err.AgentMissing" xml:space="preserve"><value>Mailgrove's search component is missing. Reinstall or update Mailgrove.</value></data>
   <data name="Err.AgentStart" xml:space="preserve"><value>The search component could not be started: {0}</value></data>
   <data name="Err.BadAnswer" xml:space="preserve"><value>The search component did not return a valid answer (exit {0})</value></data>
   <data name="Err.IndexMissing" xml:space="preserve"><value>The search index does not exist yet. Open Mailgrove and start an archive run.</value></data>
@@ -41,18 +41,16 @@
   <data name="Open.Extract" xml:space="preserve"><value>The email could not be retrieved from the archive: {0}</value></data>
   <data name="Open.Failed" xml:space="preserve"><value>The email could not be opened.</value></data>
   <data name="Open.Opened" xml:space="preserve"><value>Opened: {0}</value></data>
-  <data name="Open.Opening" xml:space="preserve"><value>Opening "{0}" …</value></data>
+  <data name="Open.Opening" xml:space="preserve"><value>Opening "{0}"…</value></data>
   <data name="Open.OutlookFailed" xml:space="preserve"><value>Outlook could not open the email: {0}</value></data>
   <data name="Open.SaveFailed" xml:space="preserve"><value>Saving failed: {0}</value></data>
-  <data name="Open.Saving" xml:space="preserve"><value>Saving …</value></data>
+  <data name="Open.Saving" xml:space="preserve"><value>Saving…</value></data>
   <data name="Pane.Account" xml:space="preserve"><value>Account</value></data>
   <data name="Pane.AllAccounts" xml:space="preserve"><value>All accounts</value></data>
   <data name="Pane.AnyPeriod" xml:space="preserve"><value>Any time</value></data>
   <data name="Pane.Attachments" xml:space="preserve"><value>Attachments</value></data>
   <data name="Pane.BodyName" xml:space="preserve"><value>Email text</value></data>
   <data name="Pane.Cc" xml:space="preserve"><value>Cc</value></data>
-  <data name="Pane.Date" xml:space="preserve"><value>Date</value></data>
-  <data name="Pane.From" xml:space="preserve"><value>From</value></data>
   <data name="Pane.HeaderAccessible" xml:space="preserve"><value>{0}, from {1}</value></data>
   <data name="Pane.Hits" xml:space="preserve"><value>{0} results</value></data>
   <data name="Pane.IdleHint" xml:space="preserve"><value>To narrow the search, use from:name, subject:word, body:word, attachment:file.pdf, folder:Inbox, after:2026-01-01, before:2026-03-31 or has:attachment.</value></data>
@@ -69,31 +67,38 @@
   <data name="Pane.PeriodName" xml:space="preserve"><value>Time period</value></data>
   <data name="Pane.PreviewCut" xml:space="preserve"><value>[… Preview shortened. Double-click the result to open the whole email.]</value></data>
   <data name="Pane.PreviewFailed" xml:space="preserve"><value>The preview failed: {0}</value></data>
-  <data name="Pane.PreviewLoading" xml:space="preserve"><value>Loading preview …</value></data>
+  <data name="Pane.PreviewLoading" xml:space="preserve"><value>Loading preview…</value></data>
   <data name="Pane.SearchFailed" xml:space="preserve"><value>The search failed: {0}</value></data>
-  <data name="Pane.SearchPlaceholder" xml:space="preserve"><value>Search Mailgrove …</value></data>
+  <data name="Pane.SearchPlaceholder" xml:space="preserve"><value>Search Mailgrove</value></data>
   <data name="Pane.SearchTermName" xml:space="preserve"><value>Search term</value></data>
-  <data name="Pane.Searching" xml:space="preserve"><value>Searching …</value></data>
+  <data name="Pane.Searching" xml:space="preserve"><value>Searching…</value></data>
   <data name="Pane.SelectToPreview" xml:space="preserve"><value>Select an email to see its preview.</value></data>
-  <data name="Pane.StatusName" xml:space="preserve"><value>Status</value></data>
   <data name="Pane.ThisYear" xml:space="preserve"><value>This year</value></data>
   <data name="Pane.To" xml:space="preserve"><value>To</value></data>
   <data name="Pane.WithAttachment" xml:space="preserve"><value>With attachment</value></data>
-  <data name="Pane.Yesterday" xml:space="preserve"><value>Yesterday</value></data>
   <data name="Ribbon.Conversation" xml:space="preserve"><value>Conversation</value></data>
-  <data name="Ribbon.MailGroup" xml:space="preserve"><value>Selected email</value></data>
-  <data name="Ribbon.MenuConversation" xml:space="preserve"><value>Search Mailgrove: conversation</value></data>
-  <data name="Ribbon.MenuSender" xml:space="preserve"><value>Search Mailgrove: sender</value></data>
-  <data name="Ribbon.MenuSubject" xml:space="preserve"><value>Search Mailgrove: subject</value></data>
+  <data name="Ribbon.MailGroup" xml:space="preserve"><value>Find related emails</value></data>
   <data name="Ribbon.Open" xml:space="preserve"><value>Open Mailgrove</value></data>
-  <data name="Ribbon.OpenScreentip" xml:space="preserve"><value>Opens the Mailgrove app with your whole archive.</value></data>
+  <data name="Ribbon.OpenScreentip" xml:space="preserve"><value>Open Mailgrove</value></data>
   <data name="Ribbon.Sender" xml:space="preserve"><value>Sender</value></data>
   <data name="Ribbon.Subject" xml:space="preserve"><value>Subject</value></data>
   <data name="Ribbon.Toggle" xml:space="preserve"><value>Mailgrove search</value></data>
   <data name="Ribbon.ToggleScreentip" xml:space="preserve"><value>Show or hide Mailgrove search</value></data>
-  <data name="Ribbon.ToggleSupertip" xml:space="preserve"><value>Shows or hides the Mailgrove pane on the right. Start typing and the results appear at once, with a preview.</value></data>
+  <data name="Ribbon.ToggleSupertip" xml:space="preserve"><value>Shows or hides the Mailgrove pane on the right. Start typing and the results appear at once. Click a result to see the email.</value></data>
   <data name="Save.FilterEml" xml:space="preserve"><value>Email (*.eml)|*.eml|All files (*.*)|*.*</value></data>
   <data name="Save.FilterMsg" xml:space="preserve"><value>Outlook message (*.msg)|*.msg|All files (*.*)|*.*</value></data>
   <data name="Save.Title" xml:space="preserve"><value>Save email as file</value></data>
   <data name="Pane.OutlookFailed" xml:space="preserve"><value>Outlook couldn't show this email. Double-click to open the archived copy.</value></data>
+  <data name="Open.Saved" xml:space="preserve"><value>Saved: {0}</value></data>
+  <data name="Pane.FilterOn" xml:space="preserve"><value>Turn on</value></data>
+  <data name="Pane.FilterOff" xml:space="preserve"><value>Turn off</value></data>
+  <data name="Pane.MoreAttachments" xml:space="preserve"><value>{0} more</value></data>
+  <data name="Ribbon.OpenSupertip" xml:space="preserve"><value>Opens the Mailgrove app with your whole archive.</value></data>
+  <data name="Ribbon.SenderScreentip" xml:space="preserve"><value>Emails from this sender</value></data>
+  <data name="Ribbon.SenderSupertip" xml:space="preserve"><value>Searches your Mailgrove archive for all emails from the sender of the selected email.</value></data>
+  <data name="Ribbon.SubjectScreentip" xml:space="preserve"><value>Emails with this subject</value></data>
+  <data name="Ribbon.SubjectSupertip" xml:space="preserve"><value>Searches your Mailgrove archive for the subject of the selected email, without RE: and FW:.</value></data>
+  <data name="Ribbon.ConversationScreentip" xml:space="preserve"><value>Emails in this conversation</value></data>
+  <data name="Ribbon.ConversationSupertip" xml:space="preserve"><value>Searches your Mailgrove archive for the conversation of the selected email.</value></data>
+  <data name="Ribbon.Menu" xml:space="preserve"><value>Search Mailgrove</value></data>
 </root>

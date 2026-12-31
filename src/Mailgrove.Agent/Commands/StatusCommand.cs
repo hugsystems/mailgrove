@@ -23,11 +23,11 @@ namespace Mailgrove.Agent
             {
                 output.WriteLine(Loc.Format("Cli.State", status.State));
                 if (status.State == RunState.Running)
-                    output.WriteLine("  " + Loc.Format("Cli.Running", status.CurrentAccountId, status.Phase, status.Processed));
+                    output.WriteLine("  " + RunningText(status));
                 output.WriteLine("  " + Loc.Format("Cli.LastSuccess", Fmt(status.LastSuccessAt)));
                 output.WriteLine("  " + Loc.Format("Cli.NextRun", Fmt(status.NextRunAt)));
                 output.WriteLine("  " + Loc.Format("Cli.Reachable", status.ShareReachable is { } b ? (b ? Loc.Get("Cli.Yes") : Loc.Get("Cli.No")) : Loc.Get("Cli.Unknown")));
-                foreach (var e in status.Errors.Take(5)) output.WriteLine("  " + Loc.Format("Cli.Error", e));
+                foreach (var e in status.Errors.OrderBy(RunNotice.IsNotice).Take(5)) output.WriteLine("  " + EntryLine(e));   // errors first
             }
 
             long? unique = null;
@@ -63,11 +63,17 @@ namespace Mailgrove.Agent
             if (history.Count > 0) output.WriteLine(Loc.Get("Cli.LastRuns"));
             foreach (var h in history)
             {
-                output.WriteLine(h.Kind == "sync"
-                    ? $"  {Fmt(h.Started)}  {h.State}  " + Loc.Format("Cli.HistorySync", h.Target is null ? "" : " → " + h.Target, Plural((int)h.Packs, "Unit.File"), Plural((int)h.Added, "Unit.Mail"), h.Errors.Count)
-                    : $"  {Fmt(h.Started)}  {h.State}  " + Loc.Format("Cli.HistoryRun", h.Added, h.Duplicates, h.Deleted, h.Errors.Count));
+                output.WriteLine($"  {Fmt(h.Started)}  {h.State}  {Commands.RunsListCommand.RunText(h)}");
             }
             return 0;
+        }
+
+        /// <summary>A deduplication works on the whole archive and counts bytes (journal entries while it reads, without a total): then only the share says something.</summary>
+        internal static string RunningText(RunStatus status)
+        {
+            if (status.Phase is not ("dedup" or "dedup-undo")) return Loc.Format("Cli.Running", status.CurrentAccountId, status.Phase, status.Processed);
+            var text = status.Phase == "dedup-undo" ? Loc.Get("Cli.RunningDedupUndo") : status.CurrentItem == "apply" ? Loc.Get("Cli.RunningDedupApply") : Loc.Get("Cli.RunningDedupFind");
+            return status.Total is > 0 and var total ? $"{text}: {Math.Min(100, status.Processed * 100.0 / total).ToString("0", Loc.Culture)} %" : text;
         }
 
         internal static string CopyStateText(TargetCopyState s) => StateEntry(s);

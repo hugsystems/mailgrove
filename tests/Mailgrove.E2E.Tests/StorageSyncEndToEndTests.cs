@@ -92,7 +92,7 @@ public sealed class StorageSyncEndToEndTests(ITestOutputHelper output)
             // ---- 4. sync, cancelled in the middle
             var psi = AgentCli.StartInfo(dataDir, "sync", "--storage", "drittes");
             psi.Environment["MAILGROVE_SYNC_PACK_DELAY_MS"] = "700";       // makes the cancel reproducible
-            using (var p = Process.Start(psi)!)
+            using (var p = AgentCli.Start(psi))
             {
                 var stdout = p.StandardOutput.ReadToEndAsync();
                 var stderr = p.StandardError.ReadToEndAsync();
@@ -117,6 +117,7 @@ public sealed class StorageSyncEndToEndTests(ITestOutputHelper output)
 
             // ---- 5. sync again: only the rest
             var again = await AgentCli.RunAsync(dataDir, "sync", "--storage", "drittes");
+            Assert.True(again.ExitCode == 0, $"exit {again.ExitCode}\n{again.All}");   // before anything is looked for in the output: an agent that was ended has none
             var rest = (int)again.Number(@"(\d+) of \d+ archive files copied");
             Step($"5. sync again: exit {again.ExitCode}, copied {rest} archive files (expected {total - copiedFirst})");
             Assert.True(again.ExitCode == 0, again.All);

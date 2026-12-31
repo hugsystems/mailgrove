@@ -39,11 +39,15 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
 
     /// <summary>A session on a given MAPI namespace: the tests pass a late-bound fake, so the real code runs without Outlook.</summary>
     /// <param name="timeout">Time limit per call (default: the one of <see cref="StaThread"/>).</param>
-    internal OutlookComSession(object nameSpace, TimeSpan? timeout = null)
+    /// <param name="dates">How dates are written in filters (default: the region settings of Windows).</param>
+    internal OutlookComSession(object nameSpace, TimeSpan? timeout = null, WindowsDateFormat? dates = null)
     {
+        _dates = dates;
         _sta = timeout is { } limit ? new StaThread("Mailgrove.OutlookCom") { DefaultTimeout = limit } : new StaThread("Mailgrove.OutlookCom");
         _namespace = nameSpace;
     }
+
+    private readonly WindowsDateFormat? _dates;
 
     public OutlookComSession()
     {
@@ -356,7 +360,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
 
     public IOutlookItemCursor GetItems(OutlookStoreInfo store, OutlookFolderInfo folder, DateTimeOffset? receivedFrom, DateTimeOffset? receivedBefore)
     {
-        var filter = OutlookRestrictFilter.Build(receivedFrom, receivedBefore);
+        var filter = OutlookRestrictFilter.Build(receivedFrom, receivedBefore, _dates ?? WindowsDateFormat.OfUser());
         return Sta(Step("Step.RestrictFolder", folder.Path), () =>
         {
             dynamic f = _namespace!.GetFolderFromID(folder.FolderId, store.StoreId);

@@ -239,28 +239,31 @@ public sealed class OutlookComSourceLiveTests(StoreFixture fx, ITestOutputHelper
 
     // ---- A6: undated items ----------------------------------------------------------------------------------------
 
+    /// <summary>Since 1.2.3 an item without a receive date is archived once, with its sent date or else its creation date. Only real drafts (never sent) are counted and left out; these two are none.</summary>
     [LiveFact]
-    public async Task A6_UndatedItems_AreCounted_NotArchived_AndDoNotPoisonTheCursor()
+    public async Task A6_UndatedItems_AreArchivedOnce_WithAReplacementDate_AndDoNotPoisonTheCursor()
     {
         var undatedId = fx.Seeded["Undatiert A"];
         Assert.True(fx.Store!.ReceivedTimeOf(undatedId).Year >= 4000, "Outlook meldet für Elemente ohne Zustellzeit Jahr 4501");
 
         using var source = new OutlookComMailSource(Account());
         var items = await ReadAll(source, null);
-        Assert.DoesNotContain(items, i => i.Envelope.Subject.StartsWith("Undatiert"));
+        var undated = items.Select(i => i.Envelope).Where(e => e.Subject.StartsWith("Undatiert")).ToList();
+        foreach (var e in undated) output.WriteLine($"{e.Subject}: {e.Date:o}");
+        Assert.Equal(["Undatiert A", "Undatiert B"], undated.Select(e => e.Subject).Order());
+        Assert.All(undated, e => Assert.InRange(e.Date!.Value.Year, 2000, 3999));   // not year 4501
         Assert.Contains(items, i => i.Envelope.Subject == "Datiert: Entwurf-Mail");
 
-        var note = Assert.Single(((ISourceNotes)source).Notes);
-        output.WriteLine("Hinweis: " + note);
-        Assert.Contains("2 Outlook items", note);
-        Assert.Contains("Entwürfe (2)", note);
+        foreach (var note in ((ISourceNotes)source).Notes) output.WriteLine("Hinweis: " + note);
+        Assert.DoesNotContain(((ISourceNotes)source).Notes, n => n.Contains("not archived"));
 
-        // A later mail in the same folder is still found (cursor not pushed to year 4501).
+        // A later mail in the same folder is still found (cursor not pushed to year 4501), and the undated ones are not handed out again.
         var cursor = source.CurrentCursor;
         fx.Store.AddMail("Entwürfe", Mail("Datiert: später", fx.Now.AddDays(-2)));
         using var again = new OutlookComMailSource(Account());
         var next = await ReadAll(again, cursor);
         Assert.Contains(next, i => i.Envelope.Subject == "Datiert: später");
+        Assert.DoesNotContain(next, i => i.Envelope.Subject.StartsWith("Undatiert"));
     }
 
     // ---- A7: deleting ---------------------------------------------------------------------------------------------

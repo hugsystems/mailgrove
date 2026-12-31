@@ -260,7 +260,7 @@ public sealed class ArchiveEndToEndTests(ITestOutputHelper output)
             var bInboxBefore = (await gm.FolderCountsAsync(GreenMail.UserB))["INBOX"];
             settingsFile.Save(Settings(delete: true, packTarget: 2L * 1024 * 1024));    // small packs: the run uploads continuously
             var psi = AgentCli.StartInfo(dataDir, "run");
-            using var running = Process.Start(psi)!;
+            using var running = AgentCli.Start(psi);
             var stdoutTask = running.StandardOutput.ReadToEndAsync();
             var stderrTask = running.StandardError.ReadToEndAsync();
             var started = Stopwatch.StartNew();
@@ -409,7 +409,7 @@ public sealed class ArchiveEndToEndTests(ITestOutputHelper output)
             await gm.AppendAsync(GreenMail.UserB, bulk2);
             var bInboxBefore2 = (await gm.FolderCountsAsync(GreenMail.UserB))["INBOX"];
             settingsFile.Save(Settings(delete: true, packTarget: 2L * 1024 * 1024, storages: two));
-            using var running2 = Process.Start(AgentCli.StartInfo(dataDir, "run"))!;
+            using var running2 = AgentCli.Start(AgentCli.StartInfo(dataDir, "run"));
             var out2 = running2.StandardOutput.ReadToEndAsync();
             var err2 = running2.StandardError.ReadToEndAsync();
             var started2 = Stopwatch.StartNew();

@@ -17,6 +17,7 @@ One word per thing, in the UI, the CLI, the logs and the docs. The English colum
 | required / optional | Pflicht / Optional | Setting of a storage location. An email counts as safely archived only when it is on all required locations. Deleting from the source needs at least one required location. |
 | refill | Nachfüllen | Copy the archive files that a storage location is missing. Button *Refill now* / *Jetzt nachfüllen*. The UI never says "sync". The CLI command is still `sync`. |
 | run | Lauf | One pass that archives new emails. *Archive run* / *Archivlauf* when the context needs it. Page *Runs* / *Läufe*. |
+| duplicate, hide duplicates | Duplikat, Duplikate ausblenden | The same email stored more than once. *Hidden* / *ausgeblendet*: the copy no longer shows, but its archive file stays and `dedup undo` shows it again. Never "deleted" or "removed". |
 | scheduled run | Geplanter Lauf | A run started by the Windows task. |
 | source | Quelle | Where emails come from (IMAP account, Outlook, PST file). |
 | account | Konto | A mailbox that Mailgrove archives. |

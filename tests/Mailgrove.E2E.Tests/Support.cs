@@ -318,7 +318,7 @@ internal static class AgentCli
 
     public static async Task<AgentResult> RunAsync(string dataDir, params string[] args)
     {
-        using var p = Process.Start(StartInfo(dataDir, args))!;
+        using var p = Start(StartInfo(dataDir, args));
         var (o, e) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
         if (!p.WaitForExit(TimeSpan.FromMinutes(5)))
         {
@@ -331,12 +331,37 @@ internal static class AgentCli
     public static async Task<long> SearchCountAsync(string dataDir, string query) =>
         (await RunAsync(dataDir, "search", query)).Number(@"(\d+) results in");
 
-    public static Process[] Running() => Process.GetProcessesByName("Mailgrove.Agent");
+    private static readonly List<(int Id, DateTime StartTime)> Started = [];
+
+    /// <summary>Starts an agent and remembers it. Every agent of these tests is started here.</summary>
+    public static Process Start(ProcessStartInfo info)
+    {
+        var p = Process.Start(info)!;
+        try { lock (Started) Started.Add((p.Id, p.StartTime)); }
+        catch (InvalidOperationException) { /* it has ended already */ }
+        return p;
+    }
+
+    /// <summary>
+    /// The agents that this test run has started and that still run. Never one of somebody else: the PC can run the agent of the user, or those of another test run, and the tests end what is in
+    /// this list. A number that Windows has given to another process since does not count (the time of the start is another one).
+    /// </summary>
+    public static Process[] Running()
+    {
+        lock (Started)
+            return Started.Select(s =>
+            {
+                try { return Process.GetProcessById(s.Id) is { HasExited: false } p && p.StartTime == s.StartTime ? p : null; }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
+            }).OfType<Process>().ToArray();
+    }
 }
 
 /// <summary>Chooses the archive "share": the SMB admin share over loopback if it works without changing the system, else a local folder.</summary>
 internal static class ShareChooser
 {
+    private const string Prefix = "mailgrove-e2e-share";
+
     public static (string Path, bool Smb, string Note) Choose(string localFallbackRoot)
     {
         var scratch = Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar);
@@ -344,10 +369,12 @@ internal static class ShareChooser
         {
             if (Directory.Exists(scratch) && Path.GetPathRoot(scratch) is { Length: 3 } root && root[1] == ':')
             {
-                var unc = $@"\\localhost\{root[0]}$\{scratch[3..]}\mailgrove-e2e-share";
-                // Leftovers of an earlier run (kept for screenshots, or aborted) would contaminate this run: our own folders, delete them.
-                foreach (var stale in new[] { unc, unc + "-weg", unc + "-probe-moved" })
-                    if (Directory.Exists(stale)) Directory.Delete(stale, true);
+                // Every run has a folder of its own. A common one was deleted by the next run as a leftover, also while another one was still working in it.
+                var parent = $@"\\localhost\{root[0]}$\{scratch[3..]}";
+                var unc = $@"{parent}\{Prefix}-{Guid.NewGuid().ToString("N")[..8]}";
+                // Leftovers of our own (kept for screenshots, or aborted), when no run can be using them any more.
+                foreach (var stale in Directory.GetDirectories(parent, Prefix + "*").Where(d => DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d) > TimeSpan.FromDays(2)))
+                    try { Directory.Delete(stale, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 // Prove: create folder, write + rename + delete a file, rename the folder itself (needed for the "share gone" step).
                 Directory.CreateDirectory(unc);
                 var probe = Path.Combine(unc, "probe.tmp");

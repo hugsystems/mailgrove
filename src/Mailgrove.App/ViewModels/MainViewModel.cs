@@ -13,6 +13,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ISettingsService _settings;
     private readonly IStorageService _storage;
     private readonly IArchiveCountsReader? _counts;
+    private readonly RecoveryBannersViewModel? _banners;
     private readonly UiContext _ui = new();
     private readonly System.Threading.Timer _storageTimer;
     private bool _storageKnown;
@@ -20,16 +21,22 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly System.Threading.Timer? _queueTimer;
 
     public MainViewModel(IRunService run, ArchiveViewModel archive, ISettingsService settings, IStorageService storage, IArchiveCountsReader? counts = null,
-        ImportQueueViewModel? importQueue = null)
+        ImportQueueViewModel? importQueue = null, RecoveryBannersViewModel? banners = null)
     {
         _counts = counts;
         ImportQueue = importQueue;
         _run = run;
         _settings = settings;
         _storage = storage;
+        _banners = banners;
         Archive = archive;
         _run.StatusChanged += (_, s) => _ui.Post(() => Apply(s));
         _settings.Changed += (_, _) => { _ = RefreshStorageAsync(); _ui.Post(RefreshSchedule); };
+        if (_banners is not null)
+            _banners.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(RecoveryBannersViewModel.ShowDeletePaused) or nameof(RecoveryBannersViewModel.ShowSettingsDamaged)) StatusText = ComposeStatus();
+            };
         ScheduleWarning = _settings.ScheduleProblem ?? "";
         Apply(_run.Status);
         RefreshCounts();
@@ -47,6 +54,19 @@ public sealed partial class MainViewModel : ObservableObject
             importQueue.EnsureWorker();
         }
     }
+
+    /// <summary>Search box, "Advanced" and Ctrl+F: not during the setup, where there is nothing to search and the archive is covered.</summary>
+    [ObservableProperty] private bool _showSearch = true;
+
+    /// <summary>The setup opens (first start, or again from the settings): no search until it is finished or skipped.</summary>
+    public void BeginSetup(OnboardingViewModel setup)
+    {
+        setup.Closed -= OnSetupClosed;   // the window reuses one view model for every run of the setup
+        setup.Closed += OnSetupClosed;
+        ShowSearch = false;
+    }
+
+    private void OnSetupClosed(object? sender, OnboardingResult result) => ShowSearch = true;
 
     /// <summary>The queue of the background imports; null in tests that do not need it.</summary>
     public ImportQueueViewModel? ImportQueue { get; }
@@ -83,13 +103,28 @@ public sealed partial class MainViewModel : ObservableObject
         "Enumerate" => L10n.Get("Phase.Enumerate"), "Flush" => L10n.Get("Phase.Flush"), "Delete" => L10n.Get("Phase.Delete"), _ => phase,
     };
 
+    /// <summary>
+    /// "Hiding duplicates: 38 %". The engine writes the step into the current item and counts bytes there (journal entries while it reads, without a
+    /// total), so the text shows a share and never a number of emails.
+    /// </summary>
+    private static string DedupProgressText(Mailgrove.Contracts.RunProgress p)
+    {
+        var text = L10n.Get(p.Phase == RunKinds.DedupUndo ? "Main.DedupUndo" : p.CurrentItem == "apply" ? "Main.DedupApply" : "Main.DedupFind");
+        return p.Total is > 0 ? text + ": " + Percent(p) : text;
+    }
+
+    private static string Percent(Mailgrove.Contracts.RunProgress p) =>
+        (100.0 * p.Processed / p.Total!.Value).ToString("0", Mailgrove.Localization.Loc.Culture) + " %";
+
     /// <summary>The warnings come first, the one about the schedule before the others: the status bar cuts the text off at its end, next to a running import quite early.</summary>
     private string ComposeStatus()
     {
         var check = CheckWarning();
         var archive = ArchiveWarning();
-        HasStatusWarning = HasScheduleWarning || check.Length > 0 || archive.Length > 0 || ImportQueue?.IsDamaged == true;
-        return string.Join(" · ", new[] { ScheduleWarning, check, archive, LastRunText, NewMailsText, ArchiveCountText, ShareText }.Where(x => x.Length > 0));
+        var recovery = RecoveryWarning(check.Length > 0);
+        HasStatusWarning = HasScheduleWarning || check.Length > 0 || archive.Length > 0 || ImportQueue?.IsDamaged == true
+                           || _banners is { ShowDeletePaused: true } or { ShowSettingsDamaged: true };
+        return string.Join(" · ", new[] { ScheduleWarning, check, recovery, archive, LastRunText, NewMailsText, ArchiveCountText, ShareText }.Where(x => x.Length > 0));
     }
 
     /// <summary>
@@ -113,13 +148,20 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
     }
 
+    /// <summary>The short form of the banners above the archive, so the sign in the status bar and the tray says what it means. A failed check already says that deleting is paused.</summary>
+    private string RecoveryWarning(bool checkFailed) => string.Join(" · ", new[]
+    {
+        _banners?.ShowSettingsDamaged == true ? L10n.Get("Main.SettingsDamaged") : "",
+        _banners?.ShowDeletePaused == true && !checkFailed ? L10n.Get("Main.DeletePaused") : "",
+    }.Where(x => x.Length > 0));
+
     /// <summary>The archive was replaced or restored: the search can still show emails that only the old one holds.</summary>
     private string ArchiveWarning() => Mailgrove.Engine.ArchiveChangeNotice.Read(_settings.Current.LocalDataDir) is not null ? L10n.Get("Main.ArchiveChanged") : "";
 
     public ArchiveViewModel Archive { get; }
 
     [ObservableProperty] private string _statusText = "";
-    /// <summary>The status text holds a warning (schedule, archive check, replaced archive) or the import queue was damaged: the status bar shows the warning sign instead of the green tick.</summary>
+    /// <summary>The status text holds a warning (schedule, archive check, damaged settings, paused deleting, replaced archive) or the import queue was damaged: the status bar shows the warning sign instead of the green tick.</summary>
     [ObservableProperty] private bool _hasStatusWarning;
     [ObservableProperty] private bool _isRunning;
     [ObservableProperty] private bool _isProgressIndeterminate;
@@ -185,8 +227,8 @@ public sealed partial class MainViewModel : ObservableObject
             IsProgressIndeterminate = p.Total is null or 0;
             ProgressValue = p.Total is > 0 ? 100.0 * p.Processed / p.Total.Value : 0;
             // A sync reports bytes: "Sync → Office NAS: 38 %".
-            ProgressText = p.Phase == "sync"
-                ? L10n.Format("Main.SyncTo", p.AccountId) + (p.Total is > 0 ? $": {(100.0 * p.Processed / p.Total.Value).ToString("0", Mailgrove.Localization.Loc.Culture)} %" : "")
+            ProgressText = RunKinds.IsDedup(p.Phase) ? DedupProgressText(p)
+                : p.Phase == RunKinds.Sync ? L10n.Format("Main.SyncTo", p.AccountId) + (p.Total is > 0 ? ": " + Percent(p) : "")
                 : $"{p.AccountId}: {PhaseText(p.Phase)} {Formatting.Count(p.Processed)}" + (p.Total is { } t ? " " + L10n.Format("Main.OfTotal", Formatting.Count(t)) : "");
         }
         else if (s.IsRunning)

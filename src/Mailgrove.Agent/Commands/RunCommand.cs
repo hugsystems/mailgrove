@@ -34,8 +34,12 @@ namespace Mailgrove.Agent
             return Report(result, cmd.Flag("dry-run-delete"), cli, "Cli.RunCancelled");
         }
 
+        /// <summary>An entry of a run for people: what the run only wants to say is a note, not an error.</summary>
+        internal static string EntryLine(string entry) =>
+            RunNotice.IsNotice(entry) ? Loc.Format("Cli.Note", RunNotice.TextOf(entry)) : Loc.Format("Cli.Error", entry);
+
         /// <summary>Prints the outcome of a run or import in the text or JSON form and returns the exit code.</summary>
-        internal static int Report(CoordinatorResult result, bool dryRunDelete, CliContext? cli, string cancelledKey)
+        public static int Report(CoordinatorResult result, bool dryRunDelete, CliContext? cli, string cancelledKey)
         {
             var s = result.Report?.Summary;
             switch (result.Outcome)
@@ -70,7 +74,7 @@ namespace Mailgrove.Agent
             {
                 Console.WriteLine(Loc.Format("Cli.RunSummary", s.Added, s.Duplicates, s.Deleted) +
                                   (dryRunDelete ? ", " + Loc.Format("Cli.RunDryDelete", result.Report!.WouldDelete) : ""));
-                foreach (var e in s.Errors) Console.Error.WriteLine(Loc.Format("Cli.Error", e));
+                foreach (var e in s.Errors) Console.Error.WriteLine(EntryLine(e));
             }
             else if (result.Message is not null)
             {
