@@ -22,6 +22,12 @@ public interface IJournalChain
 
     /// <summary>Called before a tombstone ("forget") is written. Throws <see cref="ArchiveLockedException"/> while the retention period of the mail has not ended.</summary>
     void BeforeTombstone(string locationPath, string sha256);
+
+    /// <summary>The same for many messages at once; throws before anything is written if one of them is still locked.</summary>
+    void BeforeTombstones(string locationPath, IReadOnlyCollection<string> sha256)
+    {
+        foreach (var sha in sha256) BeforeTombstone(locationPath, sha);
+    }
 }
 
 /// <summary>The mail may not be removed from the archive yet (GoBD mode: before received date + retention period).</summary>

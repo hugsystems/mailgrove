@@ -21,7 +21,9 @@ internal sealed class FakeOutlook : IDisposable
     /// <summary>One item. <see cref="Delivery"/> is what the store holds (it decides what a Restrict finds); <see cref="Fail"/> is what a read does.</summary>
     internal sealed class Item(string id, DateTime? deliveryUtc)
     {
-        public string Id { get; } = id;
+        public string Id { get; set; } = id;
+        /// <summary>The id it had first; subject, Message-ID and content name it.</summary>
+        public string Name { get; } = id;
         public DateTime? Delivery { get; } = deliveryUtc;
         public int Class { get; set; } = 43;
         public DateTime SentOn { get; set; } = new(2019, 5, 6, 7, 8, 9);
@@ -32,6 +34,8 @@ internal sealed class FakeOutlook : IDisposable
         public bool HasMessageId { get; set; } = true;
         /// <summary>The exported .msg is filled up to this many characters.</summary>
         public int ExportSize { get; set; }
+        /// <summary>What the user has written into the item.</summary>
+        public string Text { get; set; } = "";
         /// <summary>Member name (or "delivery" for the property accessor, "SaveAs", "*" for every member but EntryID and Parent) → the error of a read.</summary>
         public Dictionary<string, Func<Exception>> Fail { get; } = new();
         public Folder Folder { get; set; } = null!;
@@ -57,6 +61,10 @@ internal sealed class FakeOutlook : IDisposable
     public bool UniqueExports { get; set; }
     private int _exports;
     public string? TrashPath { get; set; }
+    /// <summary>Like a PST file (measured with real Outlook): an item gets a new EntryID when it is moved.</summary>
+    public bool NewIdOnMove { get; set; }
+    /// <summary>The region of Windows ("en-US"), by which Outlook reads a date in a filter. Null: the one of this PC.</summary>
+    public string? Region { get; set; }
     /// <summary>GetItemFromID fails with this for an id (null = no error).</summary>
     public Func<string, Exception?>? OpenFails { get; set; }
     /// <summary>GetItemFromID never answers for these ids (until the fake is disposed).</summary>
@@ -94,6 +102,7 @@ internal sealed class FakeOutlook : IDisposable
         item.Folder.Items.Remove(item);
         item.Folder = this[path];
         this[path].Items.Add(item);
+        if (NewIdOnMove) item.Id += "'";
     }
 
     public void Remove(Item item) => item.Folder.Items.Remove(item);
@@ -185,14 +194,25 @@ internal sealed class FakeOutlook : IDisposable
         });
     }
 
-    private static List<Item> Restrict(List<Item> items, string filter)
+    private List<Item> Restrict(List<Item> items, string filter)
     {
         if (filter == OutlookComSession.UndatedFilter) return items.Where(i => i.Delivery is null).ToList();
         DateTime? Bound(string op) => Regex.Match(filter, @"\[ReceivedTime\] " + op + " '([^']+)'") is { Success: true } m
-            ? DateTime.Parse(m.Groups[1].Value, CultureInfo.CurrentCulture).ToUniversalTime() : null;
+            ? ReadDate(m.Groups[1].Value).ToUniversalTime() : null;
         var (from, before) = (Bound(">="), Bound("<"));
         return items.Where(i => i.Delivery is { } d && (from is null || d >= from) && (before is null || d < before)).ToList();
     }
+
+    /// <summary>The date parser of Windows for automation: in the order of the region, and in another one when that makes no date ("12/25/2026" is 25 December everywhere).</summary>
+    private DateTime ReadDate(string text)
+    {
+        var region = Region is null ? 0x0400u : (uint)CultureInfo.GetCultureInfo(Region).LCID;
+        System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(VarDateFromStr(text, region, 0, out var date));
+        return DateTime.SpecifyKind(DateTime.FromOADate(date), DateTimeKind.Local);
+    }
+
+    [System.Runtime.InteropServices.DllImport("oleaut32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int VarDateFromStr(string text, uint lcid, uint flags, out double date);
 
     private object ItemObject(Item item) => new Late(name =>
     {
@@ -201,7 +221,7 @@ internal sealed class FakeOutlook : IDisposable
         {
             "Class" => item.Class,
             "EntryID" => item.Id,
-            "Subject" => "Subject " + item.Id,
+            "Subject" => "Subject " + item.Name,
             "SenderName" => "Alex Meyer",
             "SenderEmailType" => "SMTP",
             "SenderEmailAddress" => "alex.meyer@example.com",
@@ -215,7 +235,7 @@ internal sealed class FakeOutlook : IDisposable
             "SaveAs" => Method(a =>
             {
                 if (item.ErrorOf("SaveAs") is { } saveError) throw saveError;
-                File.WriteAllText((string)a[0]!, ("MSG:" + item.Id + (UniqueExports ? "#" + ++_exports : "")).PadRight(item.ExportSize));
+                File.WriteAllText((string)a[0]!, ("MSG:" + item.Name + item.Text + (UniqueExports ? "#" + ++_exports : "")).PadRight(item.ExportSize));
                 return null;
             }),
             _ => Late.Missing,
@@ -224,7 +244,7 @@ internal sealed class FakeOutlook : IDisposable
 
     private static object? Property(Item item, string tag)
     {
-        if (tag.EndsWith("0x1035001F", StringComparison.Ordinal)) return item.HasMessageId ? "<" + item.Id + "@example.com>" : throw NotFound();
+        if (tag.EndsWith("0x1035001F", StringComparison.Ordinal)) return item.HasMessageId ? "<" + item.Name + "@example.com>" : throw NotFound();
         if (!tag.EndsWith("0x0E060040", StringComparison.Ordinal)) throw NotFound();
         if (item.ErrorOf("delivery") is { } error) throw error;
         return item.Delivery ?? throw NotFound();

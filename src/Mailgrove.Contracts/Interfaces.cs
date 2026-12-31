@@ -30,6 +30,11 @@ public interface IArchiveStore : IAsyncDisposable
     /// <summary>Id of the archive on the share (format.json), or null if the share is unreachable or holds no archive yet.</summary>
     Task<string?> GetArchiveIdAsync(CancellationToken ct);
     Task<Stream> OpenAsync(string sha256, CancellationToken ct);
+    /// <summary>
+    /// Records a further place of a message the archive holds under other bytes (journal event Located, written with the next flush). The default
+    /// is for stores without a journal.
+    /// </summary>
+    Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => Task.CompletedTask;
     Task TombstoneAsync(string sha256, string reason, CancellationToken ct);
     IAsyncEnumerable<JournalEvent> ReadJournalAsync(CancellationToken ct);
     Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct);
@@ -94,6 +99,16 @@ public interface IMailSource
 public interface ISourceNotes
 {
     IReadOnlyList<string> Notes { get; }
+}
+
+/// <summary>
+/// Optional for sources that can come to the end of an enumeration without having seen everything (a folder that cannot be opened, an item that cannot be looked at). A source without it says that
+/// it saw everything when the enumeration ends without an error.
+/// </summary>
+public interface ISourceCoverage
+{
+    /// <summary>The last enumeration, as far as it came, has left out nothing it was asked for. False: something that was not handed out can still be there.</summary>
+    bool SawEverything { get; }
 }
 
 /// <summary>Sources that can remove messages after they are durably archived (Outlook store, optionally IMAP).</summary>

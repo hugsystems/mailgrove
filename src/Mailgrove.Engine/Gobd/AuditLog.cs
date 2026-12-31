@@ -19,6 +19,10 @@ public static class AuditEvents
     public const string GobdOff = "gobdOff";
     public const string Restore = "restore";
     public const string ChainAnchor = "chainAnchor";
+    public const string Dedup = "dedup";
+    /// <summary>Written before the first change of a deduplication, or of undoing one: it is there also when the process is ended before <see cref="Dedup"/> or <see cref="DedupUndo"/>.</summary>
+    public const string DedupStart = "dedupStart";
+    public const string DedupUndo = "dedupUndo";
     /// <summary>A last line without line end (a cut-off write) was found; the entry records the hash of the leftover bytes.</summary>
     public const string TornTail = "tornTail";
 }

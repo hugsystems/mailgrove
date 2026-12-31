@@ -149,7 +149,7 @@ namespace Mailgrove.OutlookAddin.Tests
             var (none, _) = Make(args => throw new InvalidOperationException(), agent: null);
             var missing = await Assert.ThrowsAsync<ArchiveException>(() => none.SearchAsync(new SearchRequest { Text = "x" }, CancellationToken.None));
             Assert.Equal(ArchiveErrorKind.AgentMissing, missing.Kind);
-            Assert.Contains("search part", missing.Message);
+            Assert.Contains("search component", missing.Message);
 
             var (garbage, _) = Make(args => new ProcessResult { ExitCode = 134, StdOut = "", StdErr = "Unhandled exception. Boom\r\n   at ..." });
             var g = await Assert.ThrowsAsync<ArchiveException>(() => garbage.SearchAsync(new SearchRequest { Text = "x" }, CancellationToken.None));

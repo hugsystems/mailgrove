@@ -72,8 +72,8 @@ public sealed partial class ArchiveViewModel : ObservableObject
     [ObservableProperty] private FolderItem _selectedFolder = null!;
     [ObservableProperty] private IncrementalCollection<MessageListItem>? _results;
     [ObservableProperty] private string _resultSummary = "";
-    [ObservableProperty] private bool _isSearching;
-    [ObservableProperty] private string? _errorText;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowNoResults))] private bool _isSearching;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowNoResults))] private string? _errorText;
     [ObservableProperty] private MessageListItem? _selectedMessage;
 
     partial void OnSearchTextChanged(string value) => ScheduleSearch(true);
@@ -229,18 +229,16 @@ public sealed partial class ArchiveViewModel : ObservableObject
     }
 
     /// <summary>Debounced (typing) or immediate (filters) search.</summary>
-    private void ScheduleSearch(bool debounce)
-    {
-        _searchCts?.Cancel();
-        var cts = _searchCts = new CancellationTokenSource();
-        _ = RunSearchAsync(debounce ? Debounce : TimeSpan.Zero, cts);
-    }
+    private void ScheduleSearch(bool debounce) => _ = RunSearchAsync(debounce ? Debounce : TimeSpan.Zero, NextSearch());
 
-    public Task SearchNowAsync()
+    public Task SearchNowAsync() => RunSearchAsync(TimeSpan.Zero, NextSearch());
+
+    /// <summary>Cancels the search under way. Its "nothing found" hint goes at once: it says nothing about the new search.</summary>
+    private CancellationTokenSource NextSearch()
     {
         _searchCts?.Cancel();
-        var cts = _searchCts = new CancellationTokenSource();
-        return RunSearchAsync(TimeSpan.Zero, cts);
+        _ui.Post(() => NoResults = null);
+        return _searchCts = new CancellationTokenSource();
     }
 
     private async Task RunSearchAsync(TimeSpan delay, CancellationTokenSource cts)
@@ -255,6 +253,7 @@ public sealed partial class ArchiveViewModel : ObservableObject
             var showLocation = query.AccountId is null; // all accounts or a group: show account and folder per hit
             var unknownAccount = UnknownAccount;
             var scope = ScopeText(query);
+            var hint = NoResultsHintFor(query, unknownAccount, scope);
             MessageListItem Item(SearchHit h) =>
                 new(h, terms, _accountNames.GetValueOrDefault(h.Message.Envelope.AccountId), showLocation);
             var result = await _index.SearchAsync(query, ct);
@@ -276,6 +275,7 @@ public sealed partial class ArchiveViewModel : ObservableObject
                     + (archiveChanged ? " · " + L10n.Get("Archive.MaybeOldArchive") : "")
                     + (unknownAccount is null ? "" : " · " + L10n.Format("Archive.UnknownAccount", unknownAccount));
                 ErrorText = SearchOperators.InvalidDates(query.Text) is { Count: > 0 } bad ? Mailgrove.Localization.Loc.Format("Search.BadDate", bad[0]) : null;
+                NoResults = result.TotalCount == 0 ? hint : null;
                 var pending = _pendingSelect;
                 _pendingSelect = null;
                 SelectedMessage = pending is null ? null : items.FirstOrDefault(pending);
@@ -302,6 +302,67 @@ public sealed partial class ArchiveViewModel : ObservableObject
         if ((query.AccountId is not null || query.AccountGroupId is not null) && UnknownAccount is null)
             parts.Add(L10n.Format("Archive.OnlyIn", SelectedFolder.IsGroup ? L10n.Format("Archive.ScopeGroup", SelectedFolder.Name) : SelectedFolder.IsAccountRoot ? L10n.Format("Archive.ScopeAccount", SelectedFolder.Name) : L10n.Format("Archive.ScopeFolder", SelectedFolder.FolderPath)));
         return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
+    // ---- Hint in the results list when a search finds nothing
+
+    /// <summary>What the button of the hint does. AllAccounts keeps the text of the search box, ResetFilters keeps only its words.</summary>
+    private enum Widen { Nothing, AllAccounts, ResetFilters }
+
+    private sealed record NoResultsHint(string Text, Widen Widen);
+
+    private NoResultsHint? _noResults;
+    private NoResultsHint? NoResults
+    {
+        get => _noResults;
+        set
+        {
+            if (!SetProperty(ref _noResults, value)) return;
+            OnPropertyChanged(nameof(NoResultsText));
+            OnPropertyChanged(nameof(NoResultsAction));
+            OnPropertyChanged(nameof(ShowNoResults));   // last: the page announces the texts above
+        }
+    }
+
+    /// <summary>A finished search found nothing. Not while a search runs and not next to an error (a failed search, a date that is no date).</summary>
+    public bool ShowNoResults => NoResults is not null && !IsSearching && string.IsNullOrEmpty(ErrorText);
+
+    public string NoResultsTitle => L10n.Get("Archive.NoResults");
+    /// <summary>What narrows the search, or advice for the words when nothing does.</summary>
+    public string NoResultsText => NoResults?.Text ?? "";
+    /// <summary>Label of the button that widens the search; empty when nothing narrows it.</summary>
+    public string NoResultsAction => NoResults?.Widen switch
+    {
+        Widen.AllAccounts => L10n.Get("Archive.NoResultsAllAccounts"),
+        Widen.ResetFilters => L10n.Get("Archive.NoResultsReset"),
+        _ => "",
+    };
+    /// <summary>The hint as one sentence for the screen reader.</summary>
+    public string NoResultsAnnouncement => NoResults is null ? "" : NoResultsTitle + ". " + NoResultsText;
+
+    /// <summary>The hint for a query in case it finds nothing. Null when nothing was searched for: an empty list then means an empty archive.</summary>
+    private static NoResultsHint? NoResultsHintFor(SearchQuery query, string? unknownAccount, string? scope)
+    {
+        var fields = AdvancedSearchFields.Parse(query.Text);
+        if (unknownAccount is not null) return new(L10n.Format("Archive.UnknownAccount", unknownAccount) + ".", Widen.AllAccounts);
+        if (fields.IsEmpty) return null;
+        var hasFilters = !(fields with { Words = "", ExactPhrase = false }).IsEmpty;
+        if (hasFilters) return new(scope is null ? L10n.Get("Archive.NoResultsFilters") : L10n.Format("Archive.NoResultsFiltersScope", scope), Widen.ResetFilters);
+        return scope is null ? new(L10n.Get("Archive.NoResultsWords"), Widen.Nothing) : new(L10n.Format("Archive.NoResultsScope", scope), Widen.AllAccounts);
+    }
+
+    /// <summary>The button of the hint: searches all accounts again, without the filters if there were any. The words always stay.</summary>
+    public async Task WidenSearchAsync()
+    {
+        if (NoResults is not { Widen: not Widen.Nothing } hint) return;
+        UnknownAccount = null;   // a folder change clears it too, but SelectedFolder may stay the same
+        SelectedFolder = AllAccounts;
+        if (hint.Widen == Widen.ResetFilters)
+        {
+            var fields = ReadFields();
+            SearchText = new AdvancedSearchFields { Words = fields.Words, ExactPhrase = fields.ExactPhrase }.ToQueryText();
+        }
+        await SearchNowAsync();
     }
 
     private static SearchQuery BuildQueryFrom(SearchQuery q, int skip) => q with { Skip = skip };

@@ -86,6 +86,8 @@ namespace Mailgrove.Agent.Commands
         public override async Task<int> RunAsync(Cli.CliContext ctx)
         {
             if ((ctx.Flag("deep") || ctx.Flag("full")) && ctx.Flag("sample")) return ctx.Usage(Loc.Get("Cli2.DeepSample"));
+            using var gate = ArchiveLocks.TryForVerify();
+            if (gate is null) return ctx.Fail("already-running", Loc.Get("Verify.DedupRunning"), Cli.ExitCodes.Partial);
             var cmd = ctx.Invocation.ToParsed("verify");
             await using var store = ctx.Root.CreateStore(ctx.Settings);
             if (!ctx.Json) return await AgentProgram.VerifyCommand(cmd, store, ctx.Ct, ctx.Out, ctx.Err, ctx.Settings);

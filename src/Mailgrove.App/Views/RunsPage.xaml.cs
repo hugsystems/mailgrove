@@ -18,7 +18,7 @@ public sealed partial class RunsPage : Page
         if (!App.StartArgs.ContainsKey("demo") || !App.StartArgs.ContainsKey("demo-audit")) return;
         FilterBar.SelectedItem = AuditFilterItem;
         var day = new DateTimeOffset(2026, 12, 28, 2, 14, 0, TimeSpan.Zero);
-        foreach (var name in new[] { "archiveRun", "verification", "settingsChange", "gobdOn" })
+        foreach (var name in new[] { "archiveRun", "dedup", "verification", "settingsChange", "gobdOn" })
         {
             var key = "Audit.Event." + name;   // one key per event, as in RunsViewModel
             ViewModel.AuditLines.Add(new AuditRow(L10n.Format("Runs.AuditLine", day.ToString("g", Formatting.Culture), L10n.Get(key), "example", "OFFICE-PC"), ""));

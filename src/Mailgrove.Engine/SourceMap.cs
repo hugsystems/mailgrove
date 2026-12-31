@@ -14,10 +14,17 @@ public sealed record ArchiveCounts(long Archived, long InMailbox, long Duplicate
     public bool IsEmpty => Archived == 0 && InMailbox == 0;
 }
 
-/// <summary>One source item and the archive hash of its content.</summary>
-public sealed record SourceMapRecord(string Folder, string ItemId, string Sha256, DateTimeOffset? Date);
+/// <summary>One source item and the archive hash of its content. <paramref name="IsProven"/>: see <see cref="SourceMapEntry"/>.</summary>
+public sealed record SourceMapRecord(string Folder, string ItemId, string Sha256, DateTimeOffset? Date, bool IsProven = true);
 
-public sealed record SourceMapEntry(string Sha256, DateTimeOffset? Date);
+/// <param name="IsProven">
+/// The content of this very item was compared with what the archive holds under the hash. Up to 1.3.0 an item was also recorded under another email with the same Message-ID, second and
+/// about the same size, without a look at the content. An entry that is not proven is no reason to skip an item, and never a reason to delete it.
+/// </param>
+public sealed record SourceMapEntry(string Sha256, DateTimeOffset? Date, bool IsProven = true);
+
+/// <summary>Entries of an earlier version that must be read again (<see cref="SourceMap.Test"/>). <paramref name="Gone"/>: no longer in the mailbox. <paramref name="Unreadable"/>: given up.</summary>
+public sealed record RecheckCounts(long Open, long Gone, long Unreadable);
 
 /// <summary>
 /// Durable local mapping source item -> archive hash, one SQLite file per account
@@ -34,26 +41,34 @@ public sealed class SourceMap : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly SqliteCommand _get;
-    private SqliteCommand? _find, _page;
+    private SqliteCommand? _find, _page, _old;
+    // An entry is proven when "proof" names its hash. Version 1.3.0 does not know the column and does not touch it when it writes another hash.
+    private const string Proven = "(proof IS NOT NULL AND proof = substr(sha, 1, 16))";
 
     public string FilePath { get; }
+    /// <summary>The file did not exist, or it was damaged and is made again.</summary>
+    public bool IsNew { get; }
 
-    public SourceMap(string localDataDir, string key)
+    /// <param name="busySeconds">How long to wait while another program writes to the file.</param>
+    public SourceMap(string localDataDir, string key, int busySeconds = 30)
     {
         Directory.CreateDirectory(Path.Combine(localDataDir, "sourcemap"));
         FilePath = PathFor(localDataDir, key);
+        bool isNew;
 
         try
         {
-            _connection = Open(FilePath);
+            _connection = Open(FilePath, busySeconds, out isNew);
         }
-        catch (SqliteException)
+        catch (SqliteException ex) when (DamagedDatabase.IsBroken(ex))
         {
-            // Not a database / corrupt: it is only a cache, start over.
+            // Not a database / corrupt: it is only a cache, start over. A file that another program holds is neither: then this throws, and the next run opens it.
             foreach (var suffix in new[] { "", "-wal", "-shm" })
                 try { File.Delete(FilePath + suffix); } catch (IOException) { }
-            _connection = Open(FilePath);
+            _connection = Open(FilePath, busySeconds, out isNew);
         }
+        IsNew = isNew;
+        if (isNew) RecheckState = RecheckDone;   // nothing in it comes from an earlier version
 
         _get = GetCommand(_connection);
         using var meta = _connection.CreateCommand();
@@ -68,16 +83,25 @@ public sealed class SourceMap : IDisposable
         try
         {
             _connection.Open();
-            _get = GetCommand(_connection);
+            _get = GetCommand(_connection, HasProof(_connection));
             _get.Prepare();
         }
         catch { _connection.Dispose(); throw; }
     }
 
-    private static SqliteCommand GetCommand(SqliteConnection connection)
+    private static bool HasProof(SqliteConnection connection) => HasColumn(connection, "map", "proof");
+
+    private static bool HasColumn(SqliteConnection connection, string table, string column)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = '{column}'";
+        return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
+    }
+
+    private static SqliteCommand GetCommand(SqliteConnection connection, bool hasProof = true)
     {
         var get = connection.CreateCommand();
-        get.CommandText = "SELECT sha, date FROM map WHERE folder = $f AND item_id = $i";
+        get.CommandText = $"SELECT sha, date, {(hasProof ? Proven : "0")} FROM map WHERE folder = $f AND item_id = $i";
         get.Parameters.Add("$f", SqliteType.Text);
         get.Parameters.Add("$i", SqliteType.Text);
         return get;
@@ -202,6 +226,7 @@ public sealed class SourceMap : IDisposable
         cmd.CommandText = """
             DELETE FROM map WHERE sha IN (SELECT sha FROM lost);
             DELETE FROM gone WHERE NOT EXISTS (SELECT 1 FROM map m WHERE m.folder = gone.folder AND m.item_id = gone.item_id);
+            DELETE FROM recheck WHERE sha IN (SELECT sha FROM lost);
             DELETE FROM meta WHERE key = 'archiveId';
             """;
         cmd.ExecuteNonQuery();
@@ -266,33 +291,90 @@ public sealed class SourceMap : IDisposable
         catch (SqliteException) { return null; }
     }
 
+    /// <summary>
+    /// After a deduplication: every item that is archived under a hidden copy is archived under the copy that stays (<paramref name="hashes"/>).
+    /// All source maps of this archive, one pass over each. A map that belongs to another archive is left alone; one that cannot be opened throws.
+    /// </summary>
+    public static void Repoint(string localDataDir, IReadOnlyCollection<(string From, string To)> hashes, string? archiveId, CancellationToken ct) =>
+        ForAll(localDataDir, archiveId, ct, (connection, tx) =>
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "CREATE TEMP TABLE moved (sha TEXT NOT NULL PRIMARY KEY, survivor TEXT NOT NULL) WITHOUT ROWID";
+            cmd.ExecuteNonQuery();
+            cmd.CommandText = "INSERT OR REPLACE INTO moved (sha, survivor) VALUES ($f, $t)";
+            var (f, t) = (cmd.Parameters.Add("$f", SqliteType.Text), cmd.Parameters.Add("$t", SqliteType.Text));
+            foreach (var (from, to) in hashes) { f.Value = from; t.Value = to; cmd.ExecuteNonQuery(); }
+            // Two emails with the same content: what was proven for one is proven for the other, and what was not stays so.
+            cmd.CommandText = $"""
+                UPDATE map SET proof = CASE WHEN {Proven} THEN (SELECT substr(survivor, 1, 16) FROM moved WHERE moved.sha = map.sha) END,
+                    sha = (SELECT survivor FROM moved WHERE moved.sha = map.sha) WHERE sha IN (SELECT sha FROM moved);
+                UPDATE recheck SET sha = (SELECT survivor FROM moved WHERE moved.sha = recheck.sha) WHERE sha IN (SELECT sha FROM moved);
+                """;
+            cmd.ExecuteNonQuery();
+        });
+
+    /// <summary>The way back for single items (a deduplication is undone): only entries that still name <c>From</c>.</summary>
+    public static void RepointItems(string localDataDir, IReadOnlyCollection<(string Folder, string ItemId, string From, string To)> items, string? archiveId, CancellationToken ct) =>
+        ForAll(localDataDir, archiveId, ct, (connection, tx) =>
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = $"""
+                UPDATE map SET proof = CASE WHEN {Proven} THEN substr($t, 1, 16) END, sha = $t WHERE folder = $o AND item_id = $i AND sha = $f;
+                UPDATE recheck SET sha = $t WHERE folder = $o AND item_id = $i AND sha = $f;
+                """;
+            var (o, i) = (cmd.Parameters.Add("$o", SqliteType.Text), cmd.Parameters.Add("$i", SqliteType.Text));
+            var (f, t) = (cmd.Parameters.Add("$f", SqliteType.Text), cmd.Parameters.Add("$t", SqliteType.Text));
+            foreach (var item in items) { (o.Value, i.Value, f.Value, t.Value) = (item.Folder, item.ItemId, item.From, item.To); cmd.ExecuteNonQuery(); }
+        });
+
+    private static void ForAll(string localDataDir, string? archiveId, CancellationToken ct, Action<SqliteConnection, SqliteTransaction> change)
+    {
+        var dir = Path.Combine(localDataDir, "sourcemap");
+        if (!Directory.Exists(dir)) return;
+        foreach (var path in Directory.EnumerateFiles(dir, "*.db").Order(StringComparer.OrdinalIgnoreCase))
+        {
+            ct.ThrowIfCancellationRequested();
+            using var map = new SourceMap(localDataDir, Path.GetFileNameWithoutExtension(path));
+            if (map.ArchiveId is { } own && archiveId is not null && !string.Equals(own, archiveId, StringComparison.Ordinal)) continue;
+            using var tx = map._connection.BeginTransaction();
+            change(map._connection, tx);
+            tx.Commit();
+        }
+    }
+
     private static string PathFor(string localDataDir, string key) =>
-        Path.Combine(localDataDir, "sourcemap", string.Concat(key.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + ".db");
+        Path.Combine(localDataDir, "sourcemap", FileNameOf(key) + ".db");
 
     /// <summary>Forgets one item: it counts as unknown and is archived again by the next delete pass.</summary>
     public Task RemoveAsync(string folder, string itemId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         using var cmd = _connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM map WHERE folder = $f AND item_id = $i; DELETE FROM gone WHERE folder = $f AND item_id = $i;";
+        cmd.CommandText = "DELETE FROM map WHERE folder = $f AND item_id = $i; DELETE FROM gone WHERE folder = $f AND item_id = $i; DELETE FROM recheck WHERE folder = $f AND item_id = $i;";
         cmd.Parameters.AddWithValue("$f", folder);
         cmd.Parameters.AddWithValue("$i", itemId);
         cmd.ExecuteNonQuery();
         return Task.CompletedTask;
     }
 
-    private static SqliteConnection Open(string path)
+    /// <param name="isNew">There was no source map in the file (asked in the database itself: a file that cannot be looked at is not a new one).</param>
+    private static SqliteConnection Open(string path, int busySeconds, out bool isNew)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = path,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = false,   // release the file handle on Dispose
+            DefaultTimeout = busySeconds,
         }.ToString());
         connection.Open();
         try
         {
             using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'map'";
+            isNew = Convert.ToInt64(cmd.ExecuteScalar()) == 0;
             cmd.CommandText = """
                 PRAGMA journal_mode = WAL;
                 PRAGMA synchronous = NORMAL;
@@ -301,7 +383,17 @@ public sealed class SourceMap : IDisposable
                     item_id TEXT NOT NULL,
                     sha     TEXT NOT NULL,
                     date    INTEGER,
+                    proof   TEXT,
                     PRIMARY KEY (folder, item_id)) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS recheck (
+                    folder   TEXT NOT NULL,
+                    item_id  TEXT NOT NULL,
+                    sha      TEXT NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    state    TEXT NOT NULL,
+                    seen     INTEGER NOT NULL DEFAULT -1,
+                    PRIMARY KEY (folder, item_id)) WITHOUT ROWID;
+                CREATE INDEX IF NOT EXISTS recheck_item ON recheck (item_id);
                 CREATE TABLE IF NOT EXISTS gone (
                     folder  TEXT NOT NULL,
                     item_id TEXT NOT NULL,
@@ -311,6 +403,16 @@ public sealed class SourceMap : IDisposable
                     value TEXT NOT NULL) WITHOUT ROWID;
                 """;
             cmd.ExecuteNonQuery();
+            if (!HasProof(connection))
+            {
+                cmd.CommandText = "ALTER TABLE map ADD COLUMN proof TEXT";
+                cmd.ExecuteNonQuery();
+            }
+            if (!HasColumn(connection, "recheck", "seen"))
+            {
+                cmd.CommandText = "ALTER TABLE recheck ADD COLUMN seen INTEGER NOT NULL DEFAULT -1";
+                cmd.ExecuteNonQuery();
+            }
             return connection;
         }
         catch
@@ -333,7 +435,7 @@ public sealed class SourceMap : IDisposable
         using var reader = command.ExecuteReader();
         if (!reader.Read()) return null;
         DateTimeOffset? date = reader.IsDBNull(1) ? null : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1));
-        return new SourceMapEntry(reader.GetString(0), date);
+        return new SourceMapEntry(reader.GetString(0), date, reader.GetInt64(2) != 0);
     }
 
     /// <summary>
@@ -346,12 +448,12 @@ public sealed class SourceMap : IDisposable
         if (_find is null)
         {
             _find = _connection.CreateCommand();
-            _find.CommandText = """
+            _find.CommandText = $"""
                 WITH RECURSIVE f(folder) AS (
                     SELECT MIN(folder) FROM map
                     UNION ALL
                     SELECT (SELECT MIN(folder) FROM map WHERE folder > f.folder) FROM f WHERE f.folder IS NOT NULL)
-                SELECT m.sha, m.date FROM f CROSS JOIN map m ON m.folder = f.folder AND m.item_id = $i LIMIT 1
+                SELECT m.sha, m.date, {Proven} FROM f CROSS JOIN map m ON m.folder = f.folder AND m.item_id = $i LIMIT 1
                 """;
             _find.Parameters.Add("$i", SqliteType.Text);
         }
@@ -367,10 +469,12 @@ public sealed class SourceMap : IDisposable
         using var cmd = _connection.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO map (folder, item_id, sha, date) VALUES ($f, $i, $s, $d)
-            ON CONFLICT (folder, item_id) DO UPDATE SET sha = excluded.sha, date = excluded.date;
+            INSERT INTO map (folder, item_id, sha, date, proof) VALUES ($f, $i, $s, $d, $p)
+            ON CONFLICT (folder, item_id) DO UPDATE SET sha = excluded.sha, date = excluded.date, proof = excluded.proof;
             DELETE FROM gone WHERE folder = $f AND item_id = $i;
+            DELETE FROM recheck WHERE folder = $f AND item_id = $i AND $p IS NOT NULL;
             """;
+        var p = cmd.Parameters.Add("$p", SqliteType.Text);
         var f = cmd.Parameters.Add("$f", SqliteType.Text);
         var i = cmd.Parameters.Add("$i", SqliteType.Text);
         var s = cmd.Parameters.Add("$s", SqliteType.Text);
@@ -382,17 +486,354 @@ public sealed class SourceMap : IDisposable
             i.Value = r.ItemId;
             s.Value = r.Sha256;
             d.Value = r.Date is { } date ? date.ToUnixTimeSeconds() : DBNull.Value;
+            p.Value = r.IsProven ? r.Sha256[..Math.Min(16, r.Sha256.Length)] : DBNull.Value;
             cmd.ExecuteNonQuery();
         }
         tx.Commit();
         return Task.CompletedTask;
     }
 
+    // ------------------------------------------------------------------ entries of an earlier version
+
+    // The column "seen" of an open entry, for the current look at the whole mailbox (a pass, which can take several runs):
+    //  0  the pass has not met it yet; at the end of a complete pass it is gone.   1  met, and written down before it is opened and before the cursor of the pass can be saved.
+    // -2  the pass before was complete and has not met it, nor has this one yet: an Outlook item can be moved to a folder that a pass has read already, so one pass is not enough.
+    //  2  met, could not be read, and the attempt is counted.                      -1  it became open while the pass was on its way: only the next pass says something about it.
+    public const string RecheckRunning = "running", RecheckRetrying = "retrying", RecheckDone = "done";
+    /// <summary>So often an item is read again, once per run, before it is left alone for some days. It stays in the mailbox.</summary>
+    public const int MaxRecheckAttempts = 3;
+
+    /// <summary>Where the one-time check of the entries of an earlier version stands: null = not begun.</summary>
+    public string? RecheckState { get => ReadMeta("recheck"); set => WriteMeta("recheck", value); }
+    /// <summary>Runs in a row in which that check did not get on.</summary>
+    public int RecheckStuck { get => int.TryParse(ReadMeta("recheckStuck"), out var n) ? n : 0; set => WriteMeta("recheckStuck", value == 0 ? null : value.ToString()); }
+    /// <summary>What could not be read is tried again from this time on.</summary>
+    public DateTimeOffset? RecheckNextAt
+    {
+        get => long.TryParse(ReadMeta("recheckNextAt"), out var n) ? DateTimeOffset.FromUnixTimeSeconds(n) : null;
+        set => WriteMeta("recheckNextAt", value?.ToUnixTimeSeconds().ToString());
+    }
+    /// <summary>The number of open entries that was reported last (for imports, which do not run by themselves).</summary>
+    public long RecheckReported { get => long.TryParse(ReadMeta("recheckReported"), out var n) ? n : 0; set => WriteMeta("recheckReported", value == 0 ? null : value.ToString()); }
+
+    /// <summary>
+    /// Number of the pass. The cursor of the pass carries it: one of another pass (its file could not be deleted) must never be used, or the pass would begin at the end and find nothing.
+    /// </summary>
+    public long RecheckPass => long.TryParse(ReadMeta("recheckPass"), out var n) ? n : 0;
+    /// <summary>A run of this pass has left something out, so that what it did not meet can still be there.</summary>
+    public bool RecheckIncomplete { get => ReadMeta("recheckIncomplete") is not null; set => WriteMeta("recheckIncomplete", value ? "1" : null); }
+
+    /// <summary>How often the one-time look at the whole mailbox did not succeed, in points. See <see cref="CaughtUp"/>.</summary>
+    public int CatchUpTries { get => int.TryParse(ReadMeta("recheckCatchUp"), out var n) ? n : 0; set => WriteMeta("recheckCatchUp", value.ToString()); }
+    /// <summary>The one-time look for emails that an earlier version has skipped without a trace is over. A map of an earlier version, or of a build before this one, does not say so.</summary>
+    public bool CaughtUp { get => ReadMeta("recheckCatchUp") == RecheckDone; set => WriteMeta("recheckCatchUp", value ? RecheckDone : null); }
+
+    private string? ReadMeta(string key)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT value FROM meta WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", key);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    private void WriteMeta(string key, string? value)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = value is null ? "DELETE FROM meta WHERE key = $k" : "INSERT OR REPLACE INTO meta (key, value) VALUES ($k, $v)";
+        cmd.Parameters.AddWithValue("$k", key);
+        if (value is not null) cmd.Parameters.AddWithValue("$v", value);
+        cmd.ExecuteNonQuery();
+    }
+
+    private const string Untested = $"FROM map WHERE NOT {Proven} AND NOT EXISTS (SELECT 1 FROM recheck r WHERE r.folder = map.folder AND r.item_id = map.item_id AND r.sha = map.sha)";
+
+    /// <summary>There are entries that an earlier version wrote and that nobody has looked at yet.</summary>
+    public bool HasUntested => Number("SELECT EXISTS (SELECT 1 " + Untested + ")") != 0;
+
+    private long Number(string sql)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = sql;
+        return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
+    }
+
+    /// <summary>
+    /// Decides about the entries of an earlier version: proven when <paramref name="isProven"/> (folder, item id, hash) says so, otherwise the item must be read again. Also one that
+    /// an earlier version has deleted in the mailbox: it can be in the trash.
+    /// </summary>
+    public void Test(Func<string, string, string, bool> isProven, CancellationToken ct)
+    {
+        // Only an older version makes entries without a proof, so one has run since, and it can have skipped emails again. Afterwards all of them are tested: this does not come back by itself.
+        if (HasUntested) CaughtUp = false;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var rows = new List<(string Folder, string Id, string Sha)>();
+            using (var read = _connection.CreateCommand())
+            {
+                read.CommandText = "SELECT folder, item_id, sha " + Untested + " LIMIT 5000";
+                using var r = read.ExecuteReader();
+                while (r.Read()) rows.Add((r.GetString(0), r.GetString(1), r.GetString(2)));
+            }
+            if (rows.Count == 0) return;
+            using var tx = _connection.BeginTransaction();
+            using var prove = _connection.CreateCommand();
+            using var open = _connection.CreateCommand();
+            (prove.Transaction, open.Transaction) = (tx, tx);
+            prove.CommandText = "UPDATE map SET proof = substr(sha, 1, 16) WHERE folder = $f AND item_id = $i";
+            open.CommandText = """
+                INSERT OR REPLACE INTO recheck (folder, item_id, sha, attempts, state) VALUES ($f, $i, $s, 0, 'open')
+                """;
+            open.Parameters.Add("$s", SqliteType.Text);
+            foreach (var cmd in new[] { prove, open }) { cmd.Parameters.Add("$f", SqliteType.Text); cmd.Parameters.Add("$i", SqliteType.Text); }
+            foreach (var (folder, id, sha) in rows)
+            {
+                var cmd = isProven(folder, id, sha) ? prove : open;
+                (cmd.Parameters["$f"].Value, cmd.Parameters["$i"].Value) = (folder, id);
+                if (cmd == open) open.Parameters["$s"].Value = sha;
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    public RecheckCounts Rechecks => new(Number("SELECT COUNT(*) FROM recheck WHERE state = 'open'"), Number("SELECT COUNT(*) FROM recheck WHERE state = 'gone'"),
+        Number("SELECT COUNT(*) FROM recheck WHERE state = 'unreadable'"));
+
+    /// <summary>Those of <see cref="Rechecks"/> that no entry of an earlier version names: they were met without one and could not be read.</summary>
+    public RecheckCounts UnknownRechecks => new(Number("SELECT COUNT(*) FROM recheck WHERE state = 'open' AND sha = ''"), Number("SELECT COUNT(*) FROM recheck WHERE state = 'gone' AND sha = ''"),
+        Number("SELECT COUNT(*) FROM recheck WHERE state = 'unreadable' AND sha = ''"));
+
+    /// <summary>
+    /// How many emails of an import (<paramref name="importId"/>, all of its files and time ranges) may be missing in the archive, because an earlier version did not compare them.
+    /// Reads only; what the first run of this version has not looked at yet is not counted.
+    /// </summary>
+    public static long ReadOpenRechecks(string localDataDir, string importId)
+    {
+        long open = 0;
+        var dir = Path.Combine(localDataDir, "sourcemap");
+        if (!Directory.Exists(dir)) return 0;
+        var prefix = Path.GetFileNameWithoutExtension(PathFor(localDataDir, importId)) + ".pst-";
+        foreach (var path in Directory.EnumerateFiles(dir, "*.db").Where(f => Path.GetFileName(f).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            try
+            {
+                using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+                connection.Open();
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM recheck WHERE state = 'open' AND sha <> ''";
+                open += Convert.ToInt64(cmd.ExecuteScalar());
+            }
+            catch (SqliteException) { /* a map of an earlier version has no such table */ }
+        return open;
+    }
+
+    /// <summary>A new pass over the whole mailbox begins.</summary>
+    public void BeginRecheckPass()
+    {
+        using var tx = _connection.BeginTransaction();
+        using var cmd = _connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE recheck SET seen = 0 WHERE state = 'open'; DELETE FROM meta WHERE key = 'recheckIncomplete';" + NextPass;
+        cmd.ExecuteNonQuery();
+        tx.Commit();
+    }
+
+    private const string NextPass = "INSERT INTO meta (key, value) VALUES ('recheckPass', '1') ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT);";
+
+    /// <summary>The pass has met this item and is about to open it. An item without an entry (in the trash) gets one, or nobody would know about it when it cannot be read.</summary>
+    public void NoteRecheckMet(string folder, string itemId, string? sha)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO recheck (folder, item_id, sha, attempts, state, seen) VALUES ($f, $i, $s, 0, 'open', 1)
+            ON CONFLICT (folder, item_id) DO UPDATE SET seen = 1 WHERE state = 'open' AND seen < 1;
+            """;
+        cmd.Parameters.AddWithValue("$f", folder);
+        cmd.Parameters.AddWithValue("$i", itemId);
+        cmd.Parameters.AddWithValue("$s", sha ?? "");
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>An item without an entry was read, and the archive holds it already: nothing is left to do. It is noted, or every look at the mailbox would read it again.</summary>
+    public void SettleWithoutEntry(string folder, string itemId)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "UPDATE recheck SET state = 'known' WHERE folder = $f AND item_id = $i AND sha = ''";
+        cmd.Parameters.AddWithValue("$f", folder);
+        cmd.Parameters.AddWithValue("$i", itemId);
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Everything written so far survives a power failure. Normally the last writes may be missing after one (the file is only a cache); a cursor that is saved next must not be ahead of them.
+    /// </summary>
+    public void SaveForSure()
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "PRAGMA synchronous = FULL; INSERT OR REPLACE INTO meta (key, value) VALUES ('recheckSaved', '1'); PRAGMA synchronous = NORMAL;";
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>The item could not be read again. At the limit it is given up: true.</summary>
+    public bool NoteRecheckFailed(string folder, string itemId, string? sha)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = $"""
+            INSERT INTO recheck (folder, item_id, sha, attempts, state, seen) VALUES ($f, $i, $s, 1, 'open', 2)
+            ON CONFLICT (folder, item_id) DO UPDATE SET attempts = attempts + 1, seen = 2, state = CASE WHEN attempts + 1 >= {MaxRecheckAttempts} THEN 'unreadable' ELSE state END;
+            SELECT state = 'unreadable' FROM recheck WHERE folder = $f AND item_id = $i;
+            """;
+        cmd.Parameters.AddWithValue("$f", folder);
+        cmd.Parameters.AddWithValue("$i", itemId);
+        cmd.Parameters.AddWithValue("$s", sha ?? "");
+        return Convert.ToInt64(cmd.ExecuteScalar()) != 0;
+    }
+
+    /// <summary>Reading this item again was given up for now, or it was read and is known (<see cref="SettleWithoutEntry"/>).</summary>
+    public bool IsGivenUp(string folder, string itemId)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM recheck WHERE folder = $f AND item_id = $i AND state IN ('unreadable', 'known')";
+        cmd.Parameters.AddWithValue("$f", folder);
+        cmd.Parameters.AddWithValue("$i", itemId);
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    /// <summary>
+    /// The folder of an entry that nobody has compared, for an item whose id is unique in the whole source and that is in <paramref name="folder"/> now. Also a folder that is left out: the item is not
+    /// there any more. <paramref name="givenUp"/>: reading it was given up for now.
+    /// </summary>
+    public string? OldFolderOf(string itemId, string folder, out bool givenUp)
+    {
+        if (_old is null)
+        {
+            _old = _connection.CreateCommand();
+            _old.CommandText = "SELECT folder, state = 'unreadable' FROM recheck WHERE item_id = $i AND folder <> $f AND sha <> '' ORDER BY state = 'unreadable' DESC LIMIT 1";
+            _old.Parameters.Add("$i", SqliteType.Text);
+            _old.Parameters.Add("$f", SqliteType.Text);
+        }
+        (_old.Parameters["$i"].Value, _old.Parameters["$f"].Value) = (itemId, folder);
+        using var r = _old.ExecuteReader();
+        var found = r.Read();
+        givenUp = found && r.GetInt64(1) != 0;
+        return found ? r.GetString(0) : null;
+    }
+
+    /// <summary>
+    /// For items that keep their id when they are moved, and whose content was read in the folder they are in now and is stored for good: what an earlier version has entered under other folders is
+    /// settled. Those entries go, they are not marked as proven: when the item comes back there, it is an unknown one and is read.
+    /// </summary>
+    public void SettleMoved(IReadOnlyList<SourceMapRecord> read)
+    {
+        if (read.Count == 0) return;
+        using var tx = _connection.BeginTransaction();
+        using var cmd = _connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            DELETE FROM map WHERE item_id = $i AND folder IN (SELECT folder FROM recheck WHERE item_id = $i AND folder <> $f AND sha <> '');
+            DELETE FROM gone WHERE item_id = $i AND folder IN (SELECT folder FROM recheck WHERE item_id = $i AND folder <> $f AND sha <> '');
+            DELETE FROM recheck WHERE item_id = $i AND folder <> $f AND sha <> '';
+            """;
+        var (f, i) = (cmd.Parameters.Add("$f", SqliteType.Text), cmd.Parameters.Add("$i", SqliteType.Text));
+        foreach (var r in read)
+        {
+            (f.Value, i.Value) = (r.Folder, r.ItemId);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
+    /// <summary>
+    /// The end of a pass. What it did not meet is gone, but only when the pass was <paramref name="complete"/> (<paramref name="isLeftOut"/>: in a folder that is not read; it waits until it is).
+    /// <paramref name="canMove"/>: an item keeps its id when it is moved, so two complete passes in a row must have missed it.
+    /// Everything else that is still open has used up one attempt, whatever the reason was, so there is a last pass for every entry. Returns how many are open for the next one.
+    /// </summary>
+    public long FinishRechecks(Func<string, bool> isLeftOut, bool complete, bool canMove)
+    {
+        SetFolders("open", isLeftOut, "leftOut");
+        using var tx = _connection.BeginTransaction();
+        using var cmd = _connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = (!complete ? "" : canMove
+            ? "UPDATE recheck SET state = 'gone' WHERE state = 'open' AND seen = -2; UPDATE recheck SET seen = -3 WHERE state = 'open' AND seen = 0;"
+            : "UPDATE recheck SET state = 'gone' WHERE state = 'open' AND seen IN (0, -2);") + $"""
+            UPDATE recheck SET attempts = attempts + 1, state = CASE WHEN attempts + 1 >= {MaxRecheckAttempts} THEN 'unreadable' ELSE state END WHERE state = 'open' AND seen IN (0, 1, -2);
+            UPDATE recheck SET seen = CASE seen WHEN -3 THEN -2 ELSE 0 END WHERE state = 'open';
+            DELETE FROM meta WHERE key = 'recheckIncomplete';
+            """ + NextPass;
+        cmd.ExecuteNonQuery();
+        tx.Commit();
+        return Number("SELECT COUNT(*) FROM recheck WHERE state = 'open'");
+    }
+
+    /// <summary>There are entries to check in folders that are left out now.</summary>
+    public bool HasLeftOut => Number("SELECT EXISTS (SELECT 1 FROM recheck WHERE state = 'leftOut')") != 0;
+
+    /// <summary>Nothing is open but what the last pass, a complete one, did not meet: one more look decides about it.</summary>
+    public bool OnlyMissedOnce => Number("SELECT COUNT(*) > 0 AND MIN(seen = -2) FROM recheck WHERE state = 'open'") != 0;
+
+    /// <summary>This item is on the list of what must be read again.</summary>
+    public bool IsOpen(string folder, string itemId)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM recheck WHERE folder = $f AND item_id = $i AND state = 'open'";
+        cmd.Parameters.AddWithValue("$f", folder);
+        cmd.Parameters.AddWithValue("$i", itemId);
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    /// <summary>What was given up is open again, for one more attempt.</summary>
+    public void ReopenUnreadable()
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = $"UPDATE recheck SET state = 'open', attempts = {MaxRecheckAttempts - 1}, seen = -1 WHERE state = 'unreadable'";
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>At the start of a run: entries in folders that are not read now wait, and those of folders that are read again are open. A pass on its way says nothing about either.</summary>
+    public void SortRechecks(Func<string, bool> isLeftOut)
+    {
+        SetFolders("open", isLeftOut, "leftOut");
+        SetFolders("leftOut", f => !isLeftOut(f), "open");
+    }
+
+    private void SetFolders(string from, Func<string, bool> which, string to)
+    {
+        var folders = new List<string>();
+        using (var read = _connection.CreateCommand())
+        {
+            read.CommandText = "SELECT DISTINCT folder FROM recheck WHERE state = $s";
+            read.Parameters.AddWithValue("$s", from);
+            using var r = read.ExecuteReader();
+            while (r.Read()) folders.Add(r.GetString(0));
+        }
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "UPDATE recheck SET state = $t, seen = -1 WHERE state = $s AND folder = $f";
+        cmd.Parameters.AddWithValue("$s", from);
+        cmd.Parameters.AddWithValue("$t", to);
+        var folder = cmd.Parameters.Add("$f", SqliteType.Text);
+        foreach (var f in folders.Where(which)) { folder.Value = f; cmd.ExecuteNonQuery(); }
+    }
+
+    /// <summary>The source maps of all imports of PST files: file key and the account or import they belong to (both as they are in the file name).</summary>
+    public static IReadOnlyList<(string Key, string Account)> Imports(string localDataDir)
+    {
+        var dir = Path.Combine(localDataDir, "sourcemap");
+        return !Directory.Exists(dir) ? [] : Directory.EnumerateFiles(dir, "*.db").Select(f => Path.GetFileNameWithoutExtension(f)!).Select(k => (Key: k, Account: AccountOf(k)))
+            .Where(x => x.Key != x.Account).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ImportSuffix = new(@"\.pst-[0-9a-f]{8}(-outlook)?(\.r(\d{8})?-(\d{8})?)?$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    internal static string AccountOf(string key) => ImportSuffix.Replace(key, "");
+    /// <summary>A name as it is used in a file name.</summary>
+    internal static string FileNameOf(string key) => string.Concat(key.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+
     public void Dispose()
     {
         _get.Dispose();
         _find?.Dispose();
         _page?.Dispose();
+        _old?.Dispose();
         _connection.Dispose();
     }
 }

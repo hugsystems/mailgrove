@@ -32,4 +32,8 @@
     <ProjectReference Include="..\..\src\Mailgrove.Agent\Mailgrove.Agent.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Mailgrove.E2E.Tests\AgentTestTurn.cs" Link="AgentTestTurn.cs" />
+  </ItemGroup>
+
 </Project>

@@ -31,7 +31,7 @@ public abstract class OutlookRetryRandomTests(ITestOutputHelper log, int part)
 
     private async Task RunSeedAsync(int seed)
     {
-        using var a = new OutlookArchive();
+        using var a = new OutlookArchive { Compares = true };                   // like the real parser: an item that was moved is recognised by its content
         var world = new World(a, new Random(seed), exportFailsAnywhere: seed % 3 == 0);
         for (var i = 0; i < 12; i++) world.Arrive(first: true);
 

@@ -92,6 +92,12 @@ public static class ServiceRegistration
         s.AddSingleton<ReadingPaneViewModel>();
         s.AddSingleton<ArchiveViewModel>();
         s.AddSingleton<ImportQueueViewModel>(p => new ImportQueueViewModel(p.GetRequiredService<IImportService>()));
+        // --banner restore|settings: shows one banner without the real situation behind it (screenshots with --demo).
+        s.AddSingleton(p =>
+        {
+            if (App.StartArgs.TryGetValue("banner", out var which)) RecoveryBannersViewModel.ForcedBanner = which;
+            return new RecoveryBannersViewModel(p.GetRequiredService<ISettingsService>(), p.GetRequiredService<IRunService>());
+        });
         s.AddSingleton<MainViewModel>();
         // The demo has no storage locations of its own: without the settings the GoBD log never reads the example paths on the real PC.
         s.AddSingleton(p => new RunsViewModel(p.GetRequiredService<IRunService>(), App.StartArgs.ContainsKey("demo") ? null : p.GetRequiredService<ISettingsService>()));

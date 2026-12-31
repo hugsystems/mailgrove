@@ -7,7 +7,7 @@ using MsgReader.Outlook;
 namespace Mailgrove.Index;
 
 /// <summary>.eml via MimeKit, .msg via MsgReader. Tolerant: broken input yields an (almost) empty message, never an exception.</summary>
-public sealed class MessageParser : IMessageParser, IAttachmentTextSource
+public sealed class MessageParser : IMessageParser, IAttachmentTextSource, IMessageComparer
 {
     /// <summary>Inline images larger than this are not embedded in the rendered HTML.</summary>
     private const int MaxInlineImageBytes = 15 * 1024 * 1024;
@@ -29,6 +29,15 @@ public sealed class MessageParser : IMessageParser, IAttachmentTextSource
         var core = ParseCore(raw, format, null, collectInline: true);
         var inline = core.Inline.ToDictionary(k => k.Key, v => (v.Value.ContentType, v.Value.Data), StringComparer.OrdinalIgnoreCase);
         return SafeHtmlRenderer.Render(core.Message.HtmlBody, core.Message.TextBody, inline, allowRemoteContent);
+    }
+
+    public ContentPrint Print(Stream raw, MessageFormat format)
+    {
+        if (raw.CanSeek) return ContentPrinter.Print(raw, format);
+        using var buffered = new MemoryStream();
+        raw.CopyTo(buffered);
+        buffered.Position = 0;
+        return ContentPrinter.Print(buffered, format);
     }
 
     // ------------------------------------------------------------------ core

@@ -6,6 +6,7 @@ using Xunit;
 
 namespace Mailgrove.OutlookAddin.Tests
 {
+    [Collection(ProcessWideCollection.Name), RestoresLanguage]
     public class AddinLanguageTests
     {
         private static string Settings(string json)

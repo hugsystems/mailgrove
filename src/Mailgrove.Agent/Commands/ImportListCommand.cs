@@ -1,6 +1,7 @@
 using Mailgrove.Agent.Cli;
 using Mailgrove.Composition;
 using Mailgrove.Contracts;
+using Mailgrove.Engine;
 using Mailgrove.Localization;
 
 namespace Mailgrove.Agent.Commands;
@@ -20,9 +21,13 @@ public sealed class ImportListCommand : CliCommand
         return Task.FromResult(ctx.Emit(new { imports }, o =>
         {
             if (imports.Count == 0) { o.WriteLine(Loc.Get("Cli2.NoImports")); return; }
-            foreach (var i in imports) o.WriteLine($"{i.id}  {i.name}  {(i.addresses.Count == 0 ? Loc.Get("Addr.OtherSources") : AddressGroups.JoinList(i.addresses))}");
+            foreach (var i in imports) o.WriteLine($"{i.id}  {i.name}  {(i.addresses.Count == 0 ? Loc.Get("Addr.OtherSources") : AddressGroups.JoinList(i.addresses))}{Missing(ctx, i.id)}");
         }));
     }
+
+    /// <summary>For people only: emails that an earlier version may have skipped (docs/cli.md, "After the update"). The JSON output keeps its fields.</summary>
+    private static string Missing(CliContext ctx, string id) =>
+        SourceMap.ReadOpenRechecks(ctx.Settings.LocalDataDir, id) is > 0 and var open ? "  " + Loc.Plural("Cli2.ImportRecheck", open) : "";
 }
 
 /// <summary>Removes only the import entry. The archived emails stay and the PST file is never changed.</summary>

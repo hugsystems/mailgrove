@@ -18,6 +18,15 @@ public static class AccountTexts
     public static string ImapDetail(AccountSettings account) =>
         $"{account.ImapHost}:{account.ImapPort}{(account.ImapSsl ? " (SSL)" : " (" + L10n.Get("Account.Unencrypted") + ")")}";
 
-    /// <summary>A run notice is shown as it is; a real error gets the "Note: " lead-in the list always had.</summary>
-    public static string RunDetailLine(string entry) => RunNotice.IsNotice(entry) ? entry : L10n.Format("Account.RunNoteLead", entry);
+    /// <summary>The markers in runs.jsonl do not depend on the language: the one of today and the one of older versions.</summary>
+    private static readonly string[] NoticeMarkers = [RunNotice.Prefix, "Hinweis: "];   // L10N-DATA
+
+    /// <summary>A run notice keeps its text, with the marker in the language of the window; a real error gets the "Note: " lead-in the list always had.</summary>
+    public static string RunDetailLine(string entry)
+    {
+        if (!RunNotice.IsNotice(entry)) return L10n.Format("Account.RunNoteLead", entry);
+        // The first marker counts, at the start or after "<account>: "; a later one is part of the text.
+        var (at, marker) = NoticeMarkers.Select(m => (At: entry.StartsWith(m, StringComparison.Ordinal) ? 0 : entry.IndexOf(": " + m, StringComparison.Ordinal) is >= 0 and var i ? i + 2 : int.MaxValue, m)).MinBy(x => x.At);
+        return entry[..at] + L10n.Format("Account.RunNoticeLead", entry[(at + marker.Length)..]);
+    }
 }

@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Mailgrove.OutlookAddin.Tests
 {
+    [Collection(ProcessWideCollection.Name), RestoresLanguage]
     public class ConnectTests
     {
         private static (Connect addin, FakeShell shell, FakeNotifier notify, FakeLog log, FakeMail mail) Make()

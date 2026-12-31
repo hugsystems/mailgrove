@@ -12,11 +12,13 @@ namespace Mailgrove.Composition;
 /// when the inner source can delete, so the engine does not try (and fail per batch) on sources that cannot.
 /// </para>
 /// </summary>
-public class ModeTaggedSource(string mode, IMailSource inner) : IMailSource, ISourceNotes, IAsyncDisposable
+public class ModeTaggedSource(string mode, IMailSource inner) : IMailSource, ISourceNotes, ISourceCoverage, IAsyncDisposable
 {
     private readonly string _prefix = mode + ":";
 
     public IReadOnlyList<string> Notes => inner is ISourceNotes n ? n.Notes : [];
+
+    public bool SawEverything => inner is not ISourceCoverage c || c.SawEverything;
 
     protected IMailSource Inner => inner;
 

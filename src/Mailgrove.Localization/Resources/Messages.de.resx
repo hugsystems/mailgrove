@@ -919,4 +919,98 @@ Bitte ändere keine Dateien in packs\ oder journal\.
   <data name="Run.ArchiveLost" xml:space="preserve"><value>{0} früher archivierte Mails sind an den Speicherorten nicht mehr bestätigt: Das Archiv wurde ersetzt oder auf einen älteren Stand zurückgesetzt. Mailgrove archiviert erneut, was im Postfach noch da ist, und löscht in diesem Lauf nichts. Die Suche kann noch Mails zeigen, die nur im alten Archiv liegen. Kommt das alte Archiv nicht zurück, bau den Suchindex neu auf.</value></data>
   <data name="Run.ArchiveUnclear" xml:space="preserve"><value>Das Archiv am Speicherort ist nicht das vom letzten Lauf, und Mailgrove kann noch nicht sagen, welche Mails darin fehlen: Ein Speicherort ist offline oder nicht vollständig lesbar. Neue Mails werden archiviert, gelöscht wird nichts. Verbinde alle Speicherorte, dann ergänzt Mailgrove, was fehlt.</value></data>
   <data name="Search.ArchiveChanged" xml:space="preserve"><value>Das Archiv wurde am {0} ersetzt oder zurückgesetzt. Manche Treffer liegen vielleicht nur im alten Archiv. Kommt es nicht zurück, bau den Suchindex neu auf.</value></data>
+  <data name="Store.EventsFailed" xml:space="preserve"><value>Das Übernehmen von Journaleinträgen nach „{0}“ aus „{1}“ ist fehlgeschlagen: {2}</value></data>
+  <data name="Verify.DedupRunning" xml:space="preserve"><value>Gerade werden Duplikate verarbeitet. Prüfe das Archiv danach noch einmal.</value></data>
+  <data name="Dedup.AlreadyRunning" xml:space="preserve"><value>Gerade läuft eine Archivierung, ein Import, ein Nachfüllen, eine Prüfung oder ein Neuaufbau des Index. Versuche es danach noch einmal.</value></data>
+  <data name="Dedup.Cancelled" xml:space="preserve"><value>Abgebrochen. Was fertig ist, bleibt; starte den Befehl noch einmal, um fortzufahren.</value></data>
+  <data name="Dedup.UnknownSource" xml:space="preserve"><value>Im Archiv gibt es keine Mails aus: {0}</value></data>
+  <data name="Dedup.Locked.One" xml:space="preserve"><value>{0:N0} Duplikat liegt noch in der Aufbewahrungsfrist ({1} Jahre, GoBD-Modus, bis {2}) und darf nicht ausgeblendet werden. Es wurde nichts geändert.</value></data>
+  <data name="Dedup.Locked.Other" xml:space="preserve"><value>{0:N0} Duplikate liegen noch in der Aufbewahrungsfrist ({1} Jahre, GoBD-Modus, das letzte bis {2}) und dürfen nicht ausgeblendet werden. Es wurde nichts geändert.</value></data>
+  <data name="Dedup.NothingConfirmed" xml:space="preserve"><value>Die Pflicht-Speicherorte haben die verbleibenden Kopien nicht bestätigt. Prüfe, ob alle erreichbar sind, und lass das Archiv prüfen. Die übrigen Duplikate bleiben sichtbar.</value></data>
+  <data name="Dedup.NotConfirmed.One" xml:space="preserve"><value>{0:N0} Duplikat bleibt sichtbar, weil die andere Kopie nicht auf jedem Pflicht-Speicherort bestätigt wurde.</value></data>
+  <data name="Dedup.NotConfirmed.Other" xml:space="preserve"><value>{0:N0} Duplikate bleiben sichtbar, weil die andere Kopie nicht auf jedem Pflicht-Speicherort bestätigt wurde.</value></data>
+  <data name="Dedup.UnknownRun" xml:space="preserve"><value>Der Lauf {0} blendet keine Mails aus.</value></data>
+  <data name="Dedup.UndoNotConfirmed.One" xml:space="preserve"><value>{0:N0} Mail bleibt ausgeblendet, weil ihre eigene Kopie nicht auf jedem Pflicht-Speicherort bestätigt wurde. Die andere Kopie ist weiter sichtbar.</value></data>
+  <data name="Dedup.UndoNotConfirmed.Other" xml:space="preserve"><value>{0:N0} Mails bleiben ausgeblendet, weil ihre eigenen Kopien nicht auf jedem Pflicht-Speicherort bestätigt wurden. Die anderen Kopien sind weiter sichtbar.</value></data>
+  <data name="Dedup.UndoKept.One" xml:space="preserve"><value>{0:N0} Mail ist weiter unter beiden Quellen sichtbar, weil der GoBD-Modus an ist.</value></data>
+  <data name="Dedup.UndoKept.Other" xml:space="preserve"><value>{0:N0} Mails sind weiter unter beiden Quellen sichtbar, weil der GoBD-Modus an ist.</value></data>
+  <data name="Cli.DedupMessages" xml:space="preserve"><value>Mails im Archiv: {0:N0}</value></data>
+  <data name="Cli.DedupPairs" xml:space="preserve"><value>Duplikate: {0:N0} ({1})</value></data>
+  <data name="Cli.DedupSource" xml:space="preserve"><value>{0}: {1:N0} ({2})</value></data>
+  <data name="Cli.DedupDifferent" xml:space="preserve"><value>Gleiche Message-ID, anderer Inhalt (beide bleiben): {0:N0}</value></data>
+  <data name="Cli.DedupUnclear" xml:space="preserve"><value>Unklar (beide bleiben): {0:N0}</value></data>
+  <data name="Cli.DedupReport" xml:space="preserve"><value>Bericht: {0}</value></data>
+  <data name="Cli.DedupDryRun" xml:space="preserve"><value>Probelauf, es wurde nichts geändert. Mit --apply blendest du die Duplikate aus. Speicherplatz wird dadurch nicht frei.</value></data>
+  <data name="Cli.DedupNone" xml:space="preserve"><value>Keine Duplikate gefunden. Es wurde nichts geändert.</value></data>
+  <data name="Cli.DedupHidden.One" xml:space="preserve"><value>{0:N0} Duplikat ausgeblendet.</value></data>
+  <data name="Cli.DedupHidden.Other" xml:space="preserve"><value>{0:N0} Duplikate ausgeblendet.</value></data>
+  <data name="Cli.DedupShown.One" xml:space="preserve"><value>{0:N0} Mail ist wieder sichtbar.</value></data>
+  <data name="Cli.DedupShown.Other" xml:space="preserve"><value>{0:N0} Mails sind wieder sichtbar.</value></data>
+  <data name="Cli.DedupUndoHint" xml:space="preserve"><value>Rückgängig machen: {0}</value></data>
+  <data name="Cli.DedupNoRuns" xml:space="preserve"><value>Kein Lauf blendet zurzeit Mails aus.</value></data>
+  <data name="Cli.DedupReading" xml:space="preserve"><value>Journaleinträge gelesen: {0:N0}</value></data>
+  <data name="Cli.DedupComparing" xml:space="preserve"><value>Vergleiche: {0:N0} Mails, {1} von {2} ({3} %)</value></data>
+  <data name="Cli.DedupApplying" xml:space="preserve"><value>Blende aus: {0:N0} Duplikate ({1} %)</value></data>
+  <data name="Cli.DedupUndoing" xml:space="preserve"><value>Blende wieder ein: {0:N0} von {1:N0}</value></data>
+  <data name="Cli.DedupLeft" xml:space="preserve"><value>, noch etwa {0}</value></data>
+  <data name="Help.dedup" xml:space="preserve"><value>Doppelte Mails im Archiv finden; mit --apply ausblenden</value></data>
+  <data name="Help.dedup.undo" xml:space="preserve"><value>Die Mails wieder einblenden, die ein dedup-Lauf ausgeblendet hat</value></data>
+  <data name="Help.dedup.runs" xml:space="preserve"><value>Die dedup-Läufe auflisten, die du rückgängig machen kannst</value></data>
+  <data name="Help.Opt.apply" xml:space="preserve"><value>Die Duplikate ausblenden (ohne: nur zählen)</value></data>
+  <data name="Help.Opt.source" xml:space="preserve"><value>Nur Mails dieses Kontos oder Imports vergleichen (mehrfach möglich)</value></data>
+  <data name="Help.Opt.report" xml:space="preserve"><value>Jedes Paar und jeden unklaren Fall in eine CSV-Datei schreiben</value></data>
+  <data name="Dedup.Reason.messageId" xml:space="preserve"><value>Message-ID</value></data>
+  <data name="Dedup.Reason.date" xml:space="preserve"><value>Sendedatum</value></data>
+  <data name="Dedup.Reason.sender" xml:space="preserve"><value>Absender</value></data>
+  <data name="Dedup.Reason.recipients" xml:space="preserve"><value>Empfänger</value></data>
+  <data name="Dedup.Reason.subject" xml:space="preserve"><value>Betreff</value></data>
+  <data name="Dedup.Reason.text" xml:space="preserve"><value>Text</value></data>
+  <data name="Dedup.Reason.attachments" xml:space="preserve"><value>Anhänge</value></data>
+  <data name="Dedup.Reason.delivery" xml:space="preserve"><value>gesendete oder empfangene Fassung, Mailingliste</value></data>
+  <data name="Dedup.Reason.fields" xml:space="preserve"><value>Angaben von Absender oder Nutzer (umgeleitet, Wichtigkeit, Schlagwörter, Lesebestätigung)</value></data>
+  <data name="Dedup.Reason.properties" xml:space="preserve"><value>weitere Eigenschaften</value></data>
+  <data name="Dedup.Reason.damaged" xml:space="preserve"><value>nicht lesbar</value></data>
+  <data name="Dedup.Reason.attachmentWithoutContent" xml:space="preserve"><value>ein Anhang ohne Inhalt (ein Verweis)</value></data>
+  <data name="Dedup.Reason.noSender" xml:space="preserve"><value>kein Absender</value></data>
+  <data name="Dedup.Reason.noDate" xml:space="preserve"><value>kein Datum</value></data>
+  <data name="Dedup.Reason.format" xml:space="preserve"><value>in einem anderen Format gespeichert</value></data>
+  <data name="Dedup.Reason.sameFolder" xml:space="preserve"><value>derselbe Inhalt zweimal in einem Ordner, ohne Message-ID</value></data>
+  <data name="Run.CacheDamaged" xml:space="preserve"><value>Eine lokale Hilfsdatei war beschädigt. Mailgrove hebt sie als „{0}“ auf und hat eine neue angelegt. Das Archiv ist nicht betroffen.</value></data>
+  <data name="Run.JournalUnclear" xml:space="preserve"><value>Das Journal des Archivs war nicht vollständig lesbar. Mailgrove braucht es nach dem Update einmal, um Mails zu finden, die eine frühere Version vielleicht übersprungen hat. Neue Mails werden archiviert, gelöscht wird in diesem Lauf nichts.</value></data>
+  <data name="Run.RecheckRead.One" xml:space="preserve"><value>{0:N0} Mail wurde noch einmal gelesen, weil eine frühere Version ihren Inhalt vielleicht nicht verglichen hat.</value></data>
+  <data name="Run.RecheckRead.Other" xml:space="preserve"><value>{0:N0} Mails wurden noch einmal gelesen, weil eine frühere Version ihren Inhalt vielleicht nicht verglichen hat.</value></data>
+  <data name="Run.RecheckAdded.One" xml:space="preserve"><value>{0:N0} Mail, die fehlte, ist jetzt im Archiv.</value></data>
+  <data name="Run.RecheckAdded.Other" xml:space="preserve"><value>{0:N0} Mails, die fehlten, sind jetzt im Archiv.</value></data>
+  <data name="Run.RecheckOpen.One" xml:space="preserve"><value>{0:N0} weitere Mail wird in den nächsten Läufen geprüft. Bis dahin wird sie im Postfach nicht gelöscht.</value></data>
+  <data name="Run.RecheckOpen.Other" xml:space="preserve"><value>{0:N0} weitere Mails werden in den nächsten Läufen geprüft. Bis dahin werden sie im Postfach nicht gelöscht.</value></data>
+  <data name="Run.RecheckGone.One" xml:space="preserve"><value>{0:N0} Mail, deren Inhalt eine frühere Version vielleicht nicht verglichen hat, war im Postfach nicht mehr an ihrem alten Platz (gelöscht oder verschoben). Im Archiv liegt davon vielleicht nur eine andere Fassung (gleiche Message-ID und Zeit, aber anderer Text oder andere Anlagen).</value></data>
+  <data name="Run.RecheckGone.Other" xml:space="preserve"><value>{0:N0} Mails, deren Inhalt eine frühere Version vielleicht nicht verglichen hat, waren im Postfach nicht mehr an ihrem alten Platz (gelöscht oder verschoben). Im Archiv liegt davon vielleicht nur eine andere Fassung (gleiche Message-ID und Zeit, aber anderer Text oder andere Anlagen).</value></data>
+  <data name="Run.RecheckUnreadable.One" xml:space="preserve"><value>{0:N0} Mail, deren Inhalt eine frühere Version vielleicht nicht verglichen hat, ließ sich nicht noch einmal prüfen (nicht lesbar oder bei einer unvollständigen Suche nicht gefunden). Im Archiv fehlt sie vielleicht. Mailgrove löscht sie nicht im Postfach und versucht es einmal pro Woche erneut.</value></data>
+  <data name="Run.RecheckUnreadable.Other" xml:space="preserve"><value>{0:N0} Mails, deren Inhalt eine frühere Version vielleicht nicht verglichen hat, ließen sich nicht noch einmal prüfen (nicht lesbar oder bei einer unvollständigen Suche nicht gefunden). Im Archiv fehlen sie vielleicht. Mailgrove löscht sie nicht im Postfach und versucht es einmal pro Woche erneut.</value></data>
+  <data name="Run.CatchUpRead.One" xml:space="preserve"><value>{0:N0} Mail, die Mailgrove in ihrem Ordner noch nicht kannte, wurde gelesen und mit dem Archiv verglichen. Eine frühere Version hat sie vielleicht übersprungen, oder sie wurde verschoben.</value></data>
+  <data name="Run.CatchUpRead.Other" xml:space="preserve"><value>{0:N0} Mails, die Mailgrove in ihrem Ordner noch nicht kannte, wurden gelesen und mit dem Archiv verglichen. Eine frühere Version hat sie vielleicht übersprungen, oder sie wurden verschoben.</value></data>
+  <data name="Run.CatchUpMore" xml:space="preserve"><value>Der Rest des Postfachs wird in den nächsten Läufen geprüft.</value></data>
+  <data name="Run.CatchUpGone.One" xml:space="preserve"><value>{0:N0} Mail, die nicht lesbar war, liegt nicht mehr an ihrem alten Platz im Postfach (gelöscht oder verschoben). Im Archiv fehlt sie vielleicht.</value></data>
+  <data name="Run.CatchUpGone.Other" xml:space="preserve"><value>{0:N0} Mails, die nicht lesbar waren, liegen nicht mehr an ihrem alten Platz im Postfach (gelöscht oder verschoben). Im Archiv fehlen sie vielleicht.</value></data>
+  <data name="Run.CatchUpUnreadable.One" xml:space="preserve"><value>{0:N0} Mail, die eine frühere Version vielleicht übersprungen hat, war nicht lesbar. Im Archiv fehlt sie vielleicht. Mailgrove löscht sie nicht im Postfach und versucht es einmal pro Woche erneut.</value></data>
+  <data name="Run.CatchUpUnreadable.Other" xml:space="preserve"><value>{0:N0} Mails, die eine frühere Version vielleicht übersprungen hat, waren nicht lesbar. Im Archiv fehlen sie vielleicht. Mailgrove löscht sie nicht im Postfach und versucht es einmal pro Woche erneut.</value></data>
+  <data name="Run.ImportRecheck.One" xml:space="preserve"><value>{0:N0} Mail aus dem Import „{1}“ fehlt vielleicht im Archiv, weil eine frühere Version ihren Inhalt nicht verglichen hat. Importiere dieselbe Datei noch einmal: Mailgrove ergänzt dann nur, was fehlt.</value></data>
+  <data name="Run.ImportRecheck.Other" xml:space="preserve"><value>{0:N0} Mails aus dem Import „{1}“ fehlen vielleicht im Archiv, weil eine frühere Version ihren Inhalt nicht verglichen hat. Importiere dieselbe Datei noch einmal: Mailgrove ergänzt dann nur, was fehlt.</value></data>
+  <data name="Cli2.ImportRecheck.One" xml:space="preserve"><value>{0:N0} Mail fehlt vielleicht, importiere die Datei noch einmal</value></data>
+  <data name="Cli2.ImportRecheck.Other" xml:space="preserve"><value>{0:N0} Mails fehlen vielleicht, importiere die Datei noch einmal</value></data>
+  <data name="Dedup.NoAudit" xml:space="preserve"><value>Das Prüfprotokoll war an keinem Speicherort beschreibbar. Im GoBD-Modus wird ohne diesen Eintrag nichts geändert.</value></data>
+  <data name="Dedup.UndoDamaged.One" xml:space="preserve"><value>{0:N0} Kopie, die sichtbar geblieben war, ist inzwischen beschädigt. Die Mail selbst wird wieder aus ihrer eigenen Kopie gezeigt. Prüfe das Archiv mit: mailgrove verify --deep</value></data>
+  <data name="Dedup.UndoDamaged.Other" xml:space="preserve"><value>{0:N0} Kopien, die sichtbar geblieben waren, sind inzwischen beschädigt. Die Mails selbst werden wieder aus ihren eigenen Kopien gezeigt. Prüfe das Archiv mit: mailgrove verify --deep</value></data>
+  <data name="Index.Damaged" xml:space="preserve"><value>der Inhalt ist beschädigt</value></data>
+  <data name="Index.DuplicateUsed" xml:space="preserve"><value>{0}: Der Inhalt ist beschädigt. Der Index zeigt an seiner Stelle das unbeschädigte Duplikat {1}.</value></data>
+  <data name="Store.IntactDuplicate" xml:space="preserve"><value>{0} ist beschädigt, das ausgeblendete Duplikat {1} ist aber unbeschädigt. Wieder einblenden mit: mailgrove dedup undo {2}</value></data>
+  <data name="Store.IntactDuplicatesMore" xml:space="preserve"><value>Weitere beschädigte Mails haben ausgeblendete Duplikate. „mailgrove index rebuild“ verwendet jedes unbeschädigte.</value></data>
+  <data name="Cli.HistoryDedup.One" xml:space="preserve"><value>Duplikate ausblenden: {0:N0} Duplikat ausgeblendet, Fehler {1}</value></data>
+  <data name="Cli.HistoryDedup.Other" xml:space="preserve"><value>Duplikate ausblenden: {0:N0} Duplikate ausgeblendet, Fehler {1}</value></data>
+  <data name="Cli.HistoryDedupUndo.One" xml:space="preserve"><value>Duplikate wieder einblenden: {0:N0} Duplikat wieder eingeblendet, Fehler {1}</value></data>
+  <data name="Cli.HistoryDedupUndo.Other" xml:space="preserve"><value>Duplikate wieder einblenden: {0:N0} Duplikate wieder eingeblendet, Fehler {1}</value></data>
+  <data name="Cli.RunningDedupFind" xml:space="preserve"><value>Duplikate werden gesucht</value></data>
+  <data name="Cli.RunningDedupApply" xml:space="preserve"><value>Duplikate werden ausgeblendet</value></data>
+  <data name="Cli.RunningDedupUndo" xml:space="preserve"><value>Duplikate werden wieder eingeblendet</value></data>
+  <data name="Cli.HistoryNotes" xml:space="preserve"><value>, Hinweise {0}</value></data>
 </root>

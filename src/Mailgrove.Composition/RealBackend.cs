@@ -64,7 +64,7 @@ public static class RealBackend
     /// credentials are connected first. Never writes to a target and never touches the staging of a running agent, so the app may
     /// use it at any time. Null if there are no targets.
     /// </summary>
-    public static ReplicaView? CreateView(AppSettings s, IReadOnlyList<StorageTarget>? targets = null, ICredentialStore? credentials = null)
+    public static ReplicaView? CreateView(AppSettings s, IReadOnlyList<StorageTarget>? targets = null, ICredentialStore? credentials = null, int packCacheSize = 0)
     {
         var list = (targets ?? s.ActiveStorages()).Where(t => t.HasLocation).ToList();
         if (list.Count == 0) return null;
@@ -76,7 +76,7 @@ public static class RealBackend
         {
             foreach (var t in list.Where(t => t.Enabled)) connections.PrepareOne(t, createFolder: false);   // connect only, never create a folder
             var ordered = StoreTargets.Order(list).Select(t => StoreTargets.ToStoreTarget(t, credentials)).ToList();
-            return new ReplicaView(ReplicatedArchiveStore.CreateView(ordered, s.LocalDataDir, StoreTargets.AccountNames(s)), connections);
+            return new ReplicaView(ReplicatedArchiveStore.CreateView(ordered, s.LocalDataDir, StoreTargets.AccountNames(s), packCacheSize), connections);
         }
         catch
         {
@@ -84,6 +84,10 @@ public static class RealBackend
             throw;
         }
     }
+
+    /// <summary>The archive on the active targets for reading only (see <see cref="CreateView"/>). Throws like <see cref="CreateStore"/> when none is set up.</summary>
+    public static IArchiveStore CreateReadOnlyStore(AppSettings s, ICredentialStore? credentials = null) =>
+        CreateView(s, null, credentials, PackArchiveStore.DefaultPackCacheSize)?.Archive ?? throw new InvalidOperationException(Loc.Get(s.ActiveStorages().Count == 0 ? "Store.NoneConfigured" : "Store.ImapOnly"));
 
     public static ISearchIndex CreateIndex(AppSettings s) => new SqliteSearchIndex(IndexPath(s.LocalDataDir));
 

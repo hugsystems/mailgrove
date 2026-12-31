@@ -63,11 +63,16 @@ public sealed class RealMaintenanceService(ISettingsService settings, ISearchInd
             throw new InvalidOperationException(LastLines(output) is { Length: > 0 } t ? t : L10n.Format("Real.AgentExit", code));
     }
 
+    /// <summary>As in the command line: a check does not run while a deduplication changes the archive. The caller shows the message.</summary>
+    private static IDisposable LockForVerify() =>
+        Mailgrove.Engine.ArchiveLocks.TryForVerify() ?? throw new InvalidOperationException(Mailgrove.Localization.Loc.Get("Verify.DedupRunning"));
+
     public async Task<VerifyReport> VerifyArchiveAsync(bool deep, CancellationToken ct)
     {
         var s = settings.Current;
         if (s.ActiveStorages().Count == 0)
             throw new InvalidOperationException(Mailgrove.Localization.Loc.Get("Store.NoneConfigured"));
+        using var gate = LockForVerify();
         await using var store = RealBackend.CreateStore(s);
         return await store.VerifyAsync(deep, ct);
     }
@@ -77,6 +82,7 @@ public sealed class RealMaintenanceService(ISettingsService settings, ISearchInd
         var s = settings.Current;
         if (s.ActiveStorages().Count == 0)
             throw new InvalidOperationException(Mailgrove.Localization.Loc.Get("Store.NoneConfigured"));
+        using var gate = LockForVerify();
         await using var store = RealBackend.CreateStore(s);
         return store is Mailgrove.Store.IReplicaStore replica ? await replica.VerifyPerTargetAsync(deep, ct) : null;
     }

@@ -45,7 +45,7 @@ Options can stand anywhere after the command. `--name=value` works too. `--` end
 { "version": 1, "error": { "code": "not-found", "message": "No account 'x'." } }
 ```
 
-Codes: `usage`, `not-found`, `exists`, `invalid`, `blocked`, `confirmation-required`, `settings-invalid`, `settings-missing`, `already-running`, `share-unreachable`, `cancelled`, `not-supported`, `failed`. Messages are translated. Scripts should use `code` and the exit code.
+Codes: `usage`, `not-found`, `exists`, `invalid`, `blocked`, `confirmation-required`, `settings-invalid`, `settings-missing`, `already-running`, `partial`, `share-unreachable`, `cancelled`, `not-supported`, `failed`. Messages are translated. Scripts should use `code` and the exit code.
 
 Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields are only added, never renamed or removed, unless `version` goes up. What each command prints:
 
@@ -69,7 +69,7 @@ Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields ar
 | `config validate` | `valid`, `problems[]` |
 | `status` | `run`, `storages[]`, `lastRuns[]`, `deletePaused`, `archiveChangedAt` (when a run noticed that the archive was replaced or restored from an older state, until the search index is rebuilt; else `null`), `schedule`: `mode`, `active`, `task` (`ok`, `taskMissing`, `wrongAgentPath`, `notScheduled`, `unknown`), `repairCommand` (`mailgrove schedule repair` when the task needs repair, else `null`) |
 | `runs list` / `runs show` | `runs[]` / `run`: `kind`, `state`, `startedAt`, `finishedAt`, `added`, `duplicates`, `deleted`, `wouldDelete`, `packs`, `bytes`, `scheduled`, `target`, `errors[]` |
-| `run` | `outcome`, `ok`, `added`, `duplicates`, `deleted`, `wouldDelete`, `errors[]`, `message` |
+| `run` | `outcome`, `ok`, `added`, `duplicates`, `deleted`, `wouldDelete`, `errors[]`, `message` (here and in `runs` and `status`, an entry with `Notice: ` in front of its text is a notice; the text output shows it as "Note" and counts it apart from errors) |
 | `import queue` | `workerRunning`, `position`, `batchTotal`, `status`, `entries[]`: `place`, `id`, `name`, `file`, `addresses[]`, `state` (`running`, `waiting`, `paused`), `processed`, `total`, `bytes`, `percent`, `from`, `to`, `message`; `damagedCopy` (the name under which a damaged queue file was put aside, else `null`) |
 | `import-pst --queue` | `queued`, `added`, `rangeChanged` (it was in the queue with another time range and has the new one now), `id`, `name`, `place`, `total`, `workerStarted` |
 | `import list` | `imports[]`: `id`, `name`, `file`, `address` (the main one), `addresses[]`, `lastImportedAt` |
@@ -77,6 +77,8 @@ Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields ar
 | `preview <sha256>` | `sha256`, `format`, `date`, `from`, `to[]`, `cc[]`, `subject`, `text`, `html`, `htmlOmitted`, `textTruncated`, `blockedRemote`, `attachments[]` |
 | `extract <sha256>` | `path`, `format`, `size`, `sha256` |
 | `verify` | `ok`, `deep`, `uniqueMessages`, `targets[]`: `id`, `name`, `reachable`, `packs`, `messages`, `problems[]` (with `--estimate`: `estimate`, `targets[]`: `packs`, `totalBytes`, `sampledBytes`, `megabytesPerSecond`, `estimatedSeconds`) |
+| `dedup` / `dedup undo` | `ok`, `run` (id, or `null` for a dry run), `messages`, `duplicates`, `duplicateBytes`, `different`, `unclear`, `changed` (hidden, or shown again), `notConfirmed`, `report`, `sources[]`: `id`, `duplicates`, `bytes`; `kinds[]`: `result` (`different`, `unclear`), `reason`, `count`; `error` (`code`, `message`, or `null`) |
+| `dedup runs` | `runs[]`: `id`, `hidden`, `bytes` |
 | `index status` | `exists`, `path`, `messages`, `accounts`, `sizeBytes` |
 | `log tail` | `file`, `lines[]` |
 | `restore` | `outcome`, `ok`, `message`, `deletePaused`, `indexedMessages`, `located`, `tombstoned`, `errors[]`, `plan` |
@@ -163,6 +165,8 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `extract <sha256>` | `--out <file>` |
 | `open <sha256>` | `--no-launch` |
 | `verify` | `--deep` (`--full`) `--sample`; `--full --dry-run --estimate`: read about 1 % and say how long a full check takes |
+| `dedup` | `--apply` `--source <id>` (repeatable) `--report <file.csv>`. Without `--apply` it only counts. See "Duplicates in the archive" |
+| `dedup undo <run-id>` / `dedup runs` | Shows the emails of a run again / lists the runs that still hide emails |
 | `index rebuild` / `index status` | |
 | `addin status\|enable\|disable\|register\|unregister` | |
 | `autostart on\|off` | |
@@ -170,6 +174,44 @@ Arguments in `<>` are required, in `[]` optional. `<id>` is the id from `account
 | `language set <system\|en\|de>` | |
 | `update check` / `update apply` | Only for an installed copy (Setup.exe, MSI). `apply` downloads and installs when the command ends; it refuses while an archive run is active (exit 3). |
 | `version` / `about [--licenses]` | |
+
+### Duplicates in the archive
+
+New runs and imports store the same email from several accounts or PST files once. Archives from before that can hold it twice. `mailgrove dedup` finds these copies:
+
+```
+> mailgrove dedup --source pst-1 --source pst-2
+Journal entries read: 10
+Comparing: 10 emails, 2 KB of 2 KB (100 %)
+Emails in the archive: 10
+Duplicates: 5 (855 B)
+  archive-copy (pst-2): 5 (855 B)
+Same Message-ID, other content (both stay): 0
+Unclear (both stay): 0
+Dry run, nothing was changed. Hide the duplicates with --apply. That frees no space.
+```
+
+- **What is the same** is written in [FORMAT.md](FORMAT.md), section 10.1. Below the last two counts stands what keeps emails apart, as a part of the email or the name of a property, never with its content. An email can count for several reasons.
+- **The dry run changes nothing** in the archive, the search index, the source maps and the settings. It only writes `fingerprints.db` in the local data folder, so that `--apply` does not read the emails again. The first run reads every email that has a possible partner once from the storage location.
+- **`--source`** takes account and import ids (`account list`, `import list`) and compares only emails of these sources with each other. Repeat it for several.
+- **`--report`** writes every pair and every unclear case with date, sender, subject and places to a CSV file. That file holds data of your emails.
+- **`--apply`** hides the newer copy and shows the older one under all accounts and folders of both. Before that the older copy is read and checked on every required storage location; if one is missing, nothing is hidden. The archive files stay as they are, so **no space is freed**. You can stop it with Ctrl+C or `mailgrove cancel` and start it again; it goes on where it was. It prints the id of the run.
+- **`dedup undo <run-id>`** shows the hidden emails again, each where it was. It needs their archive files.
+- If the older copy is damaged later, `verify --deep` names the intact hidden one and the run to undo, and `index rebuild` shows it instead.
+- With **GoBD mode**, nothing is hidden while an email is in its retention period; the command says so and changes nothing (exit 1, `blocked`).
+- An archive run, an import, `storage refill`, `index rebuild` and `verify` never run at the same time (exit 3, `already-running`). `verify` also refuses while duplicates are processed.
+- IMAP storage locations keep both copies; nothing is deleted or uploaded there.
+- Two PCs may do this at the same time: an email never loses its last visible copy. Another PC that uses the same archive keeps its own index. Run `index rebuild` and `dedup --apply` there as well, or a run on that PC can show a hidden email again.
+
+Exit codes: 0 done, 1 error or refused, 3 some pairs stayed because the older copy was not confirmed (or busy), 4 archive not reachable, 130 cancelled.
+
+### After the update from 1.3.0 or older
+
+Up to 1.3.0, an email was taken for a duplicate when the account already had one with the same Message-ID, the same second and about the same size. Its content was not compared, so another version of an email (sent copy, mailing list, changed text) could be missing in the archive.
+
+- **Accounts** need nothing. The next runs read these emails again and add what is missing, a part per run, also when nothing is deleted in the mailbox. Until an email was compared, it is not deleted there. The notices of the run say how many were read, added, still open, no longer to be found in the mailbox, or not to be checked. When the trash is left out, look there for the ones that were not found: they may have been moved there.
+- **Outlook accounts** are also looked through once for emails that an earlier version skipped, because Outlook reads dates by the region of Windows and Mailgrove wrote them in its own language. That needs nothing either and can take several runs. Emails that you moved are read once more, and nothing is stored twice.
+- **Imports of PST files** do not run again by themselves. The next run reports: `2 emails from the import "archive-2019" may be missing in the archive.` and `mailgrove import list` shows the number. Import the same file again (`mailgrove import-pst <file>`); only these emails are read, and nothing is stored twice.
 
 ### Search syntax
 
@@ -214,6 +256,7 @@ This table is `ParityMap` in `Mailgrove.Composition`. `ParityTests` fails when a
 | Setup assistant | `mailgrove setup` |  |
 | Restore after losing the PC | `mailgrove restore <path>` |  |
 | Search | `mailgrove search` |  |
+| Hide duplicate emails | `mailgrove dedup [--apply]` | Not in the window yet. Without --apply it only counts; 'dedup undo <run-id>' takes a run back. |
 | Advanced search | `mailgrove search` | The panel writes operators (from:, to:, cc:, subject:, body:, attachment:, folder:, after:, before:, has:attachment) into the search box; the command takes the same text. |
 | Open message preview | `mailgrove preview` |  |
 | Save message as file | `mailgrove extract` |  |

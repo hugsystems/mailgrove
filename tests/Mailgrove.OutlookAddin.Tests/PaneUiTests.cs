@@ -249,6 +249,7 @@ namespace Mailgrove.OutlookAddin.Tests
         }
     }
 
+    [Collection(ProcessWideCollection.Name)]
     public class SearchPaneViewTests
     {
         private sealed class Harness
@@ -304,8 +305,8 @@ namespace Mailgrove.OutlookAddin.Tests
                 var h = Harness.Create(PaneTheme.Light);
                 Fill(h, "Dachbau");
                 Assert.Equal(4, h.View.HitCount);
-                Assert.Equal(0, h.View.List.SelectedIndex);
-                Assert.StartsWith("14 results · 12 ms", h.View.StatusText);
+                Assert.Equal(-1, h.View.List.SelectedIndex);   // only the user picks a hit (PaneJumpOnDemandTests)
+                Assert.Equal("14 results · newest 4 shown", h.View.StatusText);
                 Assert.Equal("", h.View.EmptyText);
                 Assert.True(h.View.List.Visible);
             });
@@ -397,13 +398,14 @@ namespace Mailgrove.OutlookAddin.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void Rendered_pane_is_readable_in_light_and_dark_and_uses_the_brand_green(bool dark)
+        public void Rendered_pane_is_readable_in_light_and_dark_and_uses_the_selection_colour(bool dark)
         {
             Sta.Run(() =>
             {
                 var theme = dark ? PaneTheme.DarkTheme : PaneTheme.Light;
                 var h = Harness.Create(theme);
                 Fill(h, "Dachbau");
+                h.View.List.SelectedIndex = 0;   // the user picks the first hit
                 h.View.PerformLayout();
 
                 // Native text boxes only paint into DrawToBitmap once their window was shown: host the pane in a form far off screen.
@@ -431,16 +433,16 @@ namespace Mailgrove.OutlookAddin.Tests
                     bmp.Save(file, ImageFormat.Png);
 
                     var colors = new HashSet<int>();
-                    var accentPixels = 0;
+                    var selectionPixels = 0;
                     for (var y = 0; y < bmp.Height; y++)
                         for (var x = 0; x < bmp.Width; x++)
                         {
                             var c = bmp.GetPixel(x, y);
                             colors.Add(c.ToArgb());
-                            if (c.R == theme.Accent.R && c.G == theme.Accent.G && c.B == theme.Accent.B) accentPixels++;
+                            if (c.R == theme.Selected.R && c.G == theme.Selected.G && c.B == theme.Selected.B) selectionPixels++;
                         }
                     Assert.True(colors.Count > 12, "the pane must show text, not a flat area");
-                    Assert.True(accentPixels > 0, "the selection bar must use the accent colour");
+                    Assert.True(selectionPixels > 1000, "the selected row must be filled with the selection colour");
                     var back = bmp.GetPixel(bmp.Width - 3, bmp.Height - 3);
                     Assert.Equal(theme.Back.ToArgb(), back.ToArgb());
                 }

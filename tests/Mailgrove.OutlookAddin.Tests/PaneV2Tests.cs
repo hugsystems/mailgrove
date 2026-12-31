@@ -68,18 +68,21 @@ namespace Mailgrove.OutlookAddin.Tests
         {
             var now = new DateTime(2026, 12, 17, 10, 0, 0);
             DateTimeOffset At(DateTime d) { return new DateTimeOffset(d, TimeZoneInfo.Local.GetUtcOffset(d)); }
-            // one format everywhere: today the time, yesterday the word, within the last 7 days the weekday, otherwise the short date
+            // Outlook's list ("best fit"): today the time, this week weekday and time, last week weekday and day, older the short date (2026-12-17 is a Thursday)
             Assert.Equal("8:15 AM", HitText.FormatListDate(At(new DateTime(2026, 12, 17, 8, 15, 0)), now));
-            Assert.Equal("Yesterday", HitText.FormatListDate(At(new DateTime(2026, 12, 16, 23, 0, 0)), now));
-            Assert.Equal("Monday", HitText.FormatListDate(At(new DateTime(2026, 12, 14, 10, 0, 0)), now));
-            Assert.Equal("12/10/2026", HitText.FormatListDate(At(new DateTime(2026, 12, 10, 10, 0, 0)), now));
+            Assert.Equal("Wed 11:00 PM", HitText.FormatListDate(At(new DateTime(2026, 12, 16, 23, 0, 0)), now));
+            Assert.Equal("Mon 10:00 AM", HitText.FormatListDate(At(new DateTime(2026, 12, 14, 10, 0, 0)), now));
+            Assert.Equal("Thu 12/10", HitText.FormatListDate(At(new DateTime(2026, 12, 10, 10, 0, 0)), now));
+            Assert.Equal("12/4/2026", HitText.FormatListDate(At(new DateTime(2026, 12, 4, 10, 0, 0)), now));
+            Assert.Equal("12/18/2026", HitText.FormatListDate(At(new DateTime(2026, 12, 18, 10, 0, 0)), now));   // a wrong clock: never "today"
             Assert.Equal("8/4/2022", HitText.FormatListDate(At(new DateTime(2022, 8, 4, 10, 0, 0)), now));
             using (Mailgrove.Localization.Loc.Scope("de"))
             {
                 Assert.Equal("08:15", HitText.FormatListDate(At(new DateTime(2026, 12, 17, 8, 15, 0)), now));
-                Assert.Equal("Gestern", HitText.FormatListDate(At(new DateTime(2026, 12, 16, 23, 0, 0)), now));
-                Assert.Equal("Montag", HitText.FormatListDate(At(new DateTime(2026, 12, 14, 10, 0, 0)), now));
-                Assert.Equal("10.12.2026", HitText.FormatListDate(At(new DateTime(2026, 12, 10, 10, 0, 0)), now));
+                Assert.Equal("Mi 23:00", HitText.FormatListDate(At(new DateTime(2026, 12, 16, 23, 0, 0)), now));
+                Assert.Equal("Mo 10:00", HitText.FormatListDate(At(new DateTime(2026, 12, 14, 10, 0, 0)), now));
+                Assert.Equal("Do 10.12.", HitText.FormatListDate(At(new DateTime(2026, 12, 10, 10, 0, 0)), now));
+                Assert.Equal("04.12.2026", HitText.FormatListDate(At(new DateTime(2026, 12, 4, 10, 0, 0)), now));
             }
         }
 
@@ -351,9 +354,10 @@ namespace Mailgrove.OutlookAddin.Tests
                 var h = ViewHarness.Create(PaneTheme.Light);
                 Assert.Equal("Select an email to see its preview.", h.View.PreviewView.MessageText);
                 Search(h, "Dachbau");
+                h.View.List.SelectedIndex = 0;   // the user picks the first hit
                 Assert.Equal(PreviewStatus.Loading, h.View.Model.Preview.Status);
                 ViewHarness.PumpUntil(() => h.View.PreviewView.Status == PreviewStatus.Loading, "loading shown");
-                Assert.Equal("Loading preview …", h.View.PreviewView.MessageText);
+                Assert.Equal("Loading preview…", h.View.PreviewView.MessageText);
 
                 h.Scheduler.FireAll();
                 var call = h.Client.WaitForPreview(0);
@@ -378,6 +382,7 @@ namespace Mailgrove.OutlookAddin.Tests
             {
                 var h = ViewHarness.Create(PaneTheme.Light);
                 Search(h, "Dachbau");
+                h.View.List.SelectedIndex = 0;   // the user picks the first hit
                 h.Scheduler.FireAll();
                 h.Client.WaitForPreview(0).Result.SetException(new ArchiveException(ArchiveErrorKind.ShareUnreachable, "The archive is not reachable."));
                 ViewHarness.PumpUntil(() => h.View.PreviewView.Status == PreviewStatus.Error, "error");
@@ -412,7 +417,7 @@ namespace Mailgrove.OutlookAddin.Tests
                 Assert.Equal(2, all.OfType<SearchPaneView.FilterDropdown>().Count());
                 Assert.Single(all.OfType<SplitContainer>());
                 Assert.Contains(all, c => c is SearchPaneView.PreviewPanel);
-                Assert.Equal("Search Mailgrove …", AddinTexts.SearchPlaceholder);
+                Assert.Equal("Search Mailgrove", AddinTexts.SearchPlaceholder);
                 Assert.Equal("Type to search your Mailgrove archive", h.View.EmptyText);
             });
         }
@@ -434,14 +439,15 @@ namespace Mailgrove.OutlookAddin.Tests
         }
 
         [Fact]
-        public void High_contrast_uses_the_system_colours_and_the_normal_themes_use_the_brand_green()
+        public void High_contrast_uses_the_system_colours_and_the_normal_themes_use_the_green_of_mailgrove()
         {
-            Assert.Equal(Color.FromArgb(0x07, 0x84, 0x68).ToArgb(), PaneTheme.Light.Accent.ToArgb());
+            Assert.Equal(Color.FromArgb(0x07, 0x7A, 0x60).ToArgb(), PaneTheme.Light.Accent.ToArgb());
             Assert.Equal(Color.FromArgb(0x37, 0xDF, 0xAC).ToArgb(), PaneTheme.DarkTheme.Accent.ToArgb());
             var hc = PaneTheme.FromSystemColors();
             Assert.True(hc.HighContrast);
             Assert.Equal(SystemColors.Window.ToArgb(), hc.Back.ToArgb());
             Assert.Equal(SystemColors.WindowText.ToArgb(), hc.Text.ToArgb());
+            Assert.Equal(SystemColors.HotTrack.ToArgb(), hc.Accent.ToArgb());
             Sta.Run(() =>
             {
                 var h = ViewHarness.Create(hc);
@@ -454,6 +460,7 @@ namespace Mailgrove.OutlookAddin.Tests
     }
 
     /// <summary>Offscreen screenshots of the pane (invented test data only), light and dark: empty state and hit list with preview.</summary>
+    [Collection(ProcessWideCollection.Name)]
     public class PaneScreenshotTests
     {
         private static string ShotDir()
@@ -504,6 +511,7 @@ namespace Mailgrove.OutlookAddin.Tests
                 h.View.ShowQuery("Dachbau");
                 h.Client.WaitForSearch(0).Result.SetResult(new SearchResponse { Total = 5, ElapsedMs = 9, Hits = ViewHarness.SampleHits() });
                 ViewHarness.PumpUntil(() => h.View.HitCount == 5, "hits");
+                h.View.List.SelectedIndex = 0;   // the user picks the first hit
                 h.Scheduler.FireAll();
                 h.Client.WaitForPreview(0).Result.SetResult(ViewHarness.SamplePreview());
                 ViewHarness.PumpUntil(() => h.View.PreviewView.Status == PreviewStatus.Ready, "preview");

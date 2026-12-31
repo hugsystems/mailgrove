@@ -23,6 +23,7 @@
   <data name="Account.RemoveButton" xml:space="preserve"><value>Entfernen</value></data>
   <data name="Account.RemoveTitle" xml:space="preserve"><value>Konto entfernen?</value></data>
   <data name="Account.RunNoteLead" xml:space="preserve"><value>Hinweis: {0}</value></data>
+  <data name="Account.RunNoticeLead" xml:space="preserve"><value>Hinweis: {0}</value></data>
   <data name="Account.SourceUnchangedOnce" xml:space="preserve"><value>Quelle bleibt unverändert (einmaliger Import)</value></data>
   <data name="Account.ToDeletedItems" xml:space="preserve"><value>(in „Gelöschte Elemente“)</value></data>
   <data name="Account.Unencrypted" xml:space="preserve"><value>UNVERSCHLÜSSELT</value></data>
@@ -50,7 +51,7 @@
   <data name="Analysis.AboutHours" xml:space="preserve"><value>etwa {0} Std.</value></data>
   <data name="Analysis.AboutMinutes" xml:space="preserve"><value>etwa {0} Min.</value></data>
   <data name="Analysis.Add" xml:space="preserve"><value>Hinzufügen</value></data>
-  <data name="Analysis.AddOnly" xml:space="preserve"><value>Nur hinzufügen (beim nächsten Lauf kopieren)</value></data>
+  <data name="Analysis.AddOnly" xml:space="preserve"><value>Nur hinzufügen (Kopie im nächsten Lauf)</value></data>
   <data name="Analysis.ConfirmSpace" xml:space="preserve"><value>Ich weiß, dass der Platz nicht reicht, und möchte den Speicherort trotzdem hinzufügen.</value></data>
   <data name="Analysis.CopyNow" xml:space="preserve"><value>Hinzufügen und jetzt kopieren</value></data>
   <data name="Analysis.FreeOnly" xml:space="preserve"><value>{0} frei</value></data>
@@ -238,6 +239,9 @@ Details stehen im Protokoll.</value></data>
   <data name="Main.Starting" xml:space="preserve"><value>Lauf wird gestartet …</value></data>
   <data name="Main.StorageUnknown" xml:space="preserve"><value>Speicherorte: Status nicht verfügbar</value></data>
   <data name="Main.SyncTo" xml:space="preserve"><value>Nachfüllen → {0}</value></data>
+  <data name="Main.DedupFind" xml:space="preserve"><value>Duplikate werden gesucht</value></data>
+  <data name="Main.DedupApply" xml:space="preserve"><value>Duplikate werden ausgeblendet</value></data>
+  <data name="Main.DedupUndo" xml:space="preserve"><value>Duplikate werden wieder eingeblendet</value></data>
   <data name="Main_Archive.Content" xml:space="preserve"><value>Archiv</value></data>
   <data name="Main_Archive.ToolTipService.ToolTip" xml:space="preserve"><value>Archiv</value></data>
   <data name="Main_ArchiveNow.AutomationProperties.Name" xml:space="preserve"><value>Jetzt archivieren</value></data>
@@ -452,6 +456,12 @@ Mailgrove entfernt sie nach dem Archivieren und der Prüfung der Archivkopie aus
   <data name="Runs.KindImport" xml:space="preserve"><value>PST-Import</value></data>
   <data name="Runs.KindRun" xml:space="preserve"><value>Archivlauf</value></data>
   <data name="Runs.KindSync" xml:space="preserve"><value>Nachfüllen</value></data>
+  <data name="Runs.KindDedup" xml:space="preserve"><value>Duplikate ausblenden</value></data>
+  <data name="Runs.KindDedupUndo" xml:space="preserve"><value>Duplikate wieder einblenden</value></data>
+  <data name="Runs.DedupHidden.One" xml:space="preserve"><value>{0:N0} Duplikat ausgeblendet</value></data>
+  <data name="Runs.DedupHidden.Other" xml:space="preserve"><value>{0:N0} Duplikate ausgeblendet</value></data>
+  <data name="Runs.DedupShown.One" xml:space="preserve"><value>{0:N0} Duplikat wieder eingeblendet</value></data>
+  <data name="Runs.DedupShown.Other" xml:space="preserve"><value>{0:N0} Duplikate wieder eingeblendet</value></data>
   <data name="Runs.NoErrors" xml:space="preserve"><value>Keine Fehler oder Hinweise.</value></data>
   <data name="Runs.Notes.One" xml:space="preserve"><value>{0:N0} Hinweis</value></data>
   <data name="Runs.Notes.Other" xml:space="preserve"><value>{0:N0} Hinweise</value></data>
@@ -875,6 +885,10 @@ Die Dateien am Speicherort bleiben unverändert. Es wird nichts gelöscht, und d
   <data name="Audit.Event.restore" xml:space="preserve"><value>Archiv wiederhergestellt</value></data>
   <data name="Audit.Event.chainAnchor" xml:space="preserve"><value>Prüfpunkt gesetzt</value></data>
   <data name="Audit.Event.tornTail" xml:space="preserve"><value>Unvollständiger letzter Eintrag gefunden</value></data>
+  <data name="Audit.Event.dedupStart" xml:space="preserve"><value>Ausblenden von Duplikaten begonnen</value></data>
+  <data name="Audit.Event.dedupStartUndo" xml:space="preserve"><value>Wiedereinblenden von Duplikaten begonnen</value></data>
+  <data name="Audit.Event.dedup" xml:space="preserve"><value>Duplikate ausgeblendet</value></data>
+  <data name="Audit.Event.dedupUndo" xml:space="preserve"><value>Duplikate wieder eingeblendet</value></data>
   <data name="Import.AddToQueue" xml:space="preserve"><value>In die Warteschlange</value></data>
   <data name="Import.AddressFound" xml:space="preserve"><value>Die Mails erscheinen in der Adressansicht unter den angehakten Adressen. Vorausgewählt sind die, die Mailgrove in der PST-Datei gefunden hat.</value></data>
   <data name="Import.AddAddressButton" xml:space="preserve"><value>Hinzufügen</value></data>
@@ -918,4 +932,14 @@ Die Dateien am Speicherort bleiben unverändert. Es wird nichts gelöscht, und d
   <data name="Queue.DamagedShort" xml:space="preserve"><value>Import-Warteschlange war beschädigt</value></data>
   <data name="Archive.MaybeOldArchive" xml:space="preserve"><value>manche Treffer liegen vielleicht nur im alten Archiv</value></data>
   <data name="Main.ArchiveChanged" xml:space="preserve"><value>Archiv ersetzt: Bau den Suchindex neu auf, wenn das alte Archiv nicht zurückkommt</value></data>
+  <data name="Main.SettingsDamaged" xml:space="preserve"><value>Einstellungen beschädigt</value></data>
+  <data name="Main.DeletePaused" xml:space="preserve"><value>Löschen pausiert</value></data>
+  <data name="ImapForm.PasswordSaved" xml:space="preserve"><value>gespeichert</value></data>
+  <data name="Archive.NoResults" xml:space="preserve"><value>Keine Mails gefunden</value></data>
+  <data name="Archive.NoResultsWords" xml:space="preserve"><value>Prüfe die Schreibweise oder suche mit anderen Wörtern.</value></data>
+  <data name="Archive.NoResultsFilters" xml:space="preserve"><value>Filter im Suchfeld schränken die Suche ein.</value></data>
+  <data name="Archive.NoResultsScope" xml:space="preserve"><value>Gesucht wurde {0}.</value></data>
+  <data name="Archive.NoResultsFiltersScope" xml:space="preserve"><value>Gesucht wurde {0}, mit Filtern im Suchfeld.</value></data>
+  <data name="Archive.NoResultsReset" xml:space="preserve"><value>Filter zurücksetzen</value></data>
+  <data name="Archive.NoResultsAllAccounts" xml:space="preserve"><value>In allen Konten suchen</value></data>
 </root>

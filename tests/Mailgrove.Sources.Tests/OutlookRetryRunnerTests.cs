@@ -23,8 +23,14 @@ internal sealed class OutlookArchive : IDisposable
     public InMemoryArchiveStore Store { get; } = new();
     public InMemorySearchIndex Index { get; } = new();
     public bool OutlookRunning { get; set; }
+    /// <summary>Compares the content like the real parser: two exports of an unchanged item are the same.</summary>
+    public bool Compares { get; set; }
     public bool DeleteFromSource { get; set; }
     public RunnerOptions? Options { get; set; }
+    public bool IncludeTrash { get; set; } = true;
+    public IReadOnlyList<string> Excluded { get; set; } = [];
+    /// <summary>How dates are written in filters, instead of the usual way of the region.</summary>
+    public WindowsDateFormat? Dates { get; set; }
     /// <summary>Puts something between the source and the real session (faults that would otherwise need a real time limit, hooks).</summary>
     public Func<IOutlookSession, IOutlookSession>? Wrap { get; set; }
     public OutlookComMailSource? Source { get; private set; }
@@ -43,11 +49,12 @@ internal sealed class OutlookArchive : IDisposable
         {
             Id = "ol", DisplayName = "Outlook", Kind = SourceKind.OutlookStore, OutlookStoreFilePath = @"C:\mail\archive.pst",
             Retention = new RetentionSettings { DeleteFromSourceAfterArchive = DeleteFromSource, DeleteOlderThanDays = 1 },
+            IncludeTrash = IncludeTrash, ExcludedFolders = Excluded,
         };
-        var runner = new ArchiveRunner(Store, Index, new PlainTextMessageParser(), new DelegateMailSourceFactory(a =>
+        var runner = new ArchiveRunner(Store, Index, Compares ? new ComparingParser() : new PlainTextMessageParser(), new DelegateMailSourceFactory(a =>
             Source = new OutlookComMailSource(a, () =>
             {
-                IOutlookSession session = new OutlookComSession(Outlook.Namespace);
+                IOutlookSession session = new OutlookComSession(Outlook.Namespace, dates: Dates ?? (Outlook.Region is { } region ? WindowsDateFormat.Of(region) : null));
                 return Wrap is null ? session : Wrap(session);
             }, Path.Combine(Dir, "export"), () => OutlookRunning)), Dir, Options);
         return runner.RunAsync([account], dryRunDelete: true);
@@ -75,6 +82,21 @@ internal sealed class OutlookArchive : IDisposable
     public JournalEvent Archived(string id) => Store.Journal.Single(e => e.Type == JournalEventType.Added && e.Envelope?.SourceItemId == id);
 }
 
+/// <summary>The parser of the tests, which can also compare: the number that <see cref="FakeOutlook.UniqueExports"/> puts behind the content does not count.</summary>
+internal sealed class ComparingParser : IMessageParser, IMessageComparer
+{
+    private readonly PlainTextMessageParser _inner = new();
+    public ParsedMessage Parse(Stream raw, MessageFormat format, MessageEnvelope? knownEnvelope = null) => _inner.Parse(raw, format, knownEnvelope);
+    public RenderedHtml RenderSafeHtml(Stream raw, MessageFormat format, bool allowRemoteContent = false) => _inner.RenderSafeHtml(raw, format, allowRemoteContent);
+    public Task ExtractAttachmentAsync(Stream raw, MessageFormat format, int attachmentIndex, Stream destination, CancellationToken ct) => _inner.ExtractAttachmentAsync(raw, format, attachmentIndex, destination, ct);
+    public ContentPrint Print(Stream raw, MessageFormat format)
+    {
+        using var reader = new StreamReader(raw, leaveOpen: true);
+        var text = reader.ReadToEnd();
+        return new ContentPrint(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text[..text.LastIndexOf('#')]))).ToLowerInvariant(), new string('0', ContentPrint.PartNames.Count * ContentPrint.PartLength));
+    }
+}
+
 /// <summary>A real session with hooks before single calls. A hook may throw what Outlook (or the time limit of the session) would.</summary>
 internal sealed class HookedSession(IOutlookSession inner) : IOutlookSession
 {
@@ -84,8 +106,10 @@ internal sealed class HookedSession(IOutlookSession inner) : IOutlookSession
 
     public OutlookStoreInfo OpenStore(string? filePath, string? displayName, bool mountIfMissing = false, string? storeId = null) =>
         inner.OpenStore(filePath, displayName, mountIfMissing, storeId);
-    public IReadOnlyList<OutlookFolderInfo> GetMailFolders(OutlookStoreInfo store) => inner.GetMailFolders(store);
-    public IReadOnlyList<string> UnreadableFolders => inner.UnreadableFolders;
+    /// <summary>This folder cannot be opened: it is not in the list, and the session names it.</summary>
+    public string? ClosedFolder;
+    public IReadOnlyList<OutlookFolderInfo> GetMailFolders(OutlookStoreInfo store) => inner.GetMailFolders(store).Where(f => f.Path != ClosedFolder).ToList();
+    public IReadOnlyList<string> UnreadableFolders => ClosedFolder is null ? inner.UnreadableFolders : [.. inner.UnreadableFolders, ClosedFolder];
     public IOutlookItemCursor GetItems(OutlookStoreInfo store, OutlookFolderInfo folder, DateTimeOffset? receivedFrom, DateTimeOffset? receivedBefore) =>
         BeforeNext is null ? inner.GetItems(store, folder, receivedFrom, receivedBefore)
             : new HookedCursor(inner.GetItems(store, folder, receivedFrom, receivedBefore), () => BeforeNext(folder.Path));
@@ -183,6 +207,7 @@ public sealed class OutlookRetryRunnerTests : IDisposable
     [Fact]
     public async Task AnArchivedMail_UnreadableOnce_AndMovedWithTheSameId_IsNotArchivedAgain()
     {
+        _a.Compares = true;                                                     // it is read again there, and only the content says that it is the same
         var e1 = Outlook.Add("F", "E1", T0.AddSeconds(5));
         Outlook.Add("F", "E2", T0.AddSeconds(30));
         e1.HasMessageId = false;
@@ -196,6 +221,42 @@ public sealed class OutlookRetryRunnerTests : IDisposable
 
         Assert.Equal(1, _a.Copies("E1"));
         Assert.False(_a.Remembers("E1"));
+    }
+
+    /// <summary>The user has changed it and moved it, and it could not be read there once. What was archived in the old folder is not what it says now.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task AnArchivedMail_ChangedAndMoved_AndUnreadableOnce_IsArchivedAgain(bool delete, bool hasMessageId)
+    {
+        _a.Compares = true;
+        var e1 = Outlook.Add("F", "E1", T0.AddSeconds(5));
+        Outlook.Add("F", "E2", T0.AddSeconds(30));
+        e1.HasMessageId = hasMessageId;
+        await _a.RunAsync();
+        e1.Text = " changed";
+        Outlook.Move(e1, "G");
+        e1.Fail["*"] = FakeOutlook.Failed;
+        _a.DeleteFromSource = delete;                                           // a dry run: the number is what would be deleted
+        for (var i = 0; i < 2; i++)
+        {
+            var waiting = await _a.RunAsync();
+            Assert.True(_a.Remembers("E1"));
+            Assert.False(waiting.Accounts.Single().Aborted);
+            Assert.Equal(delete ? 1 : 0, waiting.WouldDelete);
+        }
+
+        e1.Fail.Clear();
+        var report = await _a.RunAsync();
+        Assert.Equal(2, _a.Copies("E1"));
+        Assert.False(_a.Remembers("E1"));
+        Assert.Equal(delete ? 2 : 0, report.WouldDelete);
+        await _a.RunAsync();
+        Assert.Equal(2, _a.Copies("E1"));
+        await using var stored = await _a.Store.OpenAsync(_a.Store.Journal.Last(e => e.Type == JournalEventType.Added && e.Envelope?.SourceItemId == "E1").Sha256, default);
+        Assert.StartsWith("MSG:E1 changed", new StreamReader(stored).ReadToEnd());
     }
 
     // ---- d) the archive lost what the source map says it has --------------------------------------------------------

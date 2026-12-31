@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Mailgrove.Store.Tests" />
+    <InternalsVisibleTo Include="Mailgrove.Engine.Tests" />
     <InternalsVisibleTo Include="Mailgrove.E2E.Tests" />
   </ItemGroup>
 

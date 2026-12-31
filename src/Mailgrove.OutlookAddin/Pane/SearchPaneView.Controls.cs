@@ -15,25 +15,117 @@ namespace Mailgrove.OutlookAddin.Pane
     internal sealed partial class SearchPaneView
     {
         /// <summary>
-        /// Filter chip: a flat pill that follows the pane theme (the system combo box ignores dark colours). Click, Space, Enter or
-        /// Alt+Down open a menu with the items; the chosen item is shown. A choice other than the first is tinted green.
+        /// The search text box. It paints its placeholder itself: the cue banner of Windows needs the version 6 common controls, which a host
+        /// process does not always provide (the box then stays empty).
         /// </summary>
-        internal sealed class FilterDropdown : Control
+        internal sealed class SearchBox : TextBox
+        {
+            private const int WM_PAINT = 0x000F;
+            private const int WM_PRINTCLIENT = 0x0318;
+            private string _placeholder = "";
+            private Color _placeholderColor = SystemColors.GrayText;
+            private bool _wasEmpty = true;
+
+            public string Placeholder { get { return _placeholder; } set { _placeholder = value; Invalidate(); } }
+            public Color PlaceholderColor { get { return _placeholderColor; } set { _placeholderColor = value; Invalidate(); } }
+
+            protected override void OnTextChanged(EventArgs e)
+            {
+                var empty = TextLength == 0;
+                if (empty != _wasEmpty) { _wasEmpty = empty; Invalidate(); }
+                base.OnTextChanged(e);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                base.WndProc(ref m);
+                if ((m.Msg != WM_PAINT && m.Msg != WM_PRINTCLIENT) || TextLength > 0 || _placeholder.Length == 0) return;
+                try
+                {
+                    using (var g = m.Msg == WM_PAINT ? Graphics.FromHwnd(Handle) : Graphics.FromHdc(m.WParam))
+                        TextRenderer.DrawText(g, _placeholder, Font, ClientRectangle, _placeholderColor, BackColor,
+                            TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                }
+                catch (Exception) { /* cosmetic only */ }
+            }
+        }
+
+        /// <summary>
+        /// What the filters share: plain text on the frame like "All / Unread" and "By Date" above Outlook's message list. No box; a grey fill
+        /// under the pointer, the accent colour and a line below while the filter is in use, a thin frame for the keyboard focus.
+        /// </summary>
+        internal abstract class FilterControl : Control
+        {
+            protected const TextFormatFlags OneLine = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.Left | TextFormatFlags.VerticalCenter;
+            private bool _hover;
+            protected PaneTheme Theme = PaneTheme.Light;
+
+            protected FilterControl()
+            {
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+                         | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.StandardClick, true);
+                TabStop = true;
+                Height = 28;
+            }
+
+            protected int Dpi(int px) { return PaneFonts.Dpi(this, px); }
+            /// <summary>The filter restricts the search.</summary>
+            protected abstract bool InUse { get; }
+            protected abstract string Caption { get; }
+            /// <summary>Symbol box before and after the text (0: none).</summary>
+            protected abstract int LeadWidth { get; }
+            protected abstract int TailWidth { get; }
+            protected abstract void PaintSymbols(Graphics g, Rectangle lead, Rectangle tail, Color color);
+
+            public void ApplyTheme(PaneTheme theme) { Theme = theme; BackColor = theme.Frame; ForeColor = theme.FrameText; Invalidate(); }
+
+            /// <summary>Width the filter needs for its symbols and the measured text (so a longer translation is never cut off).</summary>
+            public int PreferredWidth()
+            {
+                return Dpi(8) * 2 + LeadWidth + TailWidth + TextRenderer.MeasureText(Caption, Font, new Size(int.MaxValue, Height), OneLine).Width + Dpi(2);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.Clear(Theme.Frame);
+                var inner = new Rectangle(0, 0, Width - 1, Height - 1);
+                if (_hover)
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var path = TextPaint.Rounded(inner, Dpi(4)))
+                    using (var fill = new SolidBrush(Theme.FrameHover)) g.FillPath(fill, path);
+                    if (Theme.HighContrast) using (var path = TextPaint.Rounded(inner, Dpi(4))) using (var pen = new Pen(Theme.FrameText)) g.DrawPath(pen, path);
+                    g.SmoothingMode = SmoothingMode.None;
+                }
+                var color = InUse ? Theme.Accent : Theme.FrameText;
+                var pad = Dpi(8);
+                var text = new Rectangle(pad + LeadWidth, 0, Math.Max(10, Width - 2 * pad - LeadWidth - TailWidth), Height);
+                TextRenderer.DrawText(g, Caption, Font, text, color, OneLine | TextFormatFlags.EndEllipsis);
+                PaintSymbols(g, new Rectangle(pad, 0, LeadWidth, Height), new Rectangle(Width - pad - TailWidth, 0, TailWidth, Height), color);
+                if (InUse)
+                    using (var line = new SolidBrush(Theme.Accent)) g.FillRectangle(line, pad, Height - Dpi(2) - Dpi(1), Width - 2 * pad, Dpi(2));
+                if (Focused)
+                    using (var pen = new Pen(Theme.FrameText, Math.Max(1, Dpi(1)))) g.DrawRectangle(pen, inner);
+            }
+
+            protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+            protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+            protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+            protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        }
+
+        /// <summary>
+        /// Filter with a list of choices ("All accounts", "Any time"). Click, Space, Enter or Alt+Down open the menu, Up and Down change the
+        /// choice. The first choice means "no restriction".
+        /// </summary>
+        internal sealed class FilterDropdown : FilterControl
         {
             private readonly List<object> _items = new List<object>();
             private int _selected = -1;
-            private bool _hover;
-            private PaneTheme _theme = PaneTheme.Light;
+            private bool _open;
 
-            public FilterDropdown()
-            {
-                SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer
-                         | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.StandardClick, true);
-                TabStop = true;
-                Cursor = Cursors.Hand;
-                Height = 28;
-                AccessibleRole = AccessibleRole.ComboBox;
-            }
+            public FilterDropdown() { AccessibleRole = AccessibleRole.ComboBox; }
 
             public IList<object> Items { get { return _items; } }
             public event EventHandler? SelectedIndexChanged;
@@ -48,45 +140,21 @@ namespace Mailgrove.OutlookAddin.Pane
                     if (value == _selected) return;
                     _selected = value;
                     Invalidate();
+                    if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
                     SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
                 }
             }
 
-            public void ApplyTheme(PaneTheme theme) { _theme = theme; BackColor = theme.Back; ForeColor = theme.Text; Invalidate(); }
+            protected override bool InUse { get { return _selected > 0; } }
+            protected override string Caption { get { return SelectedItem == null ? "" : SelectedItem.ToString() ?? ""; } }
+            protected override int LeadWidth { get { return 0; } }
+            protected override int TailWidth { get { return Dpi(14); } }
 
-            /// <summary>Width the dropdown needs for its current text and the chevron.</summary>
-            public int PreferredWidth()
+            protected override void PaintSymbols(Graphics g, Rectangle lead, Rectangle tail, Color color)
             {
-                var text = SelectedItem == null ? "" : SelectedItem.ToString() ?? "";
-                var w = TextRenderer.MeasureText(text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
-                return PaneFonts.Dpi(this, 12) * 2 + PaneFonts.Dpi(this, 14) + w + PaneFonts.Dpi(this, 4);
+                PaneIcons.Draw(g, PaneIcons.Chevron, tail, color, 6.75f);
             }
 
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                var g = e.Graphics;
-                g.Clear(_theme.Back);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                var r = new Rectangle(0, 0, Width - 1, Height - 1);
-                var active = _selected > 0;
-                using (var path = TextPaint.Rounded(r, Height / 2))
-                {
-                    using (var fill = new SolidBrush(active ? _theme.Selected : (_hover || Focused ? _theme.Hover : _theme.Surface))) g.FillPath(fill, path);
-                    using (var pen = new Pen(Focused || active ? _theme.Accent : _theme.Border, Focused ? 1.6f : 1f)) g.DrawPath(pen, path);
-                }
-                var pad = PaneFonts.Dpi(this, 12);
-                var chevron = PaneFonts.Dpi(this, 14);
-                var text = SelectedItem == null ? "" : SelectedItem.ToString();
-                TextRenderer.DrawText(g, text, Font, new Rectangle(pad, 0, Math.Max(10, Width - pad - chevron - pad), Height), active && !_theme.HighContrast ? _theme.SelectedText : _theme.Text,
-                    TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-                var cx = Width - pad - chevron / 2f; var cy = Height / 2f; var s = chevron / 4f;
-                using (var pen = new Pen(_theme.SubText, 1.6f)) { g.DrawLine(pen, cx - s, cy - s / 2, cx, cy + s / 2); g.DrawLine(pen, cx, cy + s / 2, cx + s, cy - s / 2); }
-            }
-
-            protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
-            protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
-            protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-            protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
             protected override void OnMouseDown(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Left) ShowMenu(); base.OnMouseDown(e); }
             protected override bool IsInputKey(Keys keyData) { return keyData == Keys.Down || keyData == Keys.Up || base.IsInputKey(keyData); }
 
@@ -98,107 +166,109 @@ namespace Mailgrove.OutlookAddin.Pane
                 base.OnKeyDown(e);
             }
 
-            private void ShowMenu()
+            /// <summary>The menu with all choices, the one in use with a check mark (the caller disposes it).</summary>
+            internal ContextMenuStrip BuildMenu()
             {
-                if (_items.Count == 0) return;
-                var menu = new ContextMenuStrip { BackColor = _theme.Surface, ForeColor = _theme.Text, ShowImageMargin = false, Font = Font };
+                var menu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true, Font = Font };
+                PaneMenuRenderer.Apply(menu, Theme);
                 for (var i = 0; i < _items.Count; i++)
                 {
                     var index = i;
-                    var item = new ToolStripMenuItem(_items[i].ToString()) { Checked = i == _selected, BackColor = _theme.Surface, ForeColor = _theme.Text };
+                    var item = new ToolStripMenuItem((_items[i].ToString() ?? "").Replace("&", "&&")) { Checked = i == _selected };
                     item.Click += (s, e) => SelectedIndex = index;
                     menu.Items.Add(item);
                 }
-                menu.MinimumSize = new Size(Width, 0);
-                menu.Closed += (s, e) => BeginInvoke((Action)menu.Dispose);
+                return menu;
+            }
+
+            private void ShowMenu()
+            {
+                if (_items.Count == 0) return;
+                var menu = BuildMenu();
+                _open = true;
+                menu.Closed += (s, e) =>
+                {
+                    _open = false;
+                    try { if (IsHandleCreated) BeginInvoke((Action)menu.Dispose); else menu.Dispose(); }   // after the click of the item has run
+                    catch (InvalidOperationException) { menu.Dispose(); }
+                };
                 menu.Show(this, new Point(0, Height));
+                if (_selected >= 0) menu.Items[_selected].Select();
+            }
+
+            protected override AccessibleObject CreateAccessibilityInstance() { return new Accessible(this); }
+
+            private sealed class Accessible : ControlAccessibleObject
+            {
+                private readonly FilterDropdown _owner;
+                public Accessible(FilterDropdown owner) : base(owner) { _owner = owner; }
+                public override string? Value { get { return _owner.Caption; } set { } }
+                public override AccessibleStates State { get { return base.State | AccessibleStates.HasPopup | (_owner._open ? AccessibleStates.Expanded : AccessibleStates.Collapsed); } }
+                public override string DefaultAction { get { return Loc.Addin("Menu.Open"); } }
+                public override void DoDefaultAction() { _owner.ShowMenu(); }
             }
         }
 
-        /// <summary>Filter chip that is switched on or off ("With attachment"). Click, Space or Enter toggle it.</summary>
-        internal sealed class ChipToggle : Control
+        /// <summary>Filter that is switched on or off ("With attachment"). Click, Space or Enter toggle it.</summary>
+        internal sealed class ChipToggle : FilterControl
         {
             private bool _checked;
-            private bool _hover;
-            private PaneTheme _theme = PaneTheme.Light;
-            private Font? _icon;
 
-            public ChipToggle()
-            {
-                SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.StandardClick, true);
-                TabStop = true;
-                Cursor = Cursors.Hand;
-                Height = 28;
-                AccessibleRole = AccessibleRole.CheckButton;
-            }
+            public ChipToggle() { AccessibleRole = AccessibleRole.CheckButton; }
 
             public event EventHandler? CheckedChanged;
 
             public bool Checked
             {
                 get { return _checked; }
-                set { if (_checked == value) return; _checked = value; Invalidate(); CheckedChanged?.Invoke(this, EventArgs.Empty); }
-            }
-
-            public void ApplyTheme(PaneTheme theme) { _theme = theme; BackColor = theme.Back; Invalidate(); }
-
-            /// <summary>Width the chip needs for its icon and the measured text (so a longer translation is never cut off).</summary>
-            public int PreferredWidth()
-            {
-                var text = TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
-                return PaneFonts.Dpi(this, 10) * 2 + PaneFonts.Dpi(this, 16) + PaneFonts.Dpi(this, 2) + text + PaneFonts.Dpi(this, 2);
-            }
-
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                var g = e.Graphics;
-                g.Clear(_theme.Back);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                var r = new Rectangle(0, 0, Width - 1, Height - 1);
-                var textColor = _checked ? (_theme.HighContrast ? _theme.SelectedText : _theme.SelectedText) : _theme.Text;
-                using (var path = TextPaint.Rounded(r, Height / 2))
+                set
                 {
-                    using (var fill = new SolidBrush(_checked ? _theme.Selected : (_hover || Focused ? _theme.Hover : _theme.Surface))) g.FillPath(fill, path);
-                    using (var pen = new Pen(_checked || Focused ? _theme.Accent : _theme.Border, Focused ? 1.6f : 1f)) g.DrawPath(pen, path);
+                    if (_checked == value) return;
+                    _checked = value;
+                    Invalidate();
+                    if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
+                    CheckedChanged?.Invoke(this, EventArgs.Empty);
                 }
-                var pad = PaneFonts.Dpi(this, 10);
-                var iconW = PaneFonts.Dpi(this, 16);
-                DrawClip(g, new Rectangle(pad, 0, iconW, Height), _checked ? _theme.Accent : _theme.SubText);
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(pad + iconW + PaneFonts.Dpi(this, 2), 0, Math.Max(10, Width - pad * 2 - iconW), Height), textColor,
-                    TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
             }
 
-            private void DrawClip(Graphics g, Rectangle r, Color color)
+            protected override bool InUse { get { return _checked; } }
+            protected override string Caption { get { return Text; } }
+            protected override int LeadWidth { get { return Dpi(16); } }
+            protected override int TailWidth { get { return 0; } }
+
+            protected override void PaintSymbols(Graphics g, Rectangle lead, Rectangle tail, Color color)
             {
-                if (PaneFonts.HasIconFont)
-                {
-                    _icon = _icon ?? new Font("Segoe MDL2 Assets", 9f);
-                    TextRenderer.DrawText(g, "\uE723", _icon, r, color, TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                    return;
-                }
-                HitList.DrawDrawnClip(g, r, color);
+                PaneIcons.Draw(g, PaneIcons.Clip, new Rectangle(lead.X - Dpi(3), lead.Y, Dpi(16), lead.Height), color, 9f);
             }
 
-            protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
-            protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
-            protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-            protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
             protected override void OnMouseDown(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Left) Checked = !Checked; base.OnMouseDown(e); }
             protected override void OnKeyDown(KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) { Checked = !Checked; e.Handled = true; }
                 base.OnKeyDown(e);
             }
-            protected override void Dispose(bool disposing) { if (disposing) _icon?.Dispose(); base.Dispose(disposing); }
+
+            protected override AccessibleObject CreateAccessibilityInstance() { return new Accessible(this); }
+
+            private sealed class Accessible : ControlAccessibleObject
+            {
+                private readonly ChipToggle _owner;
+                public Accessible(ChipToggle owner) : base(owner) { _owner = owner; }
+                public override AccessibleStates State { get { return base.State | (_owner._checked ? AccessibleStates.Checked : AccessibleStates.None); } }
+                public override string DefaultAction { get { return Loc.Addin(_owner._checked ? "Pane.FilterOff" : "Pane.FilterOn"); } }
+                public override void DoDefaultAction() { _owner.Checked = !_owner._checked; }
+            }
         }
 
         /// <summary>
-        /// Owner-drawn result list in the Outlook style: sender (bold) and date, subject, preview line, folder and account; attachment symbol,
-        /// rounded selection with a green bar on the left, quiet green highlight of the matched words.
+        /// The hits, drawn like Outlook's compact message list: sender in a larger size with the paper clip on the right, subject with the date
+        /// on the right, preview line, then folder and account. Never bold and no bar on the left: both mean "unread" in Outlook. Rows go from
+        /// edge to edge with a thin line between them.
         /// </summary>
         internal sealed class HitList : ListBox
         {
-            private Font? _bold, _small, _icon;
+            private const int WM_CONTEXTMENU = 0x007B;
+            private Font? _sender, _icon;
             private int _hover = -1;
             private readonly Dictionary<ArchiveHit, SnippetLine> _snippets = new Dictionary<ArchiveHit, SnippetLine>();
             private string? _termsFor;
@@ -212,21 +282,36 @@ namespace Mailgrove.OutlookAddin.Pane
                 IntegralHeight = false;
                 DoubleBuffered = true;
                 SetStyle(ControlStyles.ResizeRedraw, true);
+                FormattingEnabled = true;   // the item text is what a screen reader reads (see OnFormat)
             }
 
             internal void ResetCaches() { _snippets.Clear(); _hover = -1; }
 
+            /// <summary>The font of the sender line (tests).</summary>
+            internal Font SenderFont { get { return _sender ?? Font; } }
+
             protected override void OnFontChanged(EventArgs e)
             {
                 base.OnFontChanged(e);
-                _bold?.Dispose(); _small?.Dispose(); _icon?.Dispose();
-                _bold = new Font(Font, FontStyle.Bold);
-                _small = new Font(Font.FontFamily, Math.Max(7f, Font.Size - 1f));
-                _icon = PaneFonts.HasIconFont ? new Font("Segoe MDL2 Assets", Font.Size) : null;
-                ItemHeight = Font.Height * 4 + Dpi(3) + Dpi(20);
+                _sender?.Dispose(); _icon?.Dispose();
+                _sender = PaneFonts.Pick(11f, FontStyle.Regular);
+                _icon = PaneIcons.CreateFont(9f);
+                ItemHeight = Math.Min(255, Dpi(6) + _sender.Height + Font.Height * 3 + Dpi(2) + Dpi(7));   // 255: the most a list box takes
             }
 
             private int Dpi(int px) { return PaneFonts.Dpi(this, px); }
+
+            /// <summary>Sender, subject, date and attachment as one text: the name of the row for screen readers.</summary>
+            protected override void OnFormat(ListControlConvertEventArgs e)
+            {
+                if (e.ListItem is ArchiveHit hit)
+                {
+                    var text = (hit.FromDisplay.Length == 0 ? Loc.Addin("Hit.NoSender") : hit.FromDisplay) + ", " + (hit.Subject.Length == 0 ? Loc.Addin("Hit.NoSubject") : hit.Subject);
+                    if (hit.Date.HasValue) text += ", " + HitText.FormatHeaderDate(hit.Date.Value);
+                    e.Value = hit.HasAttachments ? text + ", " + Loc.Addin("Pane.WithAttachment") : text;
+                }
+                base.OnFormat(e);
+            }
 
             private List<string> Terms()
             {
@@ -247,23 +332,46 @@ namespace Mailgrove.OutlookAddin.Pane
                 return s;
             }
 
+            private void InvalidateRow(int index) { if (index >= 0 && index < Items.Count) Invalidate(GetItemRectangle(index)); }
+
             protected override void OnMouseMove(MouseEventArgs e)
             {
                 var i = IndexFromPoint(e.Location);
-                if (i != _hover)
-                {
-                    var old = _hover; _hover = i;
-                    if (old >= 0 && old < Items.Count) Invalidate(GetItemRectangle(old));
-                    if (i >= 0 && i < Items.Count) Invalidate(GetItemRectangle(i));
-                }
+                if (i != _hover) { var old = _hover; _hover = i; InvalidateRow(old); InvalidateRow(i); }
                 base.OnMouseMove(e);
             }
 
-            protected override void OnMouseLeave(EventArgs e)
+            protected override void OnMouseLeave(EventArgs e) { var old = _hover; _hover = -1; InvalidateRow(old); base.OnMouseLeave(e); }
+            /// <summary>The row with the focus frame: the selected one, or the first while nothing is picked yet (the first key takes it).</summary>
+            private int FocusRow { get { return Math.Max(0, SelectedIndex); } }
+            protected override void OnGotFocus(EventArgs e) { InvalidateRow(FocusRow); base.OnGotFocus(e); }
+            protected override void OnLostFocus(EventArgs e) { InvalidateRow(FocusRow); base.OnLostFocus(e); }
+            protected override void OnSelectedIndexChanged(EventArgs e) { InvalidateRow(0); base.OnSelectedIndexChanged(e); }   // the frame leaves the first row
+
+            /// <summary>Scrolls just far enough to show the whole selected row.</summary>
+            internal void KeepSelectedInView()
             {
-                var old = _hover; _hover = -1;
-                if (old >= 0 && old < Items.Count) Invalidate(GetItemRectangle(old));
-                base.OnMouseLeave(e);
+                if (SelectedIndex < 0 || ItemHeight <= 0) return;
+                var rows = Math.Max(1, ClientSize.Height / ItemHeight);
+                if (SelectedIndex >= TopIndex + rows) TopIndex = SelectedIndex - rows + 1;
+            }
+
+            /// <summary>Where the menu opens for the context menu key and Shift+F10: at the selected row, not in the middle of the list.</summary>
+            internal Point KeyboardMenuPoint()
+            {
+                if (SelectedIndex < 0) return new Point(Dpi(12), Dpi(12));
+                var row = GetItemRectangle(SelectedIndex);
+                return new Point(Dpi(12), Math.Max(0, Math.Min(ClientSize.Height - 1, row.Y + row.Height / 2)));
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_CONTEXTMENU && unchecked((int)m.LParam.ToInt64()) == -1)   // -1: from the keyboard
+                {
+                    if (SelectedIndex >= 0 && ContextMenuStrip != null) ContextMenuStrip.Show(this, KeyboardMenuPoint());
+                    return;
+                }
+                base.WndProc(ref m);
             }
 
             protected override void OnDrawItem(DrawItemEventArgs e)
@@ -272,175 +380,115 @@ namespace Mailgrove.OutlookAddin.Pane
                 var theme = View.Theme;
                 var hit = (ArchiveHit)Items[e.Index];
                 var selected = (e.State & DrawItemState.Selected) != 0;
-                var hover = !selected && e.Index == _hover;
                 var g = e.Graphics;
                 g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var b = new SolidBrush(theme.Back)) g.FillRectangle(b, e.Bounds);
-
-                var card = Rectangle.Inflate(e.Bounds, -Dpi(6), -Dpi(2));
-                if (selected || hover)
+                var row = e.Bounds;
+                var fill = selected ? (Focused ? theme.SelectedActive : theme.Selected) : e.Index == _hover ? theme.Hover : theme.Back;
+                using (var b = new SolidBrush(fill)) g.FillRectangle(b, row);
+                using (var p = new Pen(theme.Border)) g.DrawLine(p, row.X, row.Bottom - 1, row.Right, row.Bottom - 1);
+                if (Focused && e.Index == FocusRow)
                 {
-                    using (var path = TextPaint.Rounded(card, Dpi(6)))
-                    using (var b = new SolidBrush(selected ? theme.Selected : theme.Hover)) g.FillPath(b, path);
+                    var w = Math.Max(1, Dpi(1));
+                    using (var p = new Pen(selected || !theme.HighContrast ? theme.FocusLine : theme.Text, w)) g.DrawRectangle(p, row.X + w / 2, row.Y + w / 2, row.Width - w, row.Height - 1 - w);
                 }
-                if (selected)
-                {
-                    var bar = new Rectangle(card.X, card.Y + Dpi(10), Dpi(3), Math.Max(4, card.Height - Dpi(20)));
-                    using (var path = TextPaint.Rounded(bar, 1))
-                    using (var b = new SolidBrush(theme.Accent)) g.FillPath(b, path);
-                }
+                else if (theme.HighContrast && !selected && e.Index == _hover)
+                    using (var p = new Pen(theme.Selected)) g.DrawRectangle(p, row.X, row.Y, row.Width - 1, row.Height - 2);   // no tints there: a frame instead
 
                 var text = selected ? theme.SelectedText : theme.Text;
-                var sub = selected && theme.HighContrast ? theme.SelectedText : theme.SubText;
-                var tint = selected ? Blend(theme.Selected, theme.Accent, 0.28f) : theme.Highlight;
-                if (theme.HighContrast) tint = Color.Transparent;
-                var x = card.X + Dpi(14);
-                var right = card.Right - Dpi(10);
+                var sub = selected ? theme.SelectedSubText : theme.SubText;
+                var inverted = theme.HighContrast && selected;   // the row itself has the highlight colour there
+                var x = row.X + Dpi(12);
+                var right = row.Right - Dpi(12);
                 var lineH = Font.Height;
-                var gap = Dpi(1);
-                var y = card.Y + Dpi(6);
-                var small = _small ?? Font;
-                var bold = _bold ?? Font;
+                var y = row.Y + Dpi(6);
                 var terms = Terms();
+                Action<string, Font, int, int, Color, IList<TextSpan>?> line = (value, font, width, height, color, marks) =>
+                    TextPaint.DrawLine(g, value, font, new Rectangle(x, y, Math.Max(10, width), height), color, theme.Highlight, inverted ? null : marks, theme.HighlightText);
 
-                // line 1: sender (bold) .... [clip] date
-                var date = hit.Date.HasValue ? HitText.FormatListDate(hit.Date.Value, DateTime.Now) : "";
-                var dateW = TextPaint.Width(g, date, small);
-                if (date.Length > 0) TextRenderer.DrawText(g, date, small, new Rectangle(right - dateW, y, dateW + 2, lineH), sub,
-                    TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-                var rightEdge = right - (date.Length > 0 ? dateW + Dpi(6) : 0);
-                if (hit.HasAttachments)
-                {
-                    var clipW = Dpi(14);
-                    DrawClip(g, new Rectangle(rightEdge - clipW, y, clipW, lineH), sub);
-                    rightEdge -= clipW + Dpi(4);
-                }
+                // line 1: sender .... clip
+                var senderFont = SenderFont;
+                var clipW = hit.HasAttachments ? Dpi(16) : 0;
+                if (hit.HasAttachments) PaneIcons.Draw(g, PaneIcons.Clip, new Rectangle(right - clipW + Dpi(2), y, clipW, senderFont.Height), sub, _icon);
                 var sender = hit.FromDisplay.Length == 0 ? Loc.Addin("Hit.NoSender") : hit.FromDisplay;
-                TextPaint.DrawLine(g, sender, bold, new Rectangle(x, y, Math.Max(10, rightEdge - x), lineH), text, tint, HitText.FindTerms(sender, terms));
+                line(sender, senderFont, right - clipW - (clipW > 0 ? Dpi(4) : 0) - x, senderFont.Height, text, HitText.FindTerms(sender, terms));
 
-                // line 2: subject
-                y += lineH + gap;
+                // line 2: subject .... date
+                y += senderFont.Height + Dpi(1);
+                var date = hit.Date.HasValue ? HitText.FormatListDate(hit.Date.Value, DateTime.Now) : "";
+                var dateW = date.Length == 0 ? 0 : TextPaint.Width(g, date, Font);
+                if (dateW > 0) TextRenderer.DrawText(g, date, Font, new Rectangle(right - dateW, y, dateW + 2, lineH), text,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
                 var subject = hit.Subject.Length == 0 ? Loc.Addin("Hit.NoSubject") : hit.Subject;
-                TextPaint.DrawLine(g, subject, Font, new Rectangle(x, y, right - x, lineH), text, tint, HitText.FindTerms(subject, terms));
+                line(subject, Font, right - dateW - (dateW > 0 ? Dpi(8) : 0) - x, lineH, text, HitText.FindTerms(subject, terms));
 
-                // line 3: preview line (the match context the index delivers), matches highlighted
-                y += lineH + gap;
+                // line 3: preview line (the match context the index delivers); without one the place of the mail moves up
+                y += lineH + Dpi(1);
                 var snippet = Snippet(hit);
                 if (snippet.Text.Length > 0)
                 {
                     var marks = new List<TextSpan>(snippet.Marks);
                     marks.AddRange(HitText.FindTerms(snippet.Text, terms));
-                    TextPaint.DrawLine(g, snippet.Text, Font, new Rectangle(x, y, right - x, lineH), sub, tint, HitText.Merge(marks));
+                    line(snippet.Text, Font, right - x, lineH, sub, HitText.Merge(marks));
+                    y += lineH;
                 }
 
-                // line 4: folder and account, small
-                y += lineH + gap;
-                var where = View.WhereText(hit);   // folder and account, the account always (like v1.0)
-                TextPaint.DrawLine(g, where, small, new Rectangle(x, y, right - x, lineH), sub, tint, null);
-
-                if (!selected && !hover && e.Index + 1 != SelectedIndex)
-                    using (var p = new Pen(Color.FromArgb(90, theme.Border))) g.DrawLine(p, x, e.Bounds.Bottom - 1, right, e.Bounds.Bottom - 1);
-            }
-
-            private static Color Blend(Color a, Color b, float t)
-            {
-                return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
-            }
-
-            private void DrawClip(Graphics g, Rectangle r, Color color)
-            {
-                if (_icon != null)
-                {
-                    TextRenderer.DrawText(g, "\uE723", _icon, r, color, TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                    return;
-                }
-                DrawDrawnClip(g, r, color);
-            }
-
-            /// <summary>A small drawn paper clip for machines without the Segoe MDL2 icon font.</summary>
-            internal static void DrawDrawnClip(Graphics g, Rectangle r, Color color)
-            {
-                var old = g.SmoothingMode;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var pen = new Pen(color, 1.3f))
-                {
-                    var x = r.X + r.Width / 2f; var y = r.Y + 3f; var h = r.Height - 6f; var w = Math.Max(4f, r.Width * 0.38f);
-                    g.DrawArc(pen, x - w / 2, y, w, w, 180, 180);
-                    g.DrawLine(pen, x - w / 2, y + w / 2, x - w / 2, y + h);
-                    g.DrawLine(pen, x + w / 2, y + w / 2, x + w / 2, y + h - w / 2);
-                    g.DrawArc(pen, x - w / 2 + 1.5f, y + h - w, w - 3f, w, 0, 180);
-                }
-                g.SmoothingMode = old;
+                // line 4: folder and account (always, like v1.0)
+                line(View.WhereText(hit), Font, right - x, lineH, sub, null);
             }
 
             protected override void Dispose(bool disposing)
             {
-                if (disposing) { _bold?.Dispose(); _small?.Dispose(); _icon?.Dispose(); }
+                if (disposing) { _sender?.Dispose(); _icon?.Dispose(); _sender = null; _icon = null; }
                 base.Dispose(disposing);
             }
         }
 
-        /// <summary>Centred message with the Mailgrove logo: the empty state ("Type to search your Mailgrove archive"), "no hits", errors.</summary>
+        /// <summary>A short message at the top of an empty list or preview ("Type to search …", "no hits", errors), like Outlook's "We didn't find anything".</summary>
         internal sealed class EmptyState : Control
         {
             private PaneTheme _theme = PaneTheme.Light;
-            private Bitmap? _logo;
             private string _title = "";
             private string _hint = "";
             private bool _error;
-            private bool _showLogo = true;
 
             public EmptyState()
             {
-                SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
                 TabStop = false;
                 AccessibleRole = AccessibleRole.StaticText;
             }
 
-            public string Title { get { return _title; } set { if (_title == value) return; _title = value; AccessibleName = value; Invalidate(); } }
-            public string Hint { get { return _hint; } set { if (_hint == value) return; _hint = value; Invalidate(); } }
+            /// <summary>On the background of the mail text instead of the list.</summary>
+            public bool OnBody { get; set; }
+            public string Title { get { return _title; } set { if (_title == value) return; _title = value; AccessibleName = value; Announce(); Invalidate(); } }
+            public string Hint { get { return _hint; } set { if (_hint == value) return; _hint = value; AccessibleDescription = value; Invalidate(); } }
             public bool IsError { get { return _error; } set { if (_error == value) return; _error = value; Invalidate(); } }
-            public bool ShowLogo { get { return _showLogo; } set { if (_showLogo == value) return; _showLogo = value; Invalidate(); } }
 
-            public void ApplyTheme(PaneTheme theme) { _theme = theme; BackColor = theme.Back; Invalidate(); }
+            private void Announce() { if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.NameChange, -1); }
+
+            private Color Back { get { return OnBody ? _theme.Body : _theme.Back; } }
+
+            public void ApplyTheme(PaneTheme theme) { _theme = theme; BackColor = Back; Invalidate(); }
 
             protected override void OnPaint(PaintEventArgs e)
             {
                 var g = e.Graphics;
-                g.Clear(_theme.Back);
-                var width = Math.Max(40, Width - PaneFonts.Dpi(this, 48));
-                using (var titleFont = PaneFonts.Pick(10.5f, FontStyle.Regular))
-                using (var hintFont = PaneFonts.Pick(9f, FontStyle.Regular))
+                g.Clear(Back);
+                var width = Math.Max(40, Math.Min(Width - PaneFonts.Dpi(this, 24), PaneFonts.Dpi(this, 420)));
+                using (var titleFont = PaneFonts.Pick(11f, FontStyle.Regular))
                 {
                     var flags = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.Top;
                     var titleH = _title.Length == 0 ? 0 : TextRenderer.MeasureText(g, _title, titleFont, new Size(width, 0), flags).Height;
-                    var hintH = _hint.Length == 0 ? 0 : TextRenderer.MeasureText(g, _hint, hintFont, new Size(width, 0), flags).Height;
-                    var logo = _showLogo ? PaneFonts.Dpi(this, 56) : 0;
-                    var gap = PaneFonts.Dpi(this, 12);
-                    var total = logo + (logo > 0 ? gap : 0) + titleH + (hintH > 0 ? PaneFonts.Dpi(this, 6) + hintH : 0);
-                    var y = Math.Max(PaneFonts.Dpi(this, 8), (Height - total) / 2 - PaneFonts.Dpi(this, 8));
-                    if (logo > 0)
-                    {
-                        _logo = _logo ?? Branding.Load("mailgrove-256");
-                        if (_logo != null)
-                        {
-                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                            g.SmoothingMode = SmoothingMode.AntiAlias;
-                            g.DrawImage(_logo, new Rectangle((Width - logo) / 2, y, logo, logo));
-                        }
-                        y += logo + gap;
-                    }
+                    var hintH = _hint.Length == 0 ? 0 : TextRenderer.MeasureText(g, _hint, Font, new Size(width, 0), flags).Height;
+                    var y = PaneFonts.Dpi(this, 32);
                     var x = (Width - width) / 2;
-                    if (titleH > 0) { TextRenderer.DrawText(g, _title, titleFont, new Rectangle(x, y, width, titleH), _error ? _theme.Error : _theme.Text, flags); y += titleH + PaneFonts.Dpi(this, 6); }
-                    if (hintH > 0) TextRenderer.DrawText(g, _hint, hintFont, new Rectangle(x, y, width, hintH), _theme.SubText, flags);
+                    if (titleH > 0) { TextRenderer.DrawText(g, _title, titleFont, new Rectangle(x, y, width, titleH), _error ? _theme.Error : OnBody ? _theme.BodyText : _theme.Text, flags); y += titleH + PaneFonts.Dpi(this, 8); }
+                    if (hintH > 0) TextRenderer.DrawText(g, _hint, Font, new Rectangle(x, y, width, hintH), _theme.SubText, flags);
                 }
             }
-
-            protected override void Dispose(bool disposing) { if (disposing) _logo?.Dispose(); base.Dispose(disposing); }
         }
 
-        /// <summary>Header lines of the preview (from, to, date, subject, attachments), in the order and look of Outlook's reading pane.</summary>
+        /// <summary>Header lines of the preview, in the order and look of Outlook's reading pane.</summary>
         internal sealed class HeaderData
         {
             public string Subject = "";
@@ -448,30 +496,39 @@ namespace Mailgrove.OutlookAddin.Pane
             public string To = "";
             public string Cc = "";
             public DateTimeOffset? Date;
-            public List<string> Attachments = new List<string>();
+            /// <summary>Name and size.</summary>
+            public List<KeyValuePair<string, string>> Attachments = new List<KeyValuePair<string, string>>();
         }
 
+        /// <summary>Subject, sender, recipients with the date on the right, attachments: the header of Outlook's reading pane without its buttons and picture.</summary>
         internal sealed class PreviewHeader : Control
         {
+            private const int MaxAttachmentLines = 3;
             private PaneTheme _theme = PaneTheme.Light;
             private HeaderData _data = new HeaderData();
             private int _laidOutWidth = -1;
 
             public PreviewHeader()
             {
-                SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
                 TabStop = false;
                 AccessibleRole = AccessibleRole.StaticText;
             }
 
             public string SubjectText { get { return _data.Subject; } }
 
-            public void ApplyTheme(PaneTheme theme) { _theme = theme; BackColor = theme.Back; Invalidate(); }
+            public void ApplyTheme(PaneTheme theme) { _theme = theme; BackColor = theme.Frame; Invalidate(); }
 
             public void SetData(HeaderData data)
             {
                 _data = data;
-                AccessibleName = Loc.AddinFormat("Pane.HeaderAccessible", data.Subject, data.From);
+                AccessibleName = Loc.AddinFormat("Pane.HeaderAccessible", data.Subject.Length == 0 ? Loc.Addin("Hit.NoSubject") : data.Subject, data.From);
+                var more = new List<string>();
+                if (data.Date.HasValue) more.Add(HitText.FormatHeaderDate(data.Date.Value));
+                if (data.To.Length > 0) more.Add(Loc.Addin("Pane.To") + " " + data.To);
+                if (data.Cc.Length > 0) more.Add(Loc.Addin("Pane.Cc") + " " + data.Cc);
+                if (data.Attachments.Count > 0) more.Add(Loc.Addin("Pane.Attachments") + ": " + string.Join("; ", data.Attachments.Select(a => a.Key)));
+                AccessibleDescription = string.Join(", ", more);
                 Relayout();
                 Invalidate();
             }
@@ -491,63 +548,87 @@ namespace Mailgrove.OutlookAddin.Pane
 
             protected override void OnPaint(PaintEventArgs e)
             {
-                e.Graphics.Clear(_theme.Back);
+                e.Graphics.Clear(_theme.Frame);
                 Render(e.Graphics, Width, true);
             }
 
             private int Render(Graphics g, int width, bool draw)
             {
-                var margin = PaneFonts.Dpi(this, 14);
+                var margin = PaneFonts.Dpi(this, 12);
+                var gap = PaneFonts.Dpi(this, 8);
                 var w = Math.Max(40, width - margin * 2);
-                var wrap = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.Left | TextFormatFlags.Top;
-                var one = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.Left | TextFormatFlags.VerticalCenter;
+                var one = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.Left | TextFormatFlags.VerticalCenter;
                 var y = PaneFonts.Dpi(this, 10);
-                using (var subjectFont = PaneFonts.Pick(10.5f, FontStyle.Bold))
-                using (var font = PaneFonts.Pick(9f, FontStyle.Regular))
-                using (var labelFont = PaneFonts.Pick(9f, FontStyle.Regular))
+                using (var subjectFont = PaneFonts.Pick(13f, FontStyle.Regular))
+                using (var senderFont = PaneFonts.Pick(11f, FontStyle.Regular))
+                using (var icon = PaneIcons.CreateFont(9f))
                 {
+                    var rowH = Font.Height + PaneFonts.Dpi(this, 2);
                     var subject = _data.Subject.Length == 0 ? Loc.Addin("Hit.NoSubject") : _data.Subject;
-                    var maxSubject = subjectFont.Height * 3;
-                    var subjectH = Math.Min(maxSubject, TextRenderer.MeasureText(g, subject, subjectFont, new Size(w, 0), wrap).Height);
-                    if (draw) TextRenderer.DrawText(g, subject, subjectFont, new Rectangle(margin, y, w, subjectH), _theme.Text, wrap);
-                    y += subjectH + PaneFonts.Dpi(this, 6);
-
-                    // Label column as wide as the longest label in the current language (must not be cut), at least 52 px.
-                    var labelW = PaneFonts.Dpi(this, 52);
-                    foreach (var key in new[] { "Pane.From", "Pane.To", "Pane.Cc", "Pane.Date", "Pane.Attachments" })
-                        labelW = Math.Max(labelW, TextRenderer.MeasureText(g, Loc.Addin(key), labelFont).Width + PaneFonts.Dpi(this, 8));
-                    labelW = Math.Min(labelW, w / 3);
-                    var rowH = font.Height + PaneFonts.Dpi(this, 2);
-                    Action<string, string> row = (label, value) =>
+                    foreach (var line in TextPaint.Wrap(g, subject, subjectFont, w, 3))
                     {
-                        if (value.Length == 0) return;
-                        if (draw)
-                        {
-                            TextRenderer.DrawText(g, label, labelFont, new Rectangle(margin, y, labelW, rowH), _theme.SubText, one);
-                            TextRenderer.DrawText(g, value, font, new Rectangle(margin + labelW, y, w - labelW, rowH), _theme.Text, one);
-                        }
+                        if (draw) TextRenderer.DrawText(g, line, subjectFont, new Rectangle(margin, y, w, subjectFont.Height), _theme.FrameText, one);
+                        y += subjectFont.Height;
+                    }
+                    y += PaneFonts.Dpi(this, 6);
+
+                    // The date stands at the right end of the "To" line, or of the sender while the recipients are not known yet.
+                    var date = _data.Date.HasValue ? HitText.FormatHeaderDate(_data.Date.Value) : "";
+                    var dateW = date.Length == 0 ? 0 : TextPaint.Width(g, date, Font);
+                    var besideDate = w - (dateW > 0 ? dateW + gap : 0);
+                    var hasTo = _data.To.Length > 0;
+                    if (draw) TextRenderer.DrawText(g, _data.From.Length == 0 ? Loc.Addin("Hit.NoSender") : _data.From, senderFont, new Rectangle(margin, y, hasTo ? w : besideDate, senderFont.Height), _theme.FrameText, one | TextFormatFlags.EndEllipsis);
+                    var dateRow = new Rectangle(margin + w - dateW, hasTo ? y + senderFont.Height + PaneFonts.Dpi(this, 2) : y, dateW + 2, hasTo ? rowH : senderFont.Height);
+                    if (draw && dateW > 0) TextRenderer.DrawText(g, date, Font, dateRow, _theme.FrameSubText, one);
+                    y += senderFont.Height + PaneFonts.Dpi(this, 2);
+                    if (hasTo)
+                    {
+                        if (draw) Recipients(g, "Pane.To", _data.To, new Rectangle(margin, y, besideDate, rowH), one);
                         y += rowH;
-                    };
-                    row(Loc.Addin("Pane.From"), _data.From);
-                    row(Loc.Addin("Pane.To"), _data.To);
-                    row(Loc.Addin("Pane.Cc"), _data.Cc);
-                    row(Loc.Addin("Pane.Date"), _data.Date.HasValue ? HitText.FormatListDate(_data.Date.Value, DateTime.Now) : "");
+                    }
+                    if (_data.Cc.Length > 0)
+                    {
+                        if (draw) Recipients(g, "Pane.Cc", _data.Cc, new Rectangle(margin, y, w, rowH), one);
+                        y += rowH;
+                    }
 
                     if (_data.Attachments.Count > 0)
                     {
-                        var list = string.Join("  ·  ", _data.Attachments);
-                        var listH = Math.Min(font.Height * 2, TextRenderer.MeasureText(g, list, font, new Size(w - labelW, 0), wrap).Height);
-                        if (draw)
+                        y += PaneFonts.Dpi(this, 4);
+                        var clipW = PaneFonts.Dpi(this, 20);
+                        if (draw) PaneIcons.Draw(g, PaneIcons.Clip, new Rectangle(margin - PaneFonts.Dpi(this, 2), y, clipW - PaneFonts.Dpi(this, 4), rowH), _theme.FrameSubText, icon);
+                        foreach (var text in AttachmentLines(g, w - clipW))
                         {
-                            TextRenderer.DrawText(g, Loc.Addin("Pane.Attachments"), labelFont, new Rectangle(margin, y, labelW, rowH), _theme.SubText, one);
-                            TextRenderer.DrawText(g, list, font, new Rectangle(margin + labelW, y, w - labelW, listH), _theme.Text, wrap);
+                            if (draw) TextRenderer.DrawText(g, text, Font, new Rectangle(margin + clipW, y, w - clipW, rowH), _theme.FrameText, one);
+                            y += rowH;
                         }
-                        y += Math.Max(rowH, listH);
                     }
-                    y += PaneFonts.Dpi(this, 10);
+                    y += PaneFonts.Dpi(this, 8);
                 }
-                if (draw) using (var pen = new Pen(_theme.Border)) g.DrawLine(pen, margin, y - 1, width - margin, y - 1);
+                if (draw) using (var pen = new Pen(_theme.Border)) g.DrawLine(pen, 0, y - 1, width, y - 1);
                 return y;
+            }
+
+            private void Recipients(Graphics g, string labelKey, string value, Rectangle r, TextFormatFlags flags)
+            {
+                if (value.Length == 0) return;
+                var label = Loc.Addin(labelKey);
+                var labelW = TextPaint.Width(g, label, Font) + PaneFonts.Dpi(this, 6);
+                TextRenderer.DrawText(g, label, Font, r, _theme.FrameSubText, flags);
+                TextRenderer.DrawText(g, value, Font, new Rectangle(r.X + labelW, r.Y, Math.Max(10, r.Width - labelW), r.Height), _theme.FrameText, flags | TextFormatFlags.EndEllipsis);
+            }
+
+            /// <summary>All on one line when they fit, else one per line: a long name is shortened, never its size; the rest is counted.</summary>
+            private List<string> AttachmentLines(Graphics g, int width)
+            {
+                var all = _data.Attachments;
+                Func<KeyValuePair<string, string>, string> size = a => a.Value.Length == 0 ? "" : " (" + a.Value + ")";
+                var joined = string.Join("    ", all.Select(a => a.Key + size(a)));
+                if (TextPaint.Width(g, joined, Font) <= width) return new List<string> { joined };
+                var shown = all.Count <= MaxAttachmentLines ? all.Count : MaxAttachmentLines - 1;
+                var lines = all.Take(shown).Select(a => TextPaint.Fit(g, a.Key, Font, Math.Max(20, width - TextPaint.Width(g, size(a), Font))) + size(a)).ToList();
+                if (shown < all.Count) lines.Add(Loc.AddinFormat("Pane.MoreAttachments", all.Count - shown));
+                return lines;
             }
         }
 
@@ -562,16 +643,19 @@ namespace Mailgrove.OutlookAddin.Pane
             private readonly PreviewHeader _header = new PreviewHeader();
             private readonly Panel _bodyHost = new Panel();
             private readonly RichTextBox _body = new RichTextBox();
-            private readonly EmptyState _message = new EmptyState();
+            private readonly Font _bodyFont = PaneFonts.Pick(9.5f, FontStyle.Regular);
+            private readonly EmptyState _message = new EmptyState { OnBody = true };
             private PreviewStatus _status = PreviewStatus.None;
+            private PreviewState _state = new PreviewState();
+            private IList<string> _terms = new string[0];
+
+            /// <summary>Esc in the text: the pane puts the focus back into the list.</summary>
+            public event Action? BackToList;
 
             public PreviewPanel()
             {
                 Name = "MailgrovePreview";
-                _message.ShowLogo = false;
-                _message.Dock = DockStyle.Fill;
-                _bodyHost.Dock = DockStyle.Fill;
-                _bodyHost.Padding = new Padding(PaneFonts.Dpi(this, 14), PaneFonts.Dpi(this, 8), PaneFonts.Dpi(this, 10), PaneFonts.Dpi(this, 6));
+                _bodyHost.Padding = new Padding(PaneFonts.Dpi(this, 12), PaneFonts.Dpi(this, 8), PaneFonts.Dpi(this, 2), PaneFonts.Dpi(this, 4));
                 _body.Dock = DockStyle.Fill;
                 _body.ReadOnly = true;
                 _body.BorderStyle = BorderStyle.None;
@@ -579,15 +663,29 @@ namespace Mailgrove.OutlookAddin.Pane
                 _body.WordWrap = true;
                 _body.ScrollBars = RichTextBoxScrollBars.Vertical;
                 _body.HideSelection = false;
-                _body.Font = PaneFonts.Pick(9.5f, FontStyle.Regular);
+                _body.Font = _bodyFont;
                 _body.AccessibleName = Loc.Addin("Pane.BodyName");
                 _body.TabIndex = 0;
+                _body.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) { e.Handled = e.SuppressKeyPress = true; BackToList?.Invoke(); } };
                 _bodyHost.Controls.Add(_body);
                 Controls.Add(_bodyHost);
                 Controls.Add(_message);
-                _header.Dock = DockStyle.Top;
                 Controls.Add(_header);
                 SetNone();
+            }
+
+            /// <summary>
+            /// Header on top, text or message below. Not docked: Windows Forms sorts its children by their window order, which changes when a hidden
+            /// part gets its window later, and the message then lay over the header.
+            /// </summary>
+            protected override void OnLayout(LayoutEventArgs e)
+            {
+                base.OnLayout(e);
+                var top = 0;
+                if (_header.Visible) { _header.SetBounds(0, 0, ClientSize.Width, _header.Height); top = _header.Height; }
+                var rest = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
+                _bodyHost.Bounds = rest;
+                _message.Bounds = rest;
             }
 
             public PreviewStatus Status { get { return _status; } }
@@ -600,18 +698,22 @@ namespace Mailgrove.OutlookAddin.Pane
 
             public void ApplyTheme(PaneTheme theme)
             {
+                var changed = !ReferenceEquals(theme, _theme);
                 _theme = theme;
-                BackColor = theme.Back;
+                BackColor = theme.Body;
                 _header.ApplyTheme(theme);
-                _bodyHost.BackColor = theme.Back;
-                _body.BackColor = theme.Back; _body.ForeColor = theme.Text;
-                NativeTheme.Apply(_body, theme.Dark && !theme.HighContrast);
+                _bodyHost.BackColor = theme.Body;
+                _body.BackColor = theme.Body; _body.ForeColor = theme.BodyText;
+                NativeTheme.Apply(_body, theme.Body.GetBrightness() < 0.5f && !theme.HighContrast);
                 _message.ApplyTheme(theme);
+                // The marks inside the text carry the colours of the old theme.
+                if (changed && _status == PreviewStatus.Ready && _state.Preview != null) SetBody(_state.Preview, _terms);
             }
 
             public void ShowState(PreviewState s, IList<string> terms)
             {
                 _status = s.Status;
+                _state = s; _terms = terms;
                 switch (s.Status)
                 {
                     case PreviewStatus.Ready when s.Preview != null:
@@ -671,11 +773,7 @@ namespace Mailgrove.OutlookAddin.Pane
                     Cc = string.Join("; ", p.Cc.Select(DisplayAddress)), Date = p.Date,
                 };
                 foreach (var a in p.Attachments)
-                {
-                    if (a.Inline) continue;
-                    var size = HitText.FormatSize(a.Size);
-                    data.Attachments.Add(a.Name + (size.Length == 0 ? "" : " (" + size + ")"));
-                }
+                    if (!a.Inline) data.Attachments.Add(new KeyValuePair<string, string>(a.Name, HitText.FormatSize(a.Size)));
                 return data;
             }
 
@@ -694,7 +792,8 @@ namespace Mailgrove.OutlookAddin.Pane
                 try
                 {
                     _body.Clear();
-                    _body.SelectionBackColor = _theme.Back;
+                    _body.SelectionBackColor = _theme.Body;
+                    _body.SelectionColor = _theme.BodyText;
                     _body.Text = text.Length == 0 ? Loc.Addin("Pane.NoText") : text;
                     if (text.Length > 0)
                     {
@@ -703,12 +802,19 @@ namespace Mailgrove.OutlookAddin.Pane
                         {
                             _body.Select(spans[i].Start, spans[i].Length);
                             _body.SelectionBackColor = _theme.Highlight;
+                            _body.SelectionColor = _theme.HighlightText;
                         }
                     }
                     _body.Select(0, 0);
                     _body.ScrollToCaret();
                 }
                 finally { _body.ResumeLayout(); }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing) _bodyFont.Dispose();
             }
 
             /// <summary>Plain text for the box: line breaks unified, control characters out, runs of blank lines collapsed, very long text cut.</summary>

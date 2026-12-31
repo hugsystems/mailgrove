@@ -92,7 +92,8 @@
                 <Grid Grid.Column="5" ColumnSpacing="8" Margin="8,0,0,0">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                   <FontIcon Glyph="&#xE73E;" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0" Foreground="{ThemeResource MailgroveSuccessBrush}" Visibility="{x:Bind helpers:Vis.Hide(HasErrors)}" />
-                  <FontIcon Glyph="&#xE7BA;" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind helpers:Vis.Show(HasErrors)}" />
+                  <FontIcon Glyph="&#xE7BA;" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind helpers:Vis.Show(HasFailures)}" />
+                  <FontIcon Glyph="&#xE946;" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0" Foreground="{ThemeResource SystemFillColorAttentionBrush}" Visibility="{x:Bind helpers:Vis.Show(HasOnlyNotices)}" />
                   <TextBlock Grid.Column="1" Text="{x:Bind ResultText}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ResultText}" />
                 </Grid>
               </Grid>

@@ -18,7 +18,7 @@ namespace Mailgrove.OutlookAddin.Pane
         public long Total { get; set; }
         /// <summary>Time the agent measured for the search itself.</summary>
         public long ElapsedMs { get; set; }
-        /// <summary>German text for the status line (count and duration, hint, or the error).</summary>
+        /// <summary>Text for the status line (count, hint, or the error) in the UI language.</summary>
         public string Message { get; set; } = "";
         public ArchiveErrorKind? ErrorKind { get; set; }
     }
@@ -187,7 +187,6 @@ namespace Mailgrove.OutlookAddin.Pane
             var cts = new CancellationTokenSource();
             _running = cts;
             var query = request.Text;
-            var started = DateTime.UtcNow;
             Task.Run(async () =>
             {
                 PaneState result;
@@ -197,7 +196,7 @@ namespace Mailgrove.OutlookAddin.Pane
                     result = new PaneState
                     {
                         Status = PaneStatus.Ready, Query = query, Hits = response.Hits, Total = response.Total, ElapsedMs = response.ElapsedMs,
-                        Message = Summary(response, (long)(DateTime.UtcNow - started).TotalMilliseconds),
+                        Message = Summary(response),
                     };
                 }
                 catch (OperationCanceledException) { return; }
@@ -219,10 +218,11 @@ namespace Mailgrove.OutlookAddin.Pane
             });
         }
 
-        internal static string Summary(SearchResponse r, long roundTripMs)
+        /// <summary>The status line: how many hits, and whether the list holds all of them (Outlook shows no search time either).</summary>
+        internal static string Summary(SearchResponse r)
         {
             var count = r.Total == 1 ? Loc.Addin("Pane.OneHit") : Loc.AddinFormat("Pane.Hits", r.Total.ToString("N0", Loc.Culture));
-            var text = count + " · " + (r.ElapsedMs > 0 ? r.ElapsedMs : roundTripMs).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms";
+            var text = count;
             if (r.Total > r.Hits.Count) text += " · " + Loc.AddinFormat("Pane.Newest", r.Hits.Count);
             if (!string.IsNullOrEmpty(r.Note)) text += " · " + r.Note;
             return text;
@@ -237,7 +237,7 @@ namespace Mailgrove.OutlookAddin.Pane
                 var s = State;
                 Publish(new PaneState
                 {
-                    Status = error ? PaneStatus.Error : s.Status == PaneStatus.Busy ? PaneStatus.Ready : s.Status, Query = s.Query, Hits = s.Hits, Total = s.Total,
+                    Status = error ? PaneStatus.Error : s.Status == PaneStatus.Busy || (s.Status == PaneStatus.Error && s.Hits.Count > 0) ? PaneStatus.Ready : s.Status, Query = s.Query, Hits = s.Hits, Total = s.Total,
                     ElapsedMs = s.ElapsedMs, Message = message, ErrorKind = error ? ArchiveErrorKind.Failed : (ArchiveErrorKind?)null,
                 });
             }

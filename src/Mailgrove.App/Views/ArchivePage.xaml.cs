@@ -2,6 +2,7 @@ using Mailgrove.Localization;
 using Mailgrove.App.Helpers;
 using Mailgrove.App.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -29,7 +30,29 @@ public sealed partial class ArchivePage : Page
                 });
         };
         ViewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArchiveViewModel.IsAddressView)) SyncViewSwitch(); };
+        ViewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ArchiveViewModel.ShowNoResults)) AnnounceNoResults(); };
     }
+
+    private bool _noResultsAnnounced;
+
+    /// <summary>Tells the screen reader once per search that nothing was found; the focus stays in the search box.</summary>
+    private void AnnounceNoResults()
+    {
+        var show = ViewModel.ShowNoResults;
+        if (show && !_noResultsAnnounced && IsLoaded)
+            FrameworkElementAutomationPeer.CreatePeerForElement(HitList)?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted,
+                AutomationNotificationProcessing.MostRecent, ViewModel.NoResultsAnnouncement, "MailgroveNoResults");
+        _noResultsAnnounced = show;
+    }
+
+    /// <summary>"Reset filters" or "Search all accounts" in the hint. The button goes away with the hint; without a new place the focus would land on "Archive now".</summary>
+    private async void WidenSearch_Click(object sender, RoutedEventArgs e) => await SafeAsync.RunAsync(async () =>
+    {
+        await ViewModel.WidenSearchAsync();
+        UpdateLayout();   // the new rows (or the new hint) have to exist before they can take the focus
+        if (ViewModel.Results is { Count: > 0 } && HitList.Focus(FocusState.Programmatic)) return;
+        if (!WidenButton.Focus(FocusState.Programmatic)) FolderTree.Focus(FocusState.Programmatic);
+    }, "WidenSearch_Click");
 
     private bool _syncingSwitch;
 

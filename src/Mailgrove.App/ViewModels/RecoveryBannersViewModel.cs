@@ -44,7 +44,8 @@ public sealed partial class RecoveryBannersViewModel : ObservableObject
         ShowDeletePaused = paused;
         if (paused)
         {
-            var last = _run?.Status.LastRun is { } r && r.Errors.Count == 0 ? r.Finished : (DateTimeOffset?)null;
+            // Notices do not make a run a failure; some come with every run (an import that has to be repeated).
+            var last = _run?.Status.LastRun is { } r && !RunNotice.HasFailures(r.Errors) ? r.Finished : (DateTimeOffset?)null;
             CanLiftDeletePause = DeletePause.CanBeLifted(dir, last) || ForcedBanner == "restore";
             DeletePausedHint = CanLiftDeletePause ? L10n.Get("Restore.Banner.Ready") : L10n.Get("Restore.Banner.RunFirst");
         }

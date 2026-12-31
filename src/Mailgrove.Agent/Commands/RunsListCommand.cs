@@ -26,8 +26,19 @@ public sealed class RunsListCommand : CliCommand
         duplicates = h.Duplicates, deleted = h.Deleted, wouldDelete = h.WouldDelete, packs = h.Packs, bytes = h.Bytes, target = h.Target, errors = h.Errors,
     };
 
-    internal static string RunLine(RunHistoryEntry h) =>
-        $"{h.Started.ToLocalTime():yyyy-MM-dd HH:mm}  {h.State}  " + (h.Kind == "sync"
-            ? Loc.Format("Cli.HistorySync", h.Target is null ? "" : " → " + h.Target, h.Packs, h.Added, h.Errors.Count)
-            : Loc.Format("Cli.HistoryRun", h.Added, h.Duplicates, h.Deleted, h.Errors.Count));
+    internal static string RunLine(RunHistoryEntry h) => $"{h.Started.ToLocalTime():yyyy-MM-dd HH:mm}  {h.State}  {RunText(h)}";
+
+    /// <summary>What a run did, in the words for its kind (the same as in the window).</summary>
+    internal static string RunText(RunHistoryEntry h)
+    {
+        var notes = h.Errors.Count(RunNotice.IsNotice);
+        var errors = h.Errors.Count - notes;
+        return h.Kind switch
+        {
+            "sync" => Loc.Format("Cli.HistorySync", h.Target is null ? "" : " → " + h.Target, Loc.Plural("Unit.File", h.Packs), Loc.Plural("Unit.Mail", h.Added), errors),
+            "dedup" => Loc.Plural("Cli.HistoryDedup", h.Duplicates, errors),
+            "dedup-undo" => Loc.Plural("Cli.HistoryDedupUndo", h.Duplicates, errors),
+            _ => Loc.Format("Cli.HistoryRun", h.Added, h.Duplicates, h.Deleted, errors),
+        } + (notes > 0 ? Loc.Format("Cli.HistoryNotes", notes) : "");
+    }
 }

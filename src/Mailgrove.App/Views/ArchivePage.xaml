@@ -73,8 +73,7 @@
         <ListView x:Uid="Archive_ResultsList" x:Name="HitList" Grid.Row="2"  ItemsSource="{x:Bind ViewModel.Results, Mode=OneWay}"
                   SelectedItem="{x:Bind ViewModel.SelectedMessage, Mode=TwoWay}" SelectionMode="Single"
                   IncrementalLoadingTrigger="Edge" IncrementalLoadingThreshold="2" DataFetchSize="1"
-                  DoubleTapped="HitList_DoubleTapped" BorderThickness="0,1,0,0"
-                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                  DoubleTapped="HitList_DoubleTapped">
           <ListView.ItemContainerStyle>
             <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
               <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -111,6 +110,18 @@
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
+
+        <!-- Nothing found: same look as the empty reading pane; the page announces it to the screen reader -->
+        <StackPanel x:Name="NoResultsPanel" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Margin="24" MaxWidth="320"
+                    Visibility="{x:Bind helpers:Vis.Show(ViewModel.ShowNoResults), Mode=OneWay}" AutomationProperties.AutomationId="NoResults">
+          <FontIcon Glyph="&#xE721;" FontSize="40" Foreground="{ThemeResource TextFillColorDisabledBrush}" AutomationProperties.AccessibilityView="Raw" />
+          <StackPanel Spacing="4">
+            <TextBlock Text="{x:Bind ViewModel.NoResultsTitle}" TextAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock Text="{x:Bind ViewModel.NoResultsText, Mode=OneWay}" TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          </StackPanel>
+          <Button x:Name="WidenButton" Content="{x:Bind ViewModel.NoResultsAction, Mode=OneWay}" Click="WidenSearch_Click" HorizontalAlignment="Center"
+                  Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.NoResultsAction), Mode=OneWay}" AutomationProperties.AutomationId="WidenSearch" />
+        </StackPanel>
 
         <Grid Grid.Row="3" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
           <Grid>

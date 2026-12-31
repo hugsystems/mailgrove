@@ -16,14 +16,25 @@ public class StatusBarImportTests
         Entries = [new ImportQueueEntry { ImportId = "one", PstFilePath = "one.pst", DisplayName = "one.pst", State = state, Processed = 42, TotalMails = 100 }],
     };
 
-    private static (MainViewModel Vm, ScheduleProblemSettings Settings, U1ImportViewModelTests.ScriptedImport Import) Create(AppSettings? current = null)
+    private static (MainViewModel Vm, ScheduleProblemSettings Settings, U1ImportViewModelTests.ScriptedImport Import) Create(AppSettings? current = null, SettingsService? file = null)
     {
         var settings = new ScheduleProblemSettings(current ?? new AppSettings());
         var import = new U1ImportViewModelTests.ScriptedImport();
         var reader = new ReadingPaneViewModel(new FakeArchiveStore(), new FakeMessageParser(), new RecordingLauncher());
         var vm = new MainViewModel(new RecordingRun(), new ArchiveViewModel(new FakeSearchIndex(), reader, settings), settings, new StubStorageService(),
-            importQueue: new ImportQueueViewModel(import));
+            importQueue: new ImportQueueViewModel(import), banners: new RecoveryBannersViewModel(settings, file: file ?? new SettingsService(Path.Combine(Path.GetTempPath(), "mg-none", "settings.json"), backupToStorages: false)));
+        Settle(vm);
         return (vm, settings, import);
+    }
+
+    /// <summary>
+    /// The first tick of the two background timers comes at once, and without a dispatcher it runs on its own thread: it could put an old state over
+    /// the one a test has just set. The tests refresh by hand, so the timers stop here and a tick under way gets the time to finish.
+    /// </summary>
+    private static void Settle(MainViewModel vm)
+    {
+        vm.StopStorageChecks();
+        Thread.Sleep(200);
     }
 
     /// <summary>The text is cut off at its end when there is little room, so the warning has to come first.</summary>
@@ -82,6 +93,58 @@ public class StatusBarImportTests
             import.Queue = new ImportQueueSnapshot { DamagedCopy = "import-queue.damaged-1.json" };
             vm.ImportQueue!.Refresh();
             Assert.True(vm.HasStatusWarning);
+        }
+        finally { vm.StopStorageChecks(); Directory.Delete(dir, true); }
+    }
+
+    /// <summary>The two recovery banners are warnings as well: no green tick below "Deleting is paused" or "The settings are damaged".</summary>
+    [Fact]
+    public void Paused_deleting_and_damaged_settings_replace_the_tick_as_well()
+    {
+        var dir = Directory.CreateTempSubdirectory("mg-banner-").FullName;
+        var file = Path.Combine(dir, "settings.json");
+        var (vm, settings, _) = Create(new AppSettings { LocalDataDir = dir }, new SettingsService(file, backupToStorages: false));
+        try
+        {
+            Assert.False(vm.HasStatusWarning);
+
+            DeletePause.Set(dir, DateTimeOffset.UtcNow, null);
+            settings.RaiseChanged();
+            Assert.True(vm.HasStatusWarning);
+            Assert.StartsWith("Deleting paused", vm.StatusText);   // the sign says what it means, also in the tray where no banner is seen
+
+            DeletePause.Clear(dir);
+            settings.RaiseChanged();
+            Assert.False(vm.HasStatusWarning);
+
+            File.WriteAllText(file, "{ damaged");
+            settings.RaiseChanged();
+            Assert.True(vm.HasStatusWarning);
+            Assert.StartsWith("Settings damaged", vm.StatusText);
+
+            File.Delete(file);
+            settings.RaiseChanged();
+            Assert.False(vm.HasStatusWarning);
+        }
+        finally { vm.StopStorageChecks(); Directory.Delete(dir, true); }
+    }
+
+    /// <summary>"Turn it back on" in the banner changes no settings: the sign goes away without a settings event.</summary>
+    [Fact]
+    public void Turning_deleting_back_on_brings_the_tick_back()
+    {
+        var dir = Directory.CreateTempSubdirectory("mg-banner-").FullName;
+        DeletePause.Set(dir, DateTimeOffset.UtcNow.AddHours(-1), null);
+        var settings = new ScheduleProblemSettings(new AppSettings { LocalDataDir = dir });
+        var reader = new ReadingPaneViewModel(new FakeArchiveStore(), new FakeMessageParser(), new RecordingLauncher());
+        var banners = new RecoveryBannersViewModel(settings, new RestoreAppTests.RunAfter(DateTimeOffset.UtcNow), new SettingsService(Path.Combine(dir, "settings.json"), backupToStorages: false));
+        var vm = new MainViewModel(new RecordingRun(), new ArchiveViewModel(new FakeSearchIndex(), reader, settings), settings, new StubStorageService(), banners: banners);
+        Settle(vm);
+        try
+        {
+            Assert.True(vm.HasStatusWarning);
+            banners.LiftDeletePause();
+            Assert.False(vm.HasStatusWarning);
         }
         finally { vm.StopStorageChecks(); Directory.Delete(dir, true); }
     }

@@ -29,6 +29,7 @@ public static class ParityMap
         new("Setup assistant", "mailgrove setup"),
         new("Restore after losing the PC", "mailgrove restore <path>"),
         new("Search", "mailgrove search"),
+        new("Hide duplicate emails", "mailgrove dedup [--apply]", "Not in the window yet. Without --apply it only counts; 'dedup undo <run-id>' takes a run back."),
         new("Advanced search", "mailgrove search", "The panel writes operators (from:, to:, cc:, subject:, body:, attachment:, folder:, after:, before:, has:attachment) into the search box; the command takes the same text."),
         new("Open message preview", "mailgrove preview"),
         new("Save message as file", "mailgrove extract"),

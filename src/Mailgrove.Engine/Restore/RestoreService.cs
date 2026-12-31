@@ -175,7 +175,7 @@ public sealed class RestoreService(IRestoreEnvironment env)
         CancellationToken ct = default)
     {
         options ??= new RestoreOptions();
-        var inspection = await InspectAsync(path, progress is null ? null : new Progress<long>(n => progress.Report(new RestoreProgress("Inspect", n, null))), ct);
+        var inspection = await InspectAsync(path, progress is null ? null : new InlineProgress<long>(n => progress.Report(new RestoreProgress("Inspect", n, null))), ct);
         if (!inspection.CanRestore)
             return new RestoreResult(RestoreOutcome.Refused, inspection.Message ?? Loc.Get("Restore.Inspect.Empty"), inspection, null);
 
@@ -210,10 +210,15 @@ public sealed class RestoreService(IRestoreEnvironment env)
             await using var rawStore = env.CreateStore(archiveOnly);
             using var index = env.CreateIndex(archiveOnly);
             using var dedup = new SecondaryDedup(env.LocalDataDir);
-            var store = new JournalTapStore(rawStore, (ev, size) => { if (ev.Envelope is { } e) dedup.Record(e, size ?? e.Size ?? 0, ev.Sha256); });
+            var hidden = new HashSet<string>(StringComparer.Ordinal);   // duplicates that a deduplication hid
+            var store = new JournalTapStore(rawStore, (ev, size) =>
+            {
+                if (ev.Envelope is { } e) { dedup.Record(e, size ?? e.Size ?? 0, ev.Sha256); if (hidden.Remove(ev.Sha256)) dedup.SetHidden([(ev.Sha256, null)]); }
+                else if (DuplicateMark.Parse(ev.Reason) is { } mark && hidden.Add(ev.Sha256)) dedup.SetHidden([(ev.Sha256, mark.Sha256)]);
+            });
             var total = inspection.JournalEvents;
             var rebuilt = await new IndexRebuilder(store, index, env.CreateParser(), log: log)
-                .RebuildAsync(progress is null ? null : new Progress<RunProgress>(p => progress.Report(new RestoreProgress("RebuildIndex", p.Processed, total))), ct);
+                .RebuildAsync(progress is null ? null : new InlineProgress<RunProgress>(p => progress.Report(new RestoreProgress("RebuildIndex", p.Processed, total))), ct);
             dedup.Commit();
             ArchiveChangeNotice.Clear(env.LocalDataDir);
 
@@ -256,6 +261,7 @@ internal sealed class JournalTapStore(IArchiveStore inner, Action<JournalEvent, 
     public Task<IReadOnlySet<string>> VerifyDurableOnShareAsync(IReadOnlyList<string> sha256, CancellationToken ct) => inner.VerifyDurableOnShareAsync(sha256, ct);
     public Task<string?> GetArchiveIdAsync(CancellationToken ct) => inner.GetArchiveIdAsync(ct);
     public Task<Stream> OpenAsync(string sha256, CancellationToken ct) => inner.OpenAsync(sha256, ct);
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => inner.LocateAsync(sha256, envelope, ct);
     public Task TombstoneAsync(string sha256, string reason, CancellationToken ct) => inner.TombstoneAsync(sha256, reason, ct);
     public Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct) => inner.VerifyAsync(deep, ct);
     public ValueTask DisposeAsync() => inner.DisposeAsync();

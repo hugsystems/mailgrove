@@ -173,9 +173,9 @@ public sealed partial class SettingsPage : Page
             if (!RetentionEditor.SummarizeCopies(ViewModel.Storages).PermanentAllowed)
             {
                 _suppress = true; DeleteMode.SelectedIndex = 0; _suppress = false;
-                var add = await ConfirmWithSecondAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermNeedsTwoCopiesBody"),
-                    L10n.Get("Common.Ok"), L10n.Get("Retention.AddSecondLocation"));
-                if (add == ContentDialogResult.Secondary) await ShowStorageDialogAsync(null);
+                // Two buttons only: an "OK" below the question "Delete permanently?" would read like a consent, and it did nothing.
+                var add = await ConfirmAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermNeedsTwoCopiesBody"), L10n.Get("Retention.AddSecondLocation"));
+                if (add == ContentDialogResult.Primary) await ShowStorageDialogAsync(null);
                 return;
             }
             var r = await ConfirmAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermBody"), L10n.Get("Retention.PermButton"));
@@ -264,7 +264,7 @@ public sealed partial class SettingsPage : Page
         kind.Items.Add(new RadioButton { Content = L10n.Get("Dialog.KindImap") });
         // IMAP server as a storage target (package A3): all server fields like an IMAP account, plus the base folder.
         var imapForm = existing is { Kind: StorageKind.Imap } ? ViewModel.EditFormFor(existing) : new ImapAccountForm();
-        var imapView = new ImapAccountFormView { Form = imapForm, ShowBaseFolder = true };
+        var imapView = new ImapAccountFormView { Form = imapForm, ShowBaseFolder = true, RequirePassword = existing is null || ViewModel.StoredUser(existing) is null };
         var imapHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
         void SyncImapHint() => imapHint.Text = L10n.Format("Dialog.ImapHint", imapForm.BaseFolder.Trim().Length > 0 ? imapForm.BaseFolder.Trim() : "Mailgrove");
         SyncImapHint();
@@ -591,7 +591,7 @@ public sealed partial class SettingsPage : Page
     /// </summary>
     private async Task<ImapAccountForm?> ShowImapDialogAsync(ImapAccountForm form, bool editing)
     {
-        var view = new ImapAccountFormView { Form = form, MinWidth = 480 };   // a dialog is 548 px wide at most; 24 px padding on each side leaves about 500
+        var view = new ImapAccountFormView { Form = form, MinWidth = 480, RequirePassword = !editing || form.User.Length == 0 };   // a dialog is 548 px wide at most; 24 px padding on each side leaves about 500. When editing, the user name comes from the stored sign-in: without one the password is missing.
         // "Take over from Outlook": the IMAP accounts of the Outlook profile, everything is filled in except the password. Manual entry stays.
         ComboBox? takeOver = null;
         IReadOnlyList<DiscoveredAccount> discovered = [];
@@ -705,7 +705,7 @@ public sealed partial class SettingsPage : Page
                 if (ViewModel.Storages.FirstOrDefault() is { } st) await ConfirmAsync(StorageTexts.RemoveTitle, StorageTexts.RemoveText(st.DisplayName, false), L10n.Get("Storage.RemoveButton"));
                 break;
             case "retention-permanent": await ConfirmAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermBody"), L10n.Get("Retention.PermButton")); break;
-            case "retention-one-copy": await ConfirmWithSecondAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermNeedsTwoCopiesBody"), L10n.Get("Common.Ok"), L10n.Get("Retention.AddSecondLocation")); break;
+            case "retention-one-copy": await ConfirmAsync(L10n.Get("Retention.PermTitle"), L10n.Get("Retention.PermNeedsTwoCopiesBody"), L10n.Get("Retention.AddSecondLocation")); break;
             case "update": await App.GetService<UpdateController>().ShowDemoAsync(); break;
         }
     }

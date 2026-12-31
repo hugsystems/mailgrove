@@ -116,6 +116,7 @@ namespace Mailgrove.OutlookAddin.Tests
         }
     }
 
+    [Collection(ProcessWideCollection.Name), RestoresLanguage]
     public class AutomationTests
     {
         [Fact]

@@ -13,7 +13,7 @@ namespace Mailgrove.Sources.Outlook;
 /// not byte-identical, so the store's hash de-duplication would NOT catch them).
 /// Deleting: <see cref="IDeletableSource"/> (Deleted Items, or permanently).
 /// </summary>
-public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourceNotes, IDisposable
+public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourceNotes, ISourceCoverage, IDisposable
 {
     /// <summary>Outlook's "no date" is 4501-01-01; anything from this year on is not a real receive date.</summary>
     private const int UndatedFromYear = 4000;
@@ -228,6 +228,12 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         }
     }
 
+    /// <summary>False with a folder that could not be opened, or an item that could not be looked at (on the list of the cursor, dropped from it, or only counted).</summary>
+    public bool SawEverything
+    {
+        get { lock (_lock) return _unreadableFolders.Count == 0 && _retries.Count == 0 && _retryDropped.Count == 0 && _counted.Values.All(c => c.Count <= 0); }
+    }
+
     private static string PerFolder(List<(string Folder, int Count)> list) => string.Join(", ", list.Select(u => $"{u.Folder} ({u.Count})"));
 
     private static void AddCount(Dictionary<string, int> counts, string key, int delta)
@@ -344,6 +350,8 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
                     withoutDate = NoteWithoutDate(state, items, withoutDate);
                     if (item is null) break;
                     if (item.Received.Year >= UndatedFromYear) continue;
+                    // Usually Outlook has left these out already (see OutlookRestrictFilter).
+                    if (filter.OlderThan is { } youngest && item.Received >= youngest) { ReadFine(item.EntryId); continue; }
 
                     // The Restrict literal is floored to the minute, so Outlook hands back mails the previous run already archived.
                     // A re-exported .msg is NOT byte-identical (measured), so the archive's hash de-duplication would keep a duplicate

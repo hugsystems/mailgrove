@@ -166,7 +166,7 @@ public sealed class ImapStorageEndToEndTests(ITestOutputHelper output)
             var psi = AgentCli.StartInfo(dataDir, "sync", "--storage", "imap");
             psi.Environment["MAILGROVE_SYNC_PACK_DELAY_MS"] = "200";
             int copiesAfterCancel;
-            using (var p = System.Diagnostics.Process.Start(psi)!)
+            using (var p = AgentCli.Start(psi))
             {
                 var stdout = p.StandardOutput.ReadToEndAsync();
                 var stderr = p.StandardError.ReadToEndAsync();

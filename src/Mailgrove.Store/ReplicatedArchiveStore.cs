@@ -28,7 +28,7 @@ public sealed record TargetFlushInfo(StoreTarget Target, bool Ok, string? Error)
 /// the copy status, sync, verify and in the durability decision like the others (required or optional), are never read from, and can
 /// never be the only target: at least one local folder or SMB share is mandatory.
 /// </summary>
-public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore
+public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore, IJournalWriter
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(15);
     /// <summary>After a failed delivery the IMAP server is left alone for this long during flushes (an explicit sync always tries).</summary>
@@ -68,17 +68,18 @@ public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore
 
     /// <summary>
     /// Read-only view for copy status and planning: no staging, no writes to any target, its own cache folder. Safe to use while
-    /// an agent run is writing the same archive. Put, Flush and Sync are not available on it.
+    /// an agent run is writing the same archive. Put, Flush and Sync are not available on it. <paramref name="packCacheSize"/>: packs kept open, for a
+    /// reader that goes through many messages.
     /// </summary>
-    public static ReplicatedArchiveStore CreateView(IReadOnlyList<StoreTarget> targets, string localDataDir, Func<string, string>? accountNames = null) =>
-        new(targets, localDataDir, accountNames);
+    public static ReplicatedArchiveStore CreateView(IReadOnlyList<StoreTarget> targets, string localDataDir, Func<string, string>? accountNames = null, int packCacheSize = 0) =>
+        new(targets, localDataDir, accountNames, packCacheSize);
 
-    private ReplicatedArchiveStore(IReadOnlyList<StoreTarget> targets, string localDataDir, Func<string, string>? accountNames)
+    private ReplicatedArchiveStore(IReadOnlyList<StoreTarget> targets, string localDataDir, Func<string, string>? accountNames, int packCacheSize)
     {
         var (pack, imap) = Split(targets);
         _targets = pack.Concat(imap).ToList();
         _viewOnly = true;
-        foreach (var t in pack) _stores.Add(PackArchiveStore.CreateInspector(t.Path, localDataDir));
+        foreach (var t in pack) _stores.Add(PackArchiveStore.CreateInspector(t.Path, localDataDir, packCacheSize));
         foreach (var t in imap) _imap.Add(new ImapMirror(t, localDataDir, accountNames, readOnly: true));
         _owner = _stores[0];
         var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -241,6 +242,22 @@ public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore
 
     public Task TombstoneAsync(string sha256, string reason, CancellationToken ct) => _owner.TombstoneAsync(sha256, reason, ct);
 
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct)
+    {
+        EnsureWritable();
+        return _owner.LocateAsync(sha256, envelope, ct);
+    }
+
+    public async Task CommitEventsAsync(IReadOnlyList<JournalEvent> events, CancellationToken ct)
+    {
+        EnsureWritable();
+        if (events.Count == 0) return;
+        await _owner.StageEventsAsync(events, ct).ConfigureAwait(false);
+        await FlushAsync(ct).ConfigureAwait(false);
+        if (LastFlushTargets.FirstOrDefault(t => t is { Ok: false, Target: { Required: true, IsImap: false } }) is { } open) throw new IOException(open.Error);
+        if (LastFlushError is { } error) throw new IOException(error);
+    }
+
     /// <summary>Durable = confirmed on all required targets (not only in this process's cache, see <see cref="VerifyDurableOnShareAsync"/>).</summary>
     public async Task<bool> IsDurableAsync(string sha256, CancellationToken ct)
     {
@@ -325,6 +342,14 @@ public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore
                      ?? throw new DirectoryNotFoundException(Loc.Format("Run.NoStorageReachable", string.Join(", ", _targets.Select(t => t.Path))));
         await foreach (var ev in source.ReadJournalAsync(ct).ConfigureAwait(false))
             yield return ev;
+    }
+
+    public async Task<IReadOnlyList<IAsyncEnumerable<JournalEvent>>> ReadJournalsAsync(CancellationToken ct)
+    {
+        var journals = new List<IAsyncEnumerable<JournalEvent>>();
+        foreach (var s in _stores.Where(s => !s.LacksEvents()))
+            if (await s.ProbeReachableAsync(ProbeTimeout, ct).ConfigureAwait(false) && await s.GetSetIdAsync(ct).ConfigureAwait(false) is not null) journals.Add(s.ReadJournalAsync(ct));
+        return journals;
     }
 
     /// <summary>Checks every target; problems of a copy are prefixed with its name (with one target the text is unchanged).</summary>
@@ -450,6 +475,16 @@ public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore
                     : await SyncImapAsync(_imap[dest - _stores.Count], options, progress, ct).ConfigureAwait(false);
                 results.Add(result);
                 if (result.Cancelled) { cancelled = true; break; }
+            }
+            // The packs bring only their Added events: further places and tombstones follow, also for a location that lacked no pack.
+            if (!cancelled && !options.DryRun)
+            {
+                var ours = Enumerable.Range(0, _stores.Count).Where(i => inspections[i] is { Reachable: true, Error: null } x && (x.SetId == setId || x.SetId is null && results.Any(r => r.Target.Id == _targets[i].Id && r.PacksCopied > 0)))
+                    .Select(i => _stores[i]).ToList();
+                var required = RequiredStores().Select(s => s.TargetKey).ToHashSet(StringComparer.Ordinal);
+                var chosen = destinations.Where(i => i < _stores.Count).Select(i => _stores[i]).ToHashSet();
+                foreach (var problem in await PackArchiveStore.ReconcileAsync(ours, required, null, chosen.Contains, ct).ConfigureAwait(false))
+                    results[^1] = results[^1] with { Failed = [.. results[^1].Failed, problem] };
             }
         }
         catch (OperationCanceledException)
@@ -698,7 +733,8 @@ public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore
     private async Task<PackArchiveStore?> FirstReadableAsync(CancellationToken ct)
     {
         PackArchiveStore? reachableEmpty = null;
-        foreach (var s in _stores)
+        // A location that was away for a while may lack tombstones and places until the next flush: another one knows better.
+        foreach (var s in _stores.Count > 1 ? _stores.OrderBy(s => s.LacksEvents()) : (IEnumerable<PackArchiveStore>)_stores)
         {
             if (!await s.ProbeReachableAsync(ProbeTimeout, ct).ConfigureAwait(false)) continue;
             if (await s.GetSetIdAsync(ct).ConfigureAwait(false) is not null) return s;

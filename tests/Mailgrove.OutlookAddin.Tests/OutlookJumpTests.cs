@@ -508,6 +508,7 @@ namespace Mailgrove.OutlookAddin.Tests
                     var jump = new ScriptedJump();
                     var h = ViewHarness.Create(PaneTheme.Light, new Size(width, 780), jump);
                     Search(h, "Dachbau");
+                    h.View.List.SelectedIndex = 0;   // the user picks the first hit
                     h.Scheduler.FireAll();
                     ViewHarness.PumpUntil(() => h.View.PreviewView.Status == PreviewStatus.InOutlook, "selected in Outlook");
 
@@ -526,6 +527,7 @@ namespace Mailgrove.OutlookAddin.Tests
                 var jump = new ScriptedJump { Result = JumpResult.OpenedWindow };
                 var h = ViewHarness.Create(PaneTheme.Light, null, jump);
                 Search(h, "Dachbau");
+                h.View.List.SelectedIndex = 0;   // the user picks the first hit
                 h.Scheduler.FireAll();
                 ViewHarness.PumpUntil(() => h.View.PreviewView.Status == PreviewStatus.InOutlookWindow, "own window");
                 Assert.Equal("", h.View.OutlookNoteText);                         // the own window speaks for itself
@@ -549,6 +551,7 @@ namespace Mailgrove.OutlookAddin.Tests
                     var jump = new ScriptedJump { Result = JumpResult.NotInOutlook };
                     var h = ViewHarness.Create(PaneTheme.Light, new Size(width, 780), jump);
                     Search(h, "Dachbau");
+                    h.View.List.SelectedIndex = 0;   // the user picks the first hit
                     h.Scheduler.FireAll();
                     ViewHarness.PumpUntil(() => h.Client.PreviewCount > 0, "archive preview requested");
                     h.Client.WaitForPreview(0).Result.SetResult(ViewHarness.SamplePreview());
@@ -574,6 +577,7 @@ namespace Mailgrove.OutlookAddin.Tests
                 var h = ViewHarness.Create(PaneTheme.Light, new Size(420, 780), jump);
                 Assert.False(h.View.OpenLinkVisible);
                 Search(h, "Dachbau");
+                h.View.List.SelectedIndex = 0;   // the user picks the first hit
                 h.Scheduler.FireAll();
                 ViewHarness.PumpUntil(() => h.View.PreviewView.Status == PreviewStatus.InOutlook, "selected in Outlook");
                 ViewHarness.Pump();
@@ -629,6 +633,7 @@ namespace Mailgrove.OutlookAddin.Tests
                 var jump = new ScriptedJump { Result = JumpResult.NotInOutlook };
                 var h = ViewHarness.Create(PaneTheme.Light, new Size(420, 780), jump);
                 Search(h, "Dachbau");
+                h.View.List.SelectedIndex = 0;   // the user picks the first hit
                 h.Scheduler.FireAll();
                 for (var round = 0; round < 3; round++)
                 {
@@ -661,6 +666,7 @@ namespace Mailgrove.OutlookAddin.Tests
                 var jump = new ScriptedJump { Result = JumpResult.NotInOutlook };
                 var h = ViewHarness.Create(PaneTheme.Light, new Size(420, 780), jump);
                 Search(h, "Dachbau");
+                h.View.List.SelectedIndex = 0;   // the user picks the first hit
                 h.Scheduler.FireAll();
                 ViewHarness.PumpUntil(() => h.Client.PreviewCount > 0, "archive preview requested");
                 h.Client.WaitForPreview(0).Result.SetResult(ViewHarness.SamplePreview());

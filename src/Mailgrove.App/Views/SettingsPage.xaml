@@ -189,8 +189,9 @@
             <TextBlock x:Uid="Settings_Accounts"  Style="{StaticResource SubtitleTextBlockStyle}" />
             <Button x:Uid="Settings_RunTheSetupAgain"  HorizontalAlignment="Right" Click="RestartOnboarding_Click" AutomationProperties.AutomationId="RestartOnboarding" />
           </Grid>
-          <ListView x:Uid="Settings_Accounts2" x:Name="AccountList" ItemsSource="{x:Bind ViewModel.Accounts}" SelectedItem="{x:Bind ViewModel.SelectedAccount, Mode=TwoWay}"
-                    SelectionMode="Single" BorderThickness="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" CornerRadius="4" >
+          <!-- no selection: every row has its own fields and buttons, a highlighted row would mean nothing -->
+          <ListView x:Uid="Settings_Accounts2" x:Name="AccountList" ItemsSource="{x:Bind ViewModel.Accounts}" SelectionMode="None" IsItemClickEnabled="False"
+                    BorderThickness="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" CornerRadius="4" >
             <ListView.ItemContainerStyle>
               <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -319,11 +320,12 @@
               <TextBlock x:Uid="Settings_MailgroveChecksTheChecksumsItself" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                           />
               <CheckBox x:Uid="Settings_CheckTheArchiveAutomatically"  IsChecked="{x:Bind ViewModel.VerificationEnabled, Mode=TwoWay}" />
+              <!-- aligned at the bottom: a label that wraps onto two lines (German, larger text) leaves the four fields on one line -->
               <StackPanel Orientation="Horizontal" Spacing="12">
-                <NumberBox x:Uid="Settings_SampleEveryDays"  Minimum="1" Maximum="365" SpinButtonPlacementMode="Inline" Width="190" Value="{x:Bind ViewModel.VerifySampleEveryDays, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.VerificationEnabled, Mode=OneWay}" />
-                <NumberBox x:Uid="Settings_NewestArchiveFilesDays"  Minimum="0" Maximum="365" SpinButtonPlacementMode="Inline" Width="210" Value="{x:Bind ViewModel.VerifySampleRecentDays, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.VerificationEnabled, Mode=OneWay}" />
-                <NumberBox x:Uid="Settings_Random"  Minimum="0" Maximum="100" SpinButtonPlacementMode="Inline" Width="150" Value="{x:Bind ViewModel.VerifySamplePercent, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.VerificationEnabled, Mode=OneWay}" />
-                <NumberBox x:Uid="Settings_FullCheckEveryDays"  Minimum="1" Maximum="730" SpinButtonPlacementMode="Inline" Width="190" Value="{x:Bind ViewModel.VerifyFullEveryDays, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.VerificationEnabled, Mode=OneWay}" />
+                <NumberBox x:Uid="Settings_SampleEveryDays"  Minimum="1" Maximum="365" VerticalAlignment="Bottom" SpinButtonPlacementMode="Inline" Width="190" Value="{x:Bind ViewModel.VerifySampleEveryDays, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.VerificationEnabled, Mode=OneWay}" />
+                <NumberBox x:Uid="Settings_NewestArchiveFilesDays"  Minimum="0" Maximum="365" VerticalAlignment="Bottom" SpinButtonPlacementMode="Inline" Width="210" Value="{x:Bind ViewModel.VerifySampleRecentDays, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.VerificationEnabled, Mode=OneWay}" />
+                <NumberBox x:Uid="Settings_Random"  Minimum="0" Maximum="100" VerticalAlignment="Bottom" SpinButtonPlacementMode="Inline" Width="150" Value="{x:Bind ViewModel.VerifySamplePercent, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.VerificationEnabled, Mode=OneWay}" />
+                <NumberBox x:Uid="Settings_FullCheckEveryDays"  Minimum="1" Maximum="730" VerticalAlignment="Bottom" SpinButtonPlacementMode="Inline" Width="190" Value="{x:Bind ViewModel.VerifyFullEveryDays, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.VerificationEnabled, Mode=OneWay}" />
               </StackPanel>
             </StackPanel>
           </Expander>
@@ -401,7 +403,7 @@
       <Border Style="{StaticResource CardStyle}" AutomationProperties.AutomationId="GobdCard">
         <StackPanel Spacing="12">
           <TextBlock Text="{x:Bind ViewModel.Gobd.Title}" Style="{StaticResource SubtitleTextBlockStyle}" />
-          <TextBlock Text="{x:Bind ViewModel.Gobd.Info}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+          <TextBlock Text="{x:Bind ViewModel.Gobd.Info}" TextWrapping="Wrap"
                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <TextBlock Text="{x:Bind ViewModel.Gobd.StatusText, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="GobdStatus" />
           <StackPanel Orientation="Horizontal" Spacing="12">

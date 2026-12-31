@@ -29,7 +29,7 @@ internal enum StoreStage
 /// Put() stages locally; FlushAsync() seals packs, copies them to the share (tmp + verify + rename)
 /// and only then writes the journal. A message counts as durable only after that.
 /// </summary>
-public sealed class PackArchiveStore : IArchiveStore
+public sealed partial class PackArchiveStore : IArchiveStore, IJournalWriter
 {
     public const int DefaultPackCacheSize = 8;
     private const int FormatVersion = 1;
@@ -131,8 +131,8 @@ public sealed class PackArchiveStore : IArchiveStore
     /// Read-only view of one target (copy status, sync planning) that never touches the staging of a running agent: no staging
     /// folders, own cache folder <c>state-view</c>. Reads the journal and the pack list only.
     /// </summary>
-    internal static PackArchiveStore CreateInspector(string sharePath, string localDataDir) =>
-        new(sharePath, localDataDir, 1 << 20, "inspect", 0, owner: null, inspector: true);
+    internal static PackArchiveStore CreateInspector(string sharePath, string localDataDir, int packCacheSize = 0) =>
+        new(sharePath, localDataDir, 1 << 20, "inspect", packCacheSize, owner: null, inspector: true);
 
     private readonly bool _inspector;
 
@@ -320,6 +320,7 @@ public sealed class PackArchiveStore : IArchiveStore
                 _needsBackfill = true;
                 return;
             }
+            foreach (var target in targets) target._othersHoldTheArchive = setId is not null;
             if (targets.Count > 1) setId ??= Guid.NewGuid().ToString("D");
 
             // Always check every target, also with nothing to upload: a flush before a delete pass must notice an outage.
@@ -339,6 +340,11 @@ public sealed class PackArchiveStore : IArchiveStore
             var backfillWarnings = new List<string>();
             if (_needsBackfill && results.Count(r => r.Ok) > 1)
                 backfillWarnings = await BackfillAllAsync(targets, setId, results, ct).ConfigureAwait(false);
+            if (results.Count(r => r.Ok) > 1 && targets.Any(t => t.LacksEvents()))
+            {
+                var reachable = targets.Where(t => results.Any(r => r.TargetKey == t._targetKey && r.Ok)).ToList();
+                backfillWarnings.AddRange(await ReconcileAsync(reachable, _requiredKeys, this, t => t.LacksEvents(), ct).ConfigureAwait(false));
+            }
             _needsBackfill = results.Any(r => !r.Ok) || backfillWarnings.Count > 0;
 
             if (results.All(r => !r.Ok))
@@ -353,6 +359,8 @@ public sealed class PackArchiveStore : IArchiveStore
     }
 
     private bool _needsBackfill = true;
+    /// <summary>Set by the flush: some location held this archive before anything was written.</summary>
+    private bool _othersHoldTheArchive;
 
     /// <summary>Mirror entry point: upload what this target is still missing (called by the owner, which holds its own gate).</summary>
     internal async Task<TargetFlushResult> UploadToTargetAsync(IReadOnlyList<string> sealedIds, IReadOnlyList<string> batches, string? setId, CancellationToken ct)
@@ -375,9 +383,6 @@ public sealed class PackArchiveStore : IArchiveStore
             return new TargetFlushResult(_targetKey, _share, true, null);
 
         var pending = new List<JournalEvent>();
-        foreach (var b in batches)
-            foreach (var ev in ReadBatch(b))
-                pending.Add(_isMirror ? ev with { PackId = null } : ev);   // pack ids are per target; the owner's id means nothing here
 
         var uploaded = new List<UploadedPack>();
         var events = new List<JournalEvent>();
@@ -399,6 +404,23 @@ public sealed class PackArchiveStore : IArchiveStore
             failure = ex;
         }
 
+        // In order, and not past a batch that must wait; this location then counts as behind (LacksEvents) and gets the events after its packs.
+        var taken = new List<string>();
+        foreach (var b in batches)
+        {
+            var read = ReadBatch(b);
+            if (!HoldsSurvivors(read, uploaded)) break;
+            pending.AddRange(read.Select(ev => _isMirror ? ev with { PackId = null } : ev));   // pack ids are per target; the owner's id means nothing here
+            taken.Add(b);
+        }
+        batches = taken;
+        var behind = LacksEvents();
+        void Delivered()
+        {
+            if (batches.Count > 0 && !behind) WriteMark(DeliveredMark, batches[^1]);
+            foreach (var b in batches) File.WriteAllText(BatchDoneMarker(b), "", Utf8NoBom);
+        }
+
         var includePending = failure is null && pending.Count > 0;
         if (includePending) events.AddRange(pending);
 
@@ -409,8 +431,7 @@ public sealed class PackArchiveStore : IArchiveStore
                 var journalKey = WriteJournal(events);
                 CommitUploaded(uploaded, journalKey);
                 foreach (var up in uploaded) File.WriteAllText(DoneMarker(up.LocalId), up.PackId, Utf8NoBom);
-                if (includePending)
-                    foreach (var b in batches) File.WriteAllText(BatchDoneMarker(b), "", Utf8NoBom);
+                if (includePending) Delivered();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -419,7 +440,7 @@ public sealed class PackArchiveStore : IArchiveStore
         }
         else if (failure is null && batches.Count > 0)
         {
-            foreach (var b in batches) File.WriteAllText(BatchDoneMarker(b), "", Utf8NoBom);   // batch files without events
+            Delivered();   // batch files without events
         }
 
         return new TargetFlushResult(_targetKey, _share, true, failure?.Message);
@@ -482,6 +503,7 @@ public sealed class PackArchiveStore : IArchiveStore
         foreach (var b in batches)
         {
             if (!Complete(k => File.Exists(BatchDoneMarker(b, k)))) continue;
+            if (string.CompareOrdinal(ReadMark(ReleasedMark) ?? "", b) < 0) WriteMark(ReleasedMark, b);   // first: a location without it is known to be behind
             foreach (var k in keys) TryDelete(BatchDoneMarker(b, k));
             TryDelete(BatchPath(b));
         }
@@ -538,6 +560,7 @@ public sealed class PackArchiveStore : IArchiveStore
 
             var archiveId = EnsureShareInitialized(setId);
             SyncJournalCore(archiveId, ct);
+            MarkEventsMissing();   // a pack brings only its Added events
             var uploaded = new List<UploadedPack>();
             var events = new List<JournalEvent>();
             Exception? failure = null;
@@ -685,6 +708,7 @@ public sealed class PackArchiveStore : IArchiveStore
                     if (!Directory.Exists(_share)) throw new DirectoryNotFoundException(Loc.Format("Store.TargetUnreachable", _share));
                     var archiveId = EnsureShareInitialized(setId);
                     SyncJournalCore(archiveId, ct);
+                    MarkEventsMissing();   // a pack brings only its Added events
                     var entries = ReadManifestFromPack(source.Path);
                     up = await UploadPackFileAsync("", source.Path, entries, null, ct, n => { counted += n; onBytes(n); }, cleanupTmpOnFailure: true)
                         .ConfigureAwait(false);
@@ -1195,9 +1219,13 @@ public sealed class PackArchiveStore : IArchiveStore
             _gate.Release();
         }
 
-        foreach (var id in expectedByPack.Keys)
+        var damaged = new List<Sha256Key>();
+        foreach (var (id, keys) in expectedByPack)
             if (!found.ContainsKey(id))
+            {
                 problems.Add($"Pack {id} fehlt auf dem Share (laut Journal vorhanden).");
+                damaged.AddRange(keys);
+            }
 
         var packs = 0;
         var messages = 0;
@@ -1223,15 +1251,64 @@ public sealed class PackArchiveStore : IArchiveStore
             if (expectedByPack.TryGetValue(packId, out var set)) expected = set;
             else problems.Add(Loc.Format("Store.PackNotInJournal", packId));
             var before = bytesRead;
-            messages += await VerifyPackFileAsync(path, packId, expected, exact: false, deep, problems, ct, throttle, n => bytesRead += n).ConfigureAwait(false);
+            messages += await VerifyPackFileAsync(path, packId, expected, exact: false, deep, problems, ct, throttle, n => bytesRead += n, damaged).ConfigureAwait(false);
             lastPackId = packId;
             options.Progress?.Report(new PackVerifyProgress(packs, selected.Count, bytesRead, bytesTotal, packId));
         }
 
+        problems.AddRange(await IntactDuplicatesAsync(damaged, ct).ConfigureAwait(false));
         var report = new VerifyReport(packs, messages, problems);
         // A slice or sample is not "the" check of the share: the status file on the share is only written for a complete check.
         if (options.WriteStatusFile && options.OnlyPackIds is null && options.AfterPackId is null && completed) TryWriteVerifyFile(report, deep);
         return new PackVerifyResult(report, bytesRead, clock.Elapsed, selected.Count, bytesTotal, lastPackId, completed);
+    }
+
+    /// <summary>
+    /// For damaged messages that stand for hidden duplicates: a duplicate with the same content that is intact here, and the run that shows it again. One line per message.
+    /// </summary>
+    private async Task<List<string>> IntactDuplicatesAsync(IReadOnlyCollection<Sha256Key> damaged, CancellationToken ct)
+    {
+        var lines = new List<string>();
+        if (damaged.Count == 0) return lines;
+        var marks = new Dictionary<string, DuplicateMark>(StringComparer.Ordinal);       // hidden duplicate -> run and the copy that stays
+        try
+        {
+            await foreach (var ev in ReadJournalAsync(ct).ConfigureAwait(false))
+                if (ev.Type == JournalEventType.Tombstoned && DuplicateMark.Parse(ev.Reason) is { } mark) marks[ev.Sha256] = mark; else marks.Remove(ev.Sha256);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { return lines; }   // the caller has reported the journal
+        if (marks.Count == 0) return lines;
+        var hidden = marks.ToLookup(m => m.Value.Sha256, m => m.Key, StringComparer.Ordinal);
+
+        async Task<bool> IsIntactAsync(string sha)
+        {
+            if (!Sha256Key.TryParse(sha, out var key)) return false;
+            string? packId;
+            await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try { packId = _known.TryGetValue(key, out var idx) && idx >= 0 ? _packIds[idx] : null; }
+            finally { _gate.Release(); }
+            if (packId is null) return false;
+            try
+            {
+                if (TryOpenPack(packId) is not { } pack) return false;
+                await using (pack) return await EntryHashMatchesAsync(pack.Zip, key, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }
+
+        foreach (var sha in damaged.Select(k => k.ToHex()).Distinct())
+        {
+            if (marks.ContainsKey(sha)) continue;                                         // hidden itself: the copy that stays is another one
+            var open = new Queue<string>(hidden[sha]);
+            for (var seen = new HashSet<string>(StringComparer.Ordinal) { sha }; open.TryDequeue(out var copy);)
+            {
+                if (!seen.Add(copy)) continue;
+                if (await IsIntactAsync(copy).ConfigureAwait(false)) { lines.Add(Loc.Format("Store.IntactDuplicate", sha, copy, marks[copy].RunId)); break; }
+                foreach (var further in hidden[copy]) open.Enqueue(further);
+            }
+            if (lines.Count >= MaxProblemsPerPack * 4) { lines.Add(Loc.Get("Store.IntactDuplicatesMore")); break; }
+        }
+        return lines;
     }
 
     private static long SafeLength(string path)
@@ -1504,8 +1581,7 @@ public sealed class PackArchiveStore : IArchiveStore
         if (!File.Exists(_pendingEventsPath)) return;
         if (new FileInfo(_pendingEventsPath).Length == 0) { TryDelete(_pendingEventsPath); return; }
         Directory.CreateDirectory(_batchDir);
-        var name = $"pending-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid().ToString("N")[..8]}.jsonl";
-        File.Move(_pendingEventsPath, BatchPath(name));
+        File.Move(_pendingEventsPath, BatchPath(NextBatchName()));
     }
 
     private IReadOnlyList<string> ListBatches() =>
@@ -1614,6 +1690,8 @@ public sealed class PackArchiveStore : IArchiveStore
             {
                 fmt = ReadFormatFile() ?? fmt; // another machine was faster
             }
+            // A new copy of an archive that is there already: it can get an email from the source before the pack from the other copy, and then it lacks no pack, but the places from before.
+            if (_othersHoldTheArchive) MarkEventsMissing();
         }
 
         var readme = Path.Combine(_share, "README.txt");
@@ -1784,6 +1862,7 @@ public sealed class PackArchiveStore : IArchiveStore
         if (lost.Count == 0) return files;
         foreach (var pack in _packInfo.Where(p => p.Value.JournalKey is { } j && lost.Contains(j)).Select(p => p.Key).ToList()) InvalidatePack(pack);
         _seenJournals.ExceptWith(lost);
+        if (!_inspector) MarkEventsMissing();
         File.WriteAllLines(Path.Combine(_stateDir, "journal-seen.txt"), _seenJournals, Utf8NoBom);
         return files;
     }
@@ -2061,6 +2140,7 @@ public sealed class PackArchiveStore : IArchiveStore
             ms.Position = 0;
             return ms;
         }
+        Directory.CreateDirectory(_tmpDir);   // a read-only view has made no staging folders
         var tmpPath = Path.Combine(_tmpDir, Guid.NewGuid().ToString("N") + ".open");
         var tmp = new FileStream(tmpPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, BufferSize,
             FileOptions.DeleteOnClose | FileOptions.Asynchronous);
@@ -2083,7 +2163,7 @@ public sealed class PackArchiveStore : IArchiveStore
     /// Returns the number of messages in the pack. Problems are appended (German texts for the UI).
     /// </summary>
     private static async Task<int> VerifyPackFileAsync(string path, string label, IReadOnlySet<Sha256Key>? expected, bool exact,
-        bool deep, List<string> problems, CancellationToken ct, ReadThrottle? throttle = null, Action<long>? onBytes = null)
+        bool deep, List<string> problems, CancellationToken ct, ReadThrottle? throttle = null, Action<long>? onBytes = null, List<Sha256Key>? damaged = null)
     {
         var start = problems.Count;
         void Add(string msg)
@@ -2109,6 +2189,7 @@ public sealed class PackArchiveStore : IArchiveStore
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
             Add(Loc.Format("Store.PackUnreadable", ex.Message));
+            if (expected is not null) damaged?.AddRange(expected);
             return 0;
         }
 
@@ -2135,11 +2216,12 @@ public sealed class PackArchiveStore : IArchiveStore
             {
                 await using var s = entry.Open();
                 var hash = await SHA256.HashDataAsync(s, ct).ConfigureAwait(false);
-                if (Sha256Key.FromBytes(hash) != key) Add(Loc.Format("Store.HashMismatch", entry.FullName));
+                if (Sha256Key.FromBytes(hash) != key) { Add(Loc.Format("Store.HashMismatch", entry.FullName)); damaged?.Add(key); }
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException)
             {
                 Add(Loc.Format("Store.EntryUnreadable", entry.FullName, ex.Message));
+                damaged?.Add(key);
             }
         }
 
@@ -2169,7 +2251,7 @@ public sealed class PackArchiveStore : IArchiveStore
         if (expected is not null)
         {
             foreach (var k in expected)
-                if (!found.Contains(k)) Add($"Mail {k.ToHex()} fehlt im Pack");
+                if (!found.Contains(k)) { Add($"Mail {k.ToHex()} fehlt im Pack"); damaged?.Add(k); }
             if (exact)
                 foreach (var k in found)
                     if (!expected.Contains(k)) Add($"unerwartete Mail {k.ToHex()} im Pack");

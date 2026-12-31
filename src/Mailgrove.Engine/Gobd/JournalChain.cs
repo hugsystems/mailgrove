@@ -216,6 +216,49 @@ public sealed class GobdJournalChain(Func<GobdSettings> settings) : IJournalChai
         var until = GobdRetention.LockedUntil(basis.Value, years);
         if (AuditLog.Now() < until) throw new ArchiveLockedException(sha256, until);
     }
+
+    /// <summary>
+    /// For many emails. The journal is read once per location; after that only the files that came since, because a deduplication asks again before every step and journal files never
+    /// change.
+    /// </summary>
+    public void BeforeTombstones(string locationPath, IReadOnlyCollection<string> sha256)
+    {
+        var years = GobdService.EffectiveYears(locationPath, settings());
+        if (years == 0) return;
+        lock (_dates)
+        {
+            var files = JournalFiles.List(locationPath);
+            var there = files.ToDictionary(f => f.Key, f => new FileInfo(f.FullPath).Length, StringComparer.OrdinalIgnoreCase);
+            // A file that is gone or has another length: the location was replaced or restored. Then everything is read again.
+            if (!_dates.TryGetValue(locationPath, out var known) || known.Files.Any(f => !there.TryGetValue(f.Key, out var length) || length != f.Value))
+                _dates[locationPath] = known = new KnownDates([], new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase));
+            foreach (var f in files.Where(f => !known.Files.ContainsKey(f.Key)))
+            {
+                foreach (var (_, line) in JournalFiles.Lines(f))
+                    if (line.Contains("\"added\"", StringComparison.OrdinalIgnoreCase) && AddedHash(line) is { } sha && !known.Basis.ContainsKey(sha) && GobdRetention.BasisOfLine(line) is { } basis) known.Basis[sha] = basis;
+                known.Files[f.Key] = there[f.Key];
+                FilesRead++;
+            }
+            foreach (var sha in sha256)
+                if (known.Basis.TryGetValue(sha, out var basis) && GobdRetention.LockedUntil(basis, years) is var until && AuditLog.Now() < until) throw new ArchiveLockedException(sha, until);
+        }
+    }
+
+    private sealed record KnownDates(Dictionary<string, long> Files, Dictionary<string, DateTimeOffset> Basis);
+    private readonly Dictionary<string, KnownDates> _dates = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>For tests: journal files that <see cref="BeforeTombstones"/> has read.</summary>
+    internal int FilesRead { get; private set; }
+
+    private static string? AddedHash(string line)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("type", out var type) && string.Equals(type.GetString(), "added", StringComparison.OrdinalIgnoreCase)
+                   && doc.RootElement.TryGetProperty("sha256", out var sha) ? sha.GetString() : null;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return null; }
+    }
 }
 
 /// <summary>

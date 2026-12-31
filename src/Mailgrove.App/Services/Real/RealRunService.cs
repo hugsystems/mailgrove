@@ -24,6 +24,7 @@ public sealed class RealRunService : IRunService, IDisposable
     private Process? _started;
     private RunStatus _status;
     private string _signature = "";
+    private DateTimeOffset? _newestEntry;
 
     private readonly string? _instanceName;
 
@@ -95,14 +96,26 @@ public sealed class RealRunService : IRunService, IDisposable
         RunSummary? last = null;
         try
         {
-            // Only the end of runs.jsonl is read (synchronously, no sync-over-async on the UI thread).
-            // A sync is not "the last archive run": the status bar shows the last run that archived.
-            var h = new RunHistory(dir).ReadLast(8).LastOrDefault(e => e.Kind != "sync");
-            if (h is not null) last = ToSummary(h);
+            if (ReadLastArchiveRun(new RunHistory(dir)) is { } h) last = ToSummary(h);
         }
         catch (IOException) { }
 
         return new RunStatus(running, progress, last, file?.ShareReachable ?? true, file?.NextRunAt);
+    }
+
+    /// <summary>
+    /// The last run that archived: a refill or a deduplication is not "the last run" of the status bar. Only the end of runs.jsonl is read
+    /// (synchronously, no sync-over-async on the UI thread), and more of it only when nothing else stands there.
+    /// </summary>
+    private RunHistoryEntry? ReadLastArchiveRun(RunHistory history)
+    {
+        for (var count = 8; ; count *= 8)
+        {
+            var entries = history.ReadLast(count);
+            _newestEntry = entries.Count == 0 ? null : entries[^1].Finished;
+            if (entries.LastOrDefault(e => RunKinds.Archives(e.Kind)) is { } run) return run;
+            if (entries.Count < count) return null;
+        }
     }
 
     private string SyncName(string? id) => id is null ? "" : StorageName(id);
@@ -117,8 +130,9 @@ public sealed class RealRunService : IRunService, IDisposable
         return gate is null;
     }
 
-    private static string Signature(RunStatus s) =>
-        $"{s.IsRunning}|{s.Progress?.AccountId}|{s.Progress?.Phase}|{s.Progress?.Processed}|{s.ShareReachable}|{s.LastRun?.Finished:O}|{s.LastRun?.Added}|{s.NextRun:O}";
+    /// <summary>The newest entry of any kind is part of it: the runs list also shows a run that began and ended between two looks at status.json.</summary>
+    private string Signature(RunStatus s) =>
+        $"{_newestEntry:O}|{s.IsRunning}|{s.Progress?.AccountId}|{s.Progress?.Phase}|{s.Progress?.CurrentItem}|{s.Progress?.Processed}|{s.ShareReachable}|{s.LastRun?.Finished:O}|{s.LastRun?.Added}|{s.NextRun:O}";
 
     private void Poll()
     {

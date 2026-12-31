@@ -13,6 +13,8 @@ namespace Mailgrove.Agent;
 public sealed record CompositionRoot
 {
     public required Func<AppSettings, IArchiveStore> CreateStore { get; init; }
+    /// <summary>The archive for commands that change nothing.</summary>
+    public Func<AppSettings, IArchiveStore> CreateReadOnlyStore { get; init; } = s => RealBackend.CreateReadOnlyStore(s);
     public required Func<AppSettings, ISearchIndex> CreateIndex { get; init; }
     public required Func<IMessageParser> CreateParser { get; init; }
     public required Func<AppSettings, IMailSourceFactory> CreateSources { get; init; }

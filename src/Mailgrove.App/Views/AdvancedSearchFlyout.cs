@@ -26,7 +26,7 @@ public static class AdvancedSearchFlyout
         var exact = new CheckBox { Content = L10n.Get("Adv.Exact"), MinWidth = 0 };
         var dateFrom = DialogLayout.DateField(L10n.Get("Adv.DateFrom"));
         var dateTo = DialogLayout.DateField(L10n.Get("Adv.DateTo"));
-        var hasAttachment = new CheckBox { Content = L10n.Get("Adv.HasAttachment"), MinWidth = 0 };
+        var hasAttachment = new CheckBox { Content = L10n.Get("Adv.HasAttachment"), MinWidth = 0, VerticalAlignment = VerticalAlignment.Bottom };   // on the line of the field next to it
         var attachmentName = new TextBox { Header = L10n.Get("Adv.AttachmentName") };
         var account = new ComboBox { Header = L10n.Get("Adv.Account"), HorizontalAlignment = HorizontalAlignment.Stretch };
         var folder = new ComboBox { Header = L10n.Get("Adv.Folder"), HorizontalAlignment = HorizontalAlignment.Stretch, IsEditable = true };
@@ -51,7 +51,7 @@ public static class AdvancedSearchFlyout
         foreach (FrameworkElement e in new FrameworkElement[]
                  {
                      TwoColumns(from, toCc), subject, words, exact, TwoColumns(dateFrom, dateTo), TwoColumns(hasAttachment, attachmentName),
-                     TwoColumns(account, folder), new TextBlock { Text = L10n.Get("Adv.QueryLabel"), Style = caption }, query, buttons, help,
+                     TwoColumns(account, folder), DialogLayout.Lines(new TextBlock { Text = L10n.Get("Adv.QueryLabel"), Style = caption }, query), buttons, help,
                  })
             panel.Children.Add(e);
 

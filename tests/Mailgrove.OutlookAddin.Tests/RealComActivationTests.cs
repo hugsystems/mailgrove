@@ -11,6 +11,7 @@ namespace Mailgrove.OutlookAddin.Tests
     /// Registers the add-in for real below HKCU\Software\Classes (CLSID + ProgID only, never the Office\Outlook\Addins key),
     /// activates it through COM, and removes everything again in a finally block.
     /// </summary>
+    [Collection(ProcessWideCollection.Name), RestoresLanguage]
     public class RealComActivationTests
     {
         internal static bool AnyKeyLeft()

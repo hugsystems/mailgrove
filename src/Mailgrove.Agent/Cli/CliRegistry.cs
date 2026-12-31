@@ -24,7 +24,7 @@ public static class CliRegistry
         new CredentialSetCommand(), new CredentialRemoveCommand(), new CredentialTestCommand(),
         new RunCliCommand(), new CancelCommand(), new StatusCliCommand(), new RunsListCommand(), new RunsShowCommand(), new LogTailCommand(),
         new SearchCliCommand(), new PreviewCliCommand(), new ExtractCliCommand(), new OpenCommand(),
-        new VerifyCliCommand(), new IndexRebuildCommand(), new IndexStatusCommand(),
+        new VerifyCliCommand(), new DedupCommand(), new DedupUndoCommand(), new DedupRunsCommand(), new IndexRebuildCommand(), new IndexStatusCommand(),
         new AddinCommand("status"), new AddinCommand("enable"), new AddinCommand("disable"), new AddinCommand("register"), new AddinCommand("unregister"),
         new AutostartCommand(true), new AutostartCommand(false),
         new HotkeySetCommand(), new LanguageSetCommand(),

@@ -193,7 +193,7 @@ public sealed class RestoreAppTests : IDisposable
         Assert.False(after.ShowDeletePaused);
     }
 
-    private sealed class RunAfter(DateTimeOffset finished) : IRunService
+    internal sealed class RunAfter(DateTimeOffset finished) : IRunService
     {
         public Mailgrove.App.Services.RunStatus Status => new(false, null, new RunSummary(finished.AddMinutes(-1), finished, 5, 0, 0, []), true, null);
         public event EventHandler<Mailgrove.App.Services.RunStatus>? StatusChanged { add { } remove { } }
