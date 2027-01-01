@@ -25,6 +25,8 @@ internal sealed record BenchMail(string Key)
     /// <summary>Text in front of the first part (only with attachments).</summary>
     public string? Preamble { get; init; }
     public string? Importance { get; init; }
+    /// <summary>Header lines about the delivery ("Delivered-To: anna@example.com"), as they are.</summary>
+    public string[] DeliveryHeaders { get; init; } = [];
     /// <summary>Bytes no reader can make sense of.</summary>
     public bool Garbage { get; init; }
 
@@ -34,6 +36,7 @@ internal sealed record BenchMail(string Key)
         var sb = new StringBuilder();
         void Header(string name, string? value) { if (!string.IsNullOrEmpty(value)) sb.Append(name).Append(": ").Append(value).Append("\r\n"); }
         if (Received) Header("Received", $"from mx{export}.example.net by mail.example.com; Fri, 01 Mar 2024 10:00:0{export % 10} +0000");
+        foreach (var line in DeliveryHeaders) sb.Append(line).Append("\r\n");
         Header("X-Export", export.ToString());
         Header("From", From); Header("To", To); Header("Cc", Cc); Header("Bcc", Bcc);
         Header("Subject", Subject); Header("Date", Date.ToString("r")); Header("List-Id", ListId);

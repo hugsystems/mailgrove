@@ -8,7 +8,7 @@ namespace Mailgrove.Contracts;
 public sealed record ContentPrint(string Hash, string Parts)
 {
     /// <summary>Goes into every hash; raise it when the rule changes: fingerprints of another rule then never match, and the file that keeps them is thrown away.</summary>
-    public const int Version = 4;
+    public const int Version = 9;
     public const int PartLength = 8;
     public const string OtherProperties = "properties";
     public static IReadOnlyList<string> PartNames { get; } = ["messageId", "date", "sender", "recipients", "subject", "text", "attachments", "delivery", "fields", OtherProperties];
@@ -20,8 +20,20 @@ public sealed record ContentPrint(string Hash, string Parts)
     /// <summary>.msg only: the other properties of the message, by name, each with a short hash. A name is not content.</summary>
     public IReadOnlyDictionary<string, string> Properties { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>.msg only: categories and flag. They are not part of the hash: an email that is marked is still the same email.</summary>
+    public MailMarks? Marks { get; init; }
+
+    /// <summary>The addresses that the headers say it was delivered to (X-Original-To, Delivered-To, X-Envelope-To). Not part of the hash either: the same email can arrive at two addresses.</summary>
+    public IReadOnlyList<string> DeliveredTo { get; init; } = [];
+
     /// <summary>The message cannot be read completely: nothing may be said about it, and it is never taken for another message.</summary>
     public static ContentPrint Unreadable(string problem) => new("", "") { Problem = problem };
+
+    /// <summary>
+    /// For one item of a source that is read again: it is still as it was. Also for a message that is never taken for another one (no sender, no date, an attachment that is only a link), because
+    /// <see cref="Hash"/> then holds everything else there is. Not when it is damaged.
+    /// </summary>
+    public bool IsUnchangedFrom(ContentPrint other) => Hash.Length > 0 && Problem == other.Problem && string.Equals(Hash, other.Hash, StringComparison.Ordinal);
 
     /// <summary>The same message.</summary>
     public bool IsSameAs(ContentPrint other) => IsValid && other.IsValid && string.Equals(Hash, other.Hash, StringComparison.Ordinal);

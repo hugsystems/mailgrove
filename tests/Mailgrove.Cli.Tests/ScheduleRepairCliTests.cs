@@ -95,6 +95,24 @@ public sealed class ScheduleRepairCliTests : IDisposable
         Assert.Contains("etwas ging schief", error.GetProperty("message").GetString());
     }
 
+    /// <summary>The time of the next run is computed from the settings. Without the task there is none.</summary>
+    [Theory]
+    [InlineData(ScheduleHealthState.Ok, true)]
+    [InlineData(ScheduleHealthState.Unknown, true)]
+    [InlineData(ScheduleHealthState.TaskMissing, false)]
+    public async Task Status_names_a_next_run_only_when_the_task_is_there(ScheduleHealthState state, bool shown)
+    {
+        Seed();
+        new RunStatusStore(_h.Dir).Write(new RunStatus { State = RunState.Succeeded, NextRunAt = new DateTimeOffset(2027, 1, 2, 3, 0, 0, TimeSpan.Zero) });
+        _h.Platform.Health = new ScheduleHealth(state);
+
+        var next = (await _h.RunAsync("status", "--json")).Json().GetProperty("run").GetProperty("nextRunAt");
+        var planned = (await _h.RunAsync("schedule", "show", "--json")).Json().GetProperty("schedule").GetProperty("nextRunAt");
+
+        Assert.Equal((shown, shown), (next.ValueKind == System.Text.Json.JsonValueKind.String, planned.ValueKind == System.Text.Json.JsonValueKind.String));
+        Assert.Equal(shown, (await _h.RunAsync("status")).Out.Contains("2027"));
+    }
+
     [Fact]
     public async Task Without_a_settings_file_repair_creates_no_task_from_the_defaults_and_status_reports_none_missing()
     {

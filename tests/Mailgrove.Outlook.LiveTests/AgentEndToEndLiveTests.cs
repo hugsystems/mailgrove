@@ -136,9 +136,9 @@ public sealed class AgentEndToEndLiveTests(StoreFixture fx, ITestOutputHelper ou
                 };
                 foreach (var permanent in new[] { false, true })
                 {
-                    var ex = Assert.ThrowsAny<Exception>(() =>
-                        ((IDeletableSource)wrongSource).DeleteAsync([envelope], permanent, CancellationToken.None).GetAwaiter().GetResult());
-                    output.WriteLine($"Fremder Store, permanent={permanent}: {ex.GetType().Name}: {ex.Message}");
+                    // Since 1.3.2 an item that this source has not read is left alone before Outlook is asked for it.
+                    ((IDeletableSource)wrongSource).DeleteAsync([envelope], permanent, CancellationToken.None).GetAwaiter().GetResult();
+                    Assert.Equal([foreignId], wrongSource.LeftAlone);
                 }
             }
             Assert.Equal(itemsBefore, import.Snapshot().Count);

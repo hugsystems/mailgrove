@@ -80,6 +80,26 @@ public sealed class DeletePathSafetyTests : IDisposable
         Assert.True(await s.IsDurableAsync(good, Ct));
     }
 
+    /// <summary>Another program keeps one pack open, or a sector of it cannot be read. That says nothing about the other packs, wherever they stand in the order; and it is no loss.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task VerifyDurableOnShare_OnePackThatCannotBeOpened_DoesNotKeepTheOthersFromBeingConfirmed(int closed)
+    {
+        await using var s = new PackArchiveStore(Share, Local, 1, "HOSTA");
+        var shas = new List<string> { await Put(s, Mail(1), "1"), await Put(s, Mail(2), "2"), await Put(s, Mail(3), "3") };
+        await s.FlushAsync(Ct);
+        var pack = Directory.GetFiles(Path.Combine(Share, "packs"), "*.zip", SearchOption.AllDirectories).Single(p => ZipHasEntry(p, shas[closed]));
+
+        using (new FileStream(pack, FileMode.Open, FileAccess.Read, FileShare.None))
+            for (var i = 0; i < 2; i++)
+                Assert.Equal(shas.Where((_, n) => n != closed).Order(), (await s.VerifyDurableOnShareAsync(shas, Ct)).Order());
+
+        Assert.True(await s.IsDurableAsync(shas[closed], Ct));
+        Assert.Equal(3, (await s.VerifyDurableOnShareAsync(shas, Ct)).Count);
+    }
+
     [Fact]
     public async Task VerifyDurableOnShare_IntactPack_IsConfirmed_AndTheHashIsNotRecomputedWithinTheTrustWindow()
     {

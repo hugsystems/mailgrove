@@ -45,7 +45,9 @@ public sealed partial class PackArchiveStore
     }
 
     /// <summary>Records a further place of a message that is known under other bytes than the ones that were read.</summary>
-    public async Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct)
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => LocateAsync(sha256, envelope, null, ct);
+
+    public async Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         if (!Sha256Key.TryParse(sha256, out var key)) throw new ArgumentException("Invalid SHA-256 value.", nameof(sha256));
@@ -60,7 +62,24 @@ public sealed partial class PackArchiveStore
                 Sha256 = key.ToHex(),
                 Envelope = envelope,
                 PackId = _known.TryGetValue(key, out var idx) && idx >= 0 ? _packIds[idx] : null,
+                Marks = marks,
             });
+        }
+        finally { _gate.Release(); }
+    }
+
+    public Task<IReadOnlyList<IAsyncEnumerable<JournalEvent>>> ReadRequiredJournalsAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<IAsyncEnumerable<JournalEvent>>>([ReadJournalAsync(ct)]);
+
+    /// <summary>Nothing waits in the staging that a required location has not taken. The marks on this PC say so: they are written after the journal file is on the location.</summary>
+    public async Task<bool> AreEventsConfirmedAsync(CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            EnsureInit();
+            if (_requiredKeys.Count == 0 || File.Exists(_pendingEventsPath) && new FileInfo(_pendingEventsPath).Length > 0) return false;
+            return ListBatches().All(b => _requiredKeys.All(k => File.Exists(BatchDoneMarker(b, k))));
         }
         finally { _gate.Release(); }
     }
@@ -195,15 +214,31 @@ public sealed partial class PackArchiveStore
                     continue;
                 }
                 IEnumerable<JournalStates.LineRef> missing;
-                if (d.Hidden) missing = sourceIsComplete || s.LastAt > d.LastAt ? s.Places : [];
-                else if (s.HiddenAt > d.HiddenAt && d.Places.Any(p => s.Places.All(q => q.Place != p.Place)) && d.Places.All(p => p.Ticks <= s.LastAt))
+                IEnumerable<JournalStates.NoteRef> notes = s.Notes;
+                IEnumerable<JournalStates.DeliveryRef> deliveries = s.Deliveries;
+                // Hidden here on good grounds: a note alone would show it again.
+                if (d.Hidden) (missing, notes, deliveries) = sourceIsComplete || s.LastAt > d.LastAt ? (s.Places, s.Notes, s.Deliveries) : ([], [], []);
+                else if (s.HiddenAt > d.HiddenAt && d.Places.All(p => p.Ticks <= s.LastAt)
+                         && (d.Places.Any(p => s.Places.All(q => q.Place != p.Place)) || d.Notes.Any(n => n.Line.Ticks <= s.HiddenAt && s.Notes.All(q => q.Line.Place != n.Line.Place || q.Key != n.Key))
+                             || d.Deliveries.Any(a => a.Line.Ticks <= s.HiddenAt && s.Deliveries.All(q => q.Key != a.Key))))
                 {
-                    // Places were taken back there (tombstone and located again, when a deduplication was undone). One journal file, so never half of it.
+                    // Places, marks or addresses were taken back there (tombstone and located again, when a deduplication was undone). One journal file, so never half of it.
                     events.Add(there.Read(s.Tombstone));
                     missing = s.Places;
                 }
-                else missing = s.Places.Where(p => (sourceIsComplete || p.Ticks > d.HiddenAt) && d.Places.All(q => q.Place != p.Place));
-                events.AddRange(missing.Select(p => there.Read(p) with { Type = JournalEventType.Located, PackId = _packIds[idx] }));
+                else
+                {
+                    missing = s.Places.Where(p => (sourceIsComplete || p.Ticks > d.HiddenAt) && d.Places.All(q => q.Place != p.Place));
+                    // Marks: the later note of a place counts, whichever location has it.
+                    notes = s.Notes.Where(n => (sourceIsComplete || n.Line.Ticks > d.HiddenAt) && d.Notes.All(q => q.Line.Place != n.Line.Place || q.Key != n.Key && q.SeenAt < n.SeenAt));
+                    deliveries = s.Deliveries.Where(a => (sourceIsComplete || a.Line.Ticks > d.HiddenAt) && d.Deliveries.All(q => q.Key != a.Key));
+                }
+                var lines = missing.ToList();
+                // A line that is needed only for its address says nothing about the marks: they can be older than the last note.
+                var onlyAddress = deliveries.Select(a => a.Line).Distinct().Except(lines).Except(notes.Select(n => n.Line)).ToHashSet();
+                lines.AddRange(onlyAddress);
+                foreach (var n in notes) if (!lines.Contains(n.Line)) lines.Add(n.Line);
+                events.AddRange(lines.Select(p => there.Read(p) with { Type = JournalEventType.Located, PackId = _packIds[idx] }).Zip(lines, (e, p) => onlyAddress.Contains(p) ? e with { Marks = null } : e));
                 Write(all: false);
             }
             Write(all: true);

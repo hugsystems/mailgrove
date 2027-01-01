@@ -447,6 +447,7 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
     {
         var writer = (IJournalWriter)store;
         long hidden = 0, notConfirmed = 0, done = 0;
+        using var prints = new PrintCache(_local);
         reporter.Tell("apply", 0, report.DuplicateBytes, 0, now: true);
         foreach (var chunk in pairs.Chunk(Math.Max(1, request.BatchSize)))
         {
@@ -461,19 +462,40 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
             if (batch.Count == 0) return new DedupResult(DedupOutcome.Failed, report, Loc.Get("Dedup.NothingConfirmed"));
             At("verified");
 
-            // 2. Its new places.
+            // 2. Its new places, and what the hidden copy was marked with. The file of the hidden copy can hold marks as well; for the other one they must be a note.
             var now = _clock.GetUtcNow();
             var located = new List<JournalEvent>();
             plan.Begin();
             foreach (var (duplicate, keep) in batch)
             {
-                var here = plan.Places(keep.Id).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
-                foreach (var place in plan.Places(duplicate.Id).Where(p => here.Add(p.Key)))
+                var mark = new DuplicateMark(runId, duplicate.Sha256);
+                var (duplicateFile, keepFile) = (await MarksInFileAsync(prints, duplicate, ct), await MarksInFileAsync(prints, keep, ct));
+                var (duplicateTo, keepTo) = (await DeliveredToInFileAsync(prints, duplicate.Sha256, duplicate.Format, ct), await DeliveredToInFileAsync(prints, keep.Sha256, keep.Format, ct));
+                // Account by account, because an account has one state for an email (MailMarks.OfAccount). Both copies had their own: afterwards the one that stays says what both have said together.
+                foreach (var account in plan.Places(duplicate.Id).GroupBy(p => p.Envelope.AccountId, StringComparer.Ordinal))
                 {
-                    var mark = new DuplicateMark(runId, duplicate.Sha256);
-                    var envelope = place.Envelope with { Size = keep.Size };
-                    located.Add(new JournalEvent { Type = JournalEventType.Located, Timestamp = now, Sha256 = keep.Sha256, Envelope = envelope, Reason = mark.ToString() });
-                    plan.AddPlace(keep.Id, envelope, mark);
+                    var before = plan.Places(keep.Id).Where(p => p.Envelope.AccountId == account.Key).ToList();
+                    var said = MailMarks.OfAccount(duplicateFile, account.Key, account.Select(Placed));
+                    var stays = before.Count == 0 ? null : MailMarks.OfAccount(keepFile, account.Key, before.Select(Placed));
+                    var together = said is null ? null : stays is null ? said : MailMarks.Merge(stays, said);
+                    // Moved here by a run that was stopped: this run hides the copy, so its undo must find the note.
+                    var again = before.Any(p => p.GotFrom is { } from && from.Sha256 == duplicate.Sha256 && from.RunId != runId);
+                    var note = together is null || !again && (before.Count == 0 ? keepFile : stays)?.IsSameAs(together) == true ? null
+                        : together.SeenAfter(together.SeenAt ?? duplicate.ArchivedAt, before.Concat(account).Select(Placed));
+                    foreach (var place in account)
+                    {
+                        var here = before.FirstOrDefault(p => p.Key == place.Key);
+                        var isNew = here is null;
+                        // The addresses this copy was delivered to: what is noted for the place, and what its file says. Without those that the other copy says itself. One that came from a third copy is noted for
+                        // this one as well, or an undo of the other would take it away.
+                        var addresses = DeliveryAddresses.Without(DeliveryAddresses.Union(place.Envelope.DeliveredTo, duplicateTo), keepTo, here?.Addresses.Where(a => a.From is null).Select(a => a.Address));
+                        if (!isNew && note is null && addresses is null) continue;
+                        var envelope = place.Envelope with { Size = keep.Size, DeliveredTo = addresses };
+                        located.Add(new JournalEvent { Type = JournalEventType.Located, Timestamp = now, Sha256 = keep.Sha256, Envelope = envelope, Reason = mark.ToString(), Marks = note });
+                        plan.AddPlace(keep.Id, envelope, mark);
+                        if (note is not null) plan.Note(keep.Id, envelope, note, mark);
+                        note = null;                                            // once per account
+                    }
                 }
             }
             plan.Commit();
@@ -485,8 +507,12 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
             foreach (var keep in batch.Select(p => p.Keep).DistinctBy(k => k.Sha256))
                 if (!await index.ContainsAsync(keep.Sha256, CancellationToken.None)) await IndexAsync(plan, keep.Id, CancellationToken.None);
             // All places, not only the ones just written: a run that was stopped here has them in the journal already, but not in the index.
-            foreach (var (duplicate, keep) in batch)
-                foreach (var place in plan.Places(duplicate.Id)) await index.AddLocationAsync(keep.Sha256, place.Envelope, CancellationToken.None);
+            foreach (var keep in batch.Select(p => p.Keep).DistinctBy(k => k.Sha256))
+            {
+                var places = plan.Places(keep.Id);
+                foreach (var place in places) await index.AddLocationAsync(keep.Sha256, place.Envelope, CancellationToken.None);
+                await ShowMarksAsync(keep.Sha256, places, CancellationToken.None);
+            }
             At("indexed");
             db.SetHidden(batch.Select(p => (p.Duplicate.Sha256, (string?)p.Keep.Sha256)));
             At("remembered");
@@ -511,6 +537,41 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
         reporter.Tell("apply", report.DuplicateBytes, report.DuplicateBytes, hidden, now: true);
         return new DedupResult(notConfirmed > 0 ? DedupOutcome.CompletedWithErrors : DedupOutcome.Completed, report,
             notConfirmed > 0 ? Loc.Plural("Dedup.NotConfirmed", notConfirmed) : null);
+    }
+
+    private static PlacedMarks Placed(PlanPlace p) => new(p.Envelope.AccountId, p.Envelope.FolderPath, p.Marks);
+
+    /// <summary>The marks that stand in the file of an archived email. Null: it cannot be read now.</summary>
+    private Task<MailMarks?> MarksInFileAsync(PrintCache prints, PlanMail mail, CancellationToken ct) => MarksInFileAsync(prints, mail.Sha256, mail.Format, ct);
+
+    private async Task<MailMarks?> MarksInFileAsync(PrintCache prints, string sha256, MessageFormat format, CancellationToken ct)
+    {
+        if (format != MessageFormat.Msg) return MailMarks.None;
+        try { return (await prints.GetOrReadAsync(store, (IMessageComparer)parser, sha256, format, ct)).Marks ?? MailMarks.None; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _log.Warn($"Marks not known, not readable: {sha256} ({ex.GetType().Name}: {ex.Message})");
+            return null;
+        }
+    }
+
+    /// <summary>The addresses that the headers of an archived email name. Null: it cannot be read now.</summary>
+    private async Task<IReadOnlyList<string>?> DeliveredToInFileAsync(PrintCache prints, string sha256, MessageFormat format, CancellationToken ct)
+    {
+        try { return (await prints.GetOrReadAsync(store, (IMessageComparer)parser, sha256, format, ct)).DeliveredTo; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _log.Warn($"Addresses not known, not readable: {sha256} ({ex.GetType().Name}: {ex.Message})");
+            return null;
+        }
+    }
+
+    /// <summary>What is noted for these places goes into the index too.</summary>
+    private async Task ShowMarksAsync(string sha256, IEnumerable<PlanPlace> places, CancellationToken ct)
+    {
+        if (index is not IMarksIndex marked) return;
+        foreach (var p in places)
+            if (p.Marks is { } marks) await marked.SetMarksAsync(sha256, p.Envelope.AccountId, p.Envelope.FolderPath, marks, ct);
     }
 
     // ------------------------------------------------------------------ every email is shown
@@ -570,7 +631,7 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
                 var (events, shown) = plan.Unsettled(_clock.GetUtcNow());
                 if (events.Count == 0) continue;
                 _log.Warn($"Another PC has hidden duplicates at the same time: {shown} email(s) are shown again, {events.Count} place(s) added");
-                foreach (var chunk in events.Chunk(EventsPerStep)) await writer.CommitEventsAsync(chunk, ct);
+                foreach (var chunk in (await WithMarksOfFilesAsync(events, ct)).Chunk(EventsPerStep)) await writer.CommitEventsAsync(chunk, ct);
                 wrote = true;
             }
             if (wrote)
@@ -584,6 +645,23 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
             File.Delete(UnsettledMark(_local));
         }
         finally { first?.Dispose(); }
+    }
+
+    /// <summary>A place that moves to another copy without a note has the marks that are in the file of the hidden one. The addresses in that file move with it in any case.</summary>
+    private async Task<List<JournalEvent>> WithMarksOfFilesAsync(List<JournalEvent> events, CancellationToken ct)
+    {
+        if (parser is not IMessageComparer) return events;
+        using var prints = new PrintCache(_local);
+        for (var i = 0; i < events.Count; i++)
+        {
+            if (events[i] is not { Envelope: { } place } moved || DuplicateMark.Parse(moved.Reason) is not { } hidden) continue;
+            var to = DeliveryAddresses.Union(place.DeliveredTo, await DeliveredToInFileAsync(prints, hidden.Sha256, place.Format, ct));
+            events[i] = moved with { Envelope = place with { DeliveredTo = DeliveryAddresses.Without(to, to is null ? null : await DeliveredToInFileAsync(prints, moved.Sha256, place.Format, ct)) } };
+            if (events[i] is not { Marks: null, Envelope: { Format: MessageFormat.Msg } } e || DuplicateMark.Parse(e.Reason) is not { } from) continue;
+            if (await MarksInFileAsync(prints, from.Sha256, MessageFormat.Msg, ct) is { } was && (await MarksInFileAsync(prints, e.Sha256, MessageFormat.Msg, ct))?.IsSameAs(was) != true)
+                events[i] = e with { Marks = was };
+        }
+        return events;
     }
 
     private static async Task LoadAsync(DedupPlan plan, IAsyncEnumerable<JournalEvent> journal, CancellationToken ct)
@@ -608,6 +686,7 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
             var id = plan.Mail(sha)!.Id;
             if (!await index.ContainsAsync(sha, ct)) { if (!await TryIndexAsync(plan, id, ct)) continue; }
             else foreach (var place in plan.Places(id)) await index.AddLocationAsync(sha, place.Envelope, ct);
+            await ShowMarksAsync(sha, plan.Places(id), ct);
         }
         if (hidden.Count == 0) return;
         SourceMap.Repoint(_local, hidden.Select(h => (h.Sha256, h.Survivor)).ToList(), archiveId, ct);
@@ -619,6 +698,7 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
             var keep = plan.Mail(survivor)!;
             if (!await index.ContainsAsync(survivor, ct) && !await TryIndexAsync(plan, keep.Id, ct)) continue;
             foreach (var place in plan.Places(keep.Id)) await index.AddLocationAsync(survivor, place.Envelope, ct);
+            await ShowMarksAsync(survivor, plan.Places(keep.Id), ct);
             await index.RemoveAsync(sha, ct);
         }
     }
@@ -654,6 +734,7 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
         var doc = await IndexDocuments.BuildAsync(store, parser, m.Sha256, places[0].Envelope, m.PackId, _log, null, ct);
         await index.AddAsync([doc], ct);
         foreach (var p in places.Skip(1)) await index.AddLocationAsync(m.Sha256, p.Envelope, ct);
+        await ShowMarksAsync(m.Sha256, places, ct);
     }
 
     // ------------------------------------------------------------------ undo
@@ -684,14 +765,18 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
             var intact = await store.VerifyDurableOnShareAsync(mails.Select(m => m.Sha256).ToList(), ct);
             notConfirmed += mails.RemoveAll(m => !intact.Contains(m.Sha256));
             var now = _clock.GetUtcNow();
-            var places = mails.ToDictionary(m => m.Id, m => plan.Places(m.Id, beforeHidden: true));
-            await writer.CommitEventsAsync(mails.SelectMany(m => places[m.Id].Select(p => new JournalEvent
+            // What was read in one of these places since then was noted for the other copy: it belongs to this one again.
+            var places = mails.ToDictionary(m => m.Id, m =>
             {
-                Type = JournalEventType.Located, Timestamp = now, Sha256 = m.Sha256, Envelope = p.Envelope, Reason = new DuplicateMark(runId, m.Sha256).ToUndoString(),
-            })).ToList(), ct);
+                var since = m.Survivor is { } s && FinalSurvivor(plan, s) is { } shown ? plan.Places(plan.Mail(shown)!.Id).Where(p => p.Mark is not null && p.Noted is not null).ToDictionary(p => p.Key, p => p.Noted) : [];
+                var to = m.Survivor is { } k && FinalSurvivor(plan, k) is { } other ? plan.Places(plan.Mail(other)!.Id).Where(p => p.Mark is not null).ToDictionary(p => p.Key, p => p.Addresses.Where(a => a.From is null).ToList()) : [];
+                return plan.Places(m.Id, beforeHidden: true).Select(p => since.TryGetValue(p.Key, out var later) ? p with { Noted = later, Got = null, GotFrom = null } : p)
+                    .Select(p => to.TryGetValue(p.Key, out var further) && further.Count > 0 ? p.With(p.Addresses.Concat(further)) : p).ToList();
+            });
+            await writer.CommitEventsAsync(mails.SelectMany(m => places[m.Id].SelectMany(p => p.ToEvents(m.Sha256, now, new DuplicateMark(runId, m.Sha256).ToUndoString()))).ToList(), ct);
             At("shown");
             plan.Begin();
-            foreach (var m in mails) plan.Reveal(m.Id);
+            foreach (var m in mails) { plan.Reveal(m.Id); plan.KeepOnly(m.Id, places[m.Id]); }
             plan.Commit();
             foreach (var m in mails) await IndexAsync(plan, m.Id, CancellationToken.None);
             At("indexedAgain");
@@ -715,7 +800,9 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
                 var mail = plan.Mail(id);
                 var all = plan.Places(id);
                 var returned = all.Where(p => p.Mark?.RunId == runId && plan.IsVisible(p.Mark.Sha256)).ToList();
-                foreach (var sha in returned.Select(p => p.Mark!.Sha256).Distinct())
+                bool IsTakenBack(PlanPlace p) => p.GotFrom is { } from && from.RunId == runId && plan.IsVisible(from.Sha256);
+                bool IsMovedBack(PlanAddress a) => a.From is { } from && from.RunId == runId && plan.IsVisible(from.Sha256);
+                foreach (var sha in returned.Select(p => p.Mark!.Sha256).Concat(all.Where(IsTakenBack).Select(p => p.GotFrom!.Sha256)).Concat(all.SelectMany(p => p.Addresses).Where(IsMovedBack).Select(a => a.From!.Sha256)).Distinct())
                 {
                     back.Add(sha);
                     items.AddRange(plan.Places(plan.Mail(sha)!.Id).Select(p => (p.Envelope.FolderPath, p.Envelope.SourceItemId, mail.Sha256, sha)));
@@ -723,10 +810,14 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
                 // A place that another duplicate of this message needs, which is still hidden, stays.
                 var needed = plan.HiddenUnder(mail.Sha256).SelectMany(h => plan.Places(h, beforeHidden: true)).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
                 var stay = all.Except(returned.Where(p => !needed.Contains(p.Key))).ToList();
-                if (stay.Count == 0 || stay.Count == all.Count) continue;
+                var before = stay.Count;
+                // Marks that came from a copy that is shown again itself.
+                stay = stay.Select(p => IsTakenBack(p) && !needed.Contains(p.Key) ? p with { Got = null, GotFrom = null } : p)
+                    .Select(p => p.Addresses.Any(IsMovedBack) ? p.With(p.Addresses.Where(a => !IsMovedBack(a))) : p).ToList();
+                if (before == 0 || before == all.Count && stay.SequenceEqual(all)) continue;
                 var at = _clock.GetUtcNow();
                 events.Add(new JournalEvent { Type = JournalEventType.Tombstoned, Timestamp = at, Sha256 = mail.Sha256, Reason = new DuplicateMark(runId, mail.Sha256).ToUndoString() });
-                events.AddRange(stay.Select(p => new JournalEvent { Type = JournalEventType.Located, Timestamp = at.AddTicks(1), Sha256 = mail.Sha256, Envelope = p.Envelope, Reason = p.Mark?.ToString() }));
+                events.AddRange(stay.SelectMany(p => p.ToEvents(mail.Sha256, at.AddTicks(1), p.Mark?.ToString())));
                 changed.Add((id, all, stay));
                 plan.Begin();
                 plan.KeepOnly(id, stay);
@@ -742,7 +833,7 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
             foreach (var (id, all, stay) in changed)
             {
                 var sha = plan.Mail(id).Sha256;
-                taken.AddRange(all.Except(stay).Select(p => (sha, p)));
+                taken.AddRange(all.Except(stay).Select(p => (sha, p)));                          // also those that only lose their marks
                 // A copy that is damaged by now can only be shown with what the journal says about it. The email itself is shown again already.
                 IndexDocument document;
                 try { document = await IndexDocuments.BuildAsync(store, parser, sha, stay[0].Envelope, plan.Mail(id).PackId, _log, null, CancellationToken.None); }
@@ -755,13 +846,18 @@ public sealed class ArchiveDeduplicator(AppSettings settings, IArchiveStore stor
                 await index.RemoveAsync(sha, CancellationToken.None);
                 await index.AddAsync([document], CancellationToken.None);
                 foreach (var p in stay.Skip(1)) await index.AddLocationAsync(sha, p.Envelope, CancellationToken.None);
+                await ShowMarksAsync(sha, stay, CancellationToken.None);
             }
             At("trimmed");
             try { await writer.CommitEventsAsync(events, CancellationToken.None); }
             catch (ArchiveLockedException)
             {
                 // GoBD mode was turned on since: no tombstone, so these messages stay in both places.
-                foreach (var (sha, place) in taken) await index.AddLocationAsync(sha, place.Envelope, CancellationToken.None);
+                foreach (var (sha, place) in taken)
+                {
+                    await index.AddLocationAsync(sha, place.Envelope, CancellationToken.None);
+                    await ShowMarksAsync(sha, [place], CancellationToken.None);
+                }
                 kept += changed.Count;
                 continue;
             }

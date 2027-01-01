@@ -48,7 +48,7 @@ internal static class DedupSetups
     /// <summary>1.3.0 wrote no line for a place that was found by the Message-ID.</summary>
     internal sealed class NoLocate(ReplicatedArchiveStore inner) : IArchiveStore
     {
-        public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => Task.CompletedTask;
+        public Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct) => Task.CompletedTask;
         public Task<StorePutResult> PutAsync(MessageEnvelope e, Stream s, CancellationToken ct) => inner.PutAsync(e, s, ct);
         public Task FlushAsync(CancellationToken ct) => inner.FlushAsync(ct);
         public Task<bool> IsDurableAsync(string s, CancellationToken ct) => inner.IsDurableAsync(s, ct);

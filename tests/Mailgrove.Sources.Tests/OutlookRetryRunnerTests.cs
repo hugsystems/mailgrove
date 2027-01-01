@@ -1,10 +1,13 @@
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Mailgrove.Composition;
 using Mailgrove.Contracts;
 using Mailgrove.Engine;
 using Mailgrove.Engine.InMemory;
 using Mailgrove.Localization;
 using Mailgrove.Sources.Outlook;
+using Mailgrove.Store;
 using Xunit;
 
 namespace Mailgrove.Sources.Tests;
@@ -13,7 +16,7 @@ namespace Mailgrove.Sources.Tests;
 /// One Outlook account with the real source, the real session code (on <see cref="FakeOutlook"/>) and the real <see cref="ArchiveRunner"/>.
 /// Exports are never byte-identical, like those of Outlook.
 /// </summary>
-internal sealed class OutlookArchive : IDisposable
+internal sealed class OutlookArchive : IDisposable, IProgress<RunProgress>
 {
     public const string RetryKey = "\u0002retry\u0002", UndatedKey = "\u0002undated\u0002", DoneKey = "\u0002done\u0002", AtMarkKey = "\u0001";
 
@@ -21,12 +24,20 @@ internal sealed class OutlookArchive : IDisposable
     public string Dir { get; } = Path.Combine(Path.GetTempPath(), "mailgrove-test-" + Guid.NewGuid().ToString("N"));
     public FakeOutlook Outlook { get; } = new() { UniqueExports = true };
     public InMemoryArchiveStore Store { get; } = new();
-    public InMemorySearchIndex Index { get; } = new();
+    public InMemorySearchIndex Index { get; init; } = new();
     public bool OutlookRunning { get; set; }
     /// <summary>Compares the content like the real parser: two exports of an unchanged item are the same.</summary>
     public bool Compares { get; set; }
     public bool DeleteFromSource { get; set; }
+    /// <summary>false: only what would be deleted is counted.</summary>
+    public bool ReallyDelete { get; set; }
+    public bool Permanent { get; set; }
+    public ILog? Log { get; set; }
     public RunnerOptions? Options { get; set; }
+    public CancellationToken Cancel { get; set; }
+    /// <summary>What the run is doing now ("Delete": it lists, reads and deletes in the delete pass).</summary>
+    public string Phase { get; private set; } = "";
+    public void Report(RunProgress value) { if (value.Phase != "Flush") Phase = value.Phase; }
     public bool IncludeTrash { get; set; } = true;
     public IReadOnlyList<string> Excluded { get; set; } = [];
     /// <summary>How dates are written in filters, instead of the usual way of the region.</summary>
@@ -35,6 +46,73 @@ internal sealed class OutlookArchive : IDisposable
     public Func<IOutlookSession, IOutlookSession>? Wrap { get; set; }
     public OutlookComMailSource? Source { get; private set; }
 
+    /// <summary>
+    /// Names of required storage locations. Then a run uses what the agent uses, from <see cref="RealBackend"/>: its store, opened anew for every run, and its index. <see cref="Store"/> and
+    /// <see cref="Index"/> are not used. Empty: the store and the index of the tests.
+    /// </summary>
+    public string[] Locations { get; init; } = [];
+    /// <summary>The account is a PST file that is read through Outlook: another wrapper around the source.</summary>
+    public bool AsPstAccount { get; init; }
+    public string PathOf(string location) => Path.Combine(Dir, location);
+    public AppSettings Settings => new()
+    {
+        LocalDataDir = Dir,
+        Storages = Locations.Select(l => new StorageTarget { Id = l, DisplayName = l, Kind = StorageKind.LocalFolder, Path = PathOf(l) }).ToList(),
+    };
+
+    /// <summary>What one location holds: its journal, and the text of a file. Read from the location itself, not through the store of the run.</summary>
+    private sealed record Held(string Location, IReadOnlyList<JournalEvent> Journal, Func<string, string> TextOf);
+    private readonly Dictionary<string, (int Files, List<JournalEvent> Journal)> _journals = [];
+    private readonly Dictionary<string, string> _texts = [];
+
+    private IEnumerable<Held> Archives()
+    {
+        string TextOf(string sha) { using var s = new StreamReader(Store.OpenAsync(sha, default).Result); return s.ReadToEnd(); }
+        return Locations.Length == 0 ? [new Held("", Store.Journal, TextOf)] : Locations.Select(l => new Held(l, JournalOf(l), sha => TextIn(l, sha)));
+    }
+
+    public IReadOnlyList<JournalEvent> JournalOf(string location)
+    {
+        var folder = Path.Combine(PathOf(location), "journal");
+        var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.jsonl", SearchOption.AllDirectories).Length : 0;
+        if (_journals.TryGetValue(location, out var known) && known.Files == files) return known.Journal;   // a journal file is never changed
+        var list = new List<JournalEvent>();
+        Task.Run(async () =>
+        {
+            await using var s = new PackArchiveStore(PathOf(location), Path.Combine(Dir, "look", Guid.NewGuid().ToString("N")), 1 << 30, "PC");
+            await foreach (var e in s.ReadJournalAsync(default)) list.Add(e);
+        }).Wait();
+        _journals[location] = (files, list);
+        return list;
+    }
+
+    private string TextIn(string location, string sha)
+    {
+        if (_texts.TryGetValue(location + sha, out var known)) return known;
+        foreach (var pack in Directory.GetFiles(Path.Combine(PathOf(location), "packs"), "*.zip", SearchOption.AllDirectories))
+        {
+            using var zip = new ZipArchive(new FileStream(pack, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            if (zip.GetEntry(sha + ".msg") is not { } entry) continue;
+            using var file = new MemoryStream();
+            using (var s = entry.Open()) s.CopyTo(file);
+            if (!Outlook.RealFiles) return _texts[location + sha] = System.Text.Encoding.UTF8.GetString(file.ToArray());
+            Assert.Equal(sha, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file.ToArray())).ToLowerInvariant());
+            lock (Outlook.Exported) return _texts[location + sha] = Outlook.Exported[sha];
+        }
+        throw new FileNotFoundException($"{sha} is in the journal of {location} and in no pack");
+    }
+
+    /// <summary>The texts that were archived, each as often as the first location holds it (without flag and categories).</summary>
+    public IEnumerable<(string Name, string Content)> Contents()
+    {
+        var held = Archives().First();
+        foreach (var e in held.Journal.Where(e => e.Type == JournalEventType.Added))
+        {
+            var text = held.TextOf(e.Sha256);
+            yield return (e.Envelope!.SourceItemId, text[..text.LastIndexOf('#')].Split(ComparingParser.MarksSign)[0]);
+        }
+    }
+
     public void Dispose()
     {
         Outlook.Dispose();
@@ -42,22 +120,28 @@ internal sealed class OutlookArchive : IDisposable
         try { Directory.Delete(Dir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    public Task<RunReport> RunAsync()
+    public async Task<RunReport> RunAsync()
     {
         Directory.CreateDirectory(Dir);
         var account = new AccountSettings
         {
-            Id = "ol", DisplayName = "Outlook", Kind = SourceKind.OutlookStore, OutlookStoreFilePath = @"C:\mail\archive.pst",
-            Retention = new RetentionSettings { DeleteFromSourceAfterArchive = DeleteFromSource, DeleteOlderThanDays = 1 },
+            Id = "ol", DisplayName = "Outlook", Kind = AsPstAccount ? SourceKind.PstFile : SourceKind.OutlookStore, OutlookStoreFilePath = @"C:\mail\archive.pst",
+            Retention = new RetentionSettings { DeleteFromSourceAfterArchive = DeleteFromSource, DeleteOlderThanDays = 1, PermanentDelete = Permanent },
             IncludeTrash = IncludeTrash, ExcludedFolders = Excluded,
         };
-        var runner = new ArchiveRunner(Store, Index, Compares ? new ComparingParser() : new PlainTextMessageParser(), new DelegateMailSourceFactory(a =>
+        var real = Locations.Length == 0 ? null : RealBackend.CreateStore(Settings);
+        await using var closing = real;
+        using var index = real is null ? null : RealBackend.CreateIndex(Settings);
+        var runner = new ArchiveRunner(real ?? Store, index ?? Index, Outlook.RealFiles ? RealBackend.CreateParser() : Compares ? new ComparingParser() : new PlainTextMessageParser(), new DelegateMailSourceFactory(a =>
+        {
             Source = new OutlookComMailSource(a, () =>
             {
                 IOutlookSession session = new OutlookComSession(Outlook.Namespace, dates: Dates ?? (Outlook.Region is { } region ? WindowsDateFormat.Of(region) : null));
                 return Wrap is null ? session : Wrap(session);
-            }, Path.Combine(Dir, "export"), () => OutlookRunning)), Dir, Options);
-        return runner.RunAsync([account], dryRunDelete: true);
+            }, Path.Combine(Dir, "export"), () => OutlookRunning);
+            return AsPstAccount ? ModeTaggedSource.Create("outlook", Source) : Source;
+        }), Dir, Options, log: Log);
+        return await runner.RunAsync([account], dryRunDelete: !ReallyDelete, progress: this, ct: Cancel);
     }
 
     /// <summary>The saved cursor (empty: none).</summary>
@@ -77,6 +161,85 @@ internal sealed class OutlookArchive : IDisposable
     public bool Remembers(string id) => Has(RetryKey, id);
     public long Attempts(string id) => State.Single(k => k.Key.EndsWith(RetryKey + id, StringComparison.Ordinal)).Value % 10;
 
+    /// <summary>
+    /// The rule for every deletion: a file in the archive holds the item as it is now, and flag and categories are in that file or in the last note for this place. Null: all of it is there. (<paramref name="exactly"/>: and nothing more.) Reads only
+    /// the journal and the files, nothing that the program has concluded.
+    /// </summary>
+    public string? WhatIsWrong(FakeOutlook.Item item, bool exactly = true)
+    {
+        var folder = PathOf(item.Folder);
+        var parser = new ComparingParser();
+        return Archives().Select(WhatIsWrongIn).FirstOrDefault(w => w is not null);
+
+        string? WhatIsWrongIn(Held held)
+        {
+            var why = "no file with this content";
+            if (item.DeliveredTo is { } address && !IsNamed(held, item, address)) return $"{item.State} in {folder}: nothing says that it was delivered to {address} {held.Location}";
+            foreach (var added in held.Journal.Where(e => e.Type == JournalEventType.Added))
+            {
+                var text = held.TextOf(added.Sha256);
+                var parts = text[..text.LastIndexOf('#')].Split(ComparingParser.MarksSign);
+                if (parts[0] != "MSG:" + item.Name + item.Text) continue;
+                var inFile = parts.Length == 1 ? MailMarks.None : MarksOf(parts[1]);
+                var shown = ShownOf(held, added.Sha256, inFile);
+                // With another copy of the email there can be more marks. For a single one they are exactly these.
+                if (exactly ? shown.IsSameAs(MarksOf(item.Marks)) : MailMarks.Merge(shown, MarksOf(item.Marks)).IsSameAs(shown)) return null;
+                why = $"the archive says '{shown.Key.ReplaceLineEndings("/")}'";
+            }
+            var lines = held.Journal.Where(e => e.Envelope?.SourceItemId.TrimEnd('\'') == item.Name)
+                .Select(e => $"{e.Type} {e.Sha256[..6]} {e.Envelope!.FolderPath} {e.Envelope.SourceItemId} {e.Marks?.Key.ReplaceLineEndings("/")}");
+            return $"{item.State} in {folder}: {why} {held.Location}\n  journal: {string.Join("\n  journal: ", lines)}";
+        }
+    }
+
+    /// <summary>The address this copy was delivered to is in the archived file, or in a line of the journal about it.</summary>
+    private bool IsNamed(Held held, FakeOutlook.Item item, string address)
+    {
+        var same = held.Journal.Where(e => e.Type == JournalEventType.Added).Select(e => e.Sha256).Distinct().Where(sha =>
+        {
+            var text = held.TextOf(sha);
+            return text[..text.LastIndexOf('#')].Split(ComparingParser.MarksSign)[0] == "MSG:" + item.Name + item.Text;
+        }).ToHashSet();
+        lock (Outlook.Exported) if (same.Any(sha => Outlook.ExportedAddress[sha] == address)) return true;
+        return held.Journal.Any(e => same.Contains(e.Sha256) && e.Envelope?.DeliveredTo?.Contains(address) == true);
+    }
+
+    /// <summary>For an email that was deleted earlier: what it was marked with then is still shown, whatever happened to other copies of it since. Null: yes.</summary>
+    public string? WhatIsHidden(string name, string text, string marks) => Archives().Select(held => WhatIsHidden(held, name, text, marks)).FirstOrDefault(w => w is not null);
+
+    private string? WhatIsHidden(Held held, string name, string text, string marks)
+    {
+        var why = "no file";
+        foreach (var added in held.Journal.Where(e => e.Type == JournalEventType.Added))
+        {
+            var file = held.TextOf(added.Sha256);
+            var parts = file[..file.LastIndexOf('#')].Split(ComparingParser.MarksSign);
+            if (parts[0] != "MSG:" + name + text) continue;
+            var shown = ShownOf(held, added.Sha256, parts.Length == 1 ? MailMarks.None : MarksOf(parts[1]));
+            if (MailMarks.Merge(shown, MarksOf(marks)).IsSameAs(shown)) return null;
+            why = $"shown is '{shown.Key.ReplaceLineEndings("/")}'";
+        }
+        return $"{name}|{text}|{marks} was deleted, {why} {held.Location}";
+    }
+
+    /// <summary>What is shown for a file, from the journal alone: the last note of every place.</summary>
+    private static MailMarks ShownOf(Held held, string sha256, MailMarks inFile)
+    {
+        var places = held.Journal.Where(e => e.Sha256 == sha256 && e.Envelope is not null).GroupBy(e => (e.Envelope!.AccountId, e.Envelope.FolderPath))
+            .Select(p => new PlacedMarks(p.Key.AccountId, p.Key.FolderPath, p.LastOrDefault(e => e.Marks is not null)?.Marks)).ToList();
+        return MailMarks.Shown(inFile, places);
+    }
+
+    /// <summary><see cref="FakeOutlook.Item.Marks"/> the way the archive holds them. A real file says more about a flag (see <see cref="Mailgrove.Engine.Tests.MarkedMsg"/>).</summary>
+    public MailMarks MarksOf(string marks)
+    {
+        var m = ComparingParser.MarksOf(marks);
+        return !Outlook.RealFiles || m.Flag == MailMarks.NoFlag ? m
+            : m with { ReplyRequested = true, CompletedAt = m.Flag == MailMarks.Complete ? new DateTimeOffset(Mailgrove.Engine.Tests.MarkedMsg.Sent.AddDays(3)) : null };
+    }
+
+    private static string PathOf(FakeOutlook.Folder folder) => folder.Parent?.Parent is null ? folder.Name : PathOf(folder.Parent) + "/" + folder.Name;
+
     /// <summary>How many copies of the mail were written to the archive (all runs).</summary>
     public int Copies(string id) => Store.Journal.Count(e => e.Type == JournalEventType.Added && e.Envelope?.SourceItemId == id);
     public JournalEvent Archived(string id) => Store.Journal.Single(e => e.Type == JournalEventType.Added && e.Envelope?.SourceItemId == id);
@@ -85,6 +248,10 @@ internal sealed class OutlookArchive : IDisposable
 /// <summary>The parser of the tests, which can also compare: the number that <see cref="FakeOutlook.UniqueExports"/> puts behind the content does not count.</summary>
 internal sealed class ComparingParser : IMessageParser, IMessageComparer
 {
+    /// <summary>Stands in front of flag and categories in an export of <see cref="FakeOutlook"/>.</summary>
+    public const string MarksSign = "\n@marks ";
+    /// <summary>An export with this text is a file that cannot be read.</summary>
+    public const string DamagedSign = " @damaged";
     private readonly PlainTextMessageParser _inner = new();
     public ParsedMessage Parse(Stream raw, MessageFormat format, MessageEnvelope? knownEnvelope = null) => _inner.Parse(raw, format, knownEnvelope);
     public RenderedHtml RenderSafeHtml(Stream raw, MessageFormat format, bool allowRemoteContent = false) => _inner.RenderSafeHtml(raw, format, allowRemoteContent);
@@ -93,7 +260,24 @@ internal sealed class ComparingParser : IMessageParser, IMessageComparer
     {
         using var reader = new StreamReader(raw, leaveOpen: true);
         var text = reader.ReadToEnd();
-        return new ContentPrint(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text[..text.LastIndexOf('#')]))).ToLowerInvariant(), new string('0', ContentPrint.PartNames.Count * ContentPrint.PartLength));
+        if (text.Contains(DamagedSign)) return ContentPrint.Unreadable("damaged");
+        var parts = text[..text.LastIndexOf('#')].Split(MarksSign);
+        return new ContentPrint(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(parts[0]))).ToLowerInvariant(), new string('0', ContentPrint.PartNames.Count * ContentPrint.PartLength))
+        {
+            Marks = parts.Length == 1 ? MailMarks.None : MarksOf(parts[1]),
+        };
+    }
+
+    /// <summary><see cref="FakeOutlook.Item.Marks"/> the way the archive holds them.</summary>
+    public static MailMarks MarksOf(string marks)
+    {
+        if (marks.Length == 0) return MailMarks.None;
+        var p = marks.Split(';');
+        return new MailMarks
+        {
+            Flag = p[0] switch { "1" => MailMarks.Complete, "2" => MailMarks.Flagged, _ => MailMarks.NoFlag }, Text = p[1].Length == 0 ? null : p[1], Due = p[2].Length == 0 ? null : p[2],
+            Categories = p[3].Length == 0 ? [] : p[3].Split(','),
+        };
     }
 }
 
@@ -111,25 +295,45 @@ internal sealed class HookedSession(IOutlookSession inner) : IOutlookSession
     public IReadOnlyList<OutlookFolderInfo> GetMailFolders(OutlookStoreInfo store) => inner.GetMailFolders(store).Where(f => f.Path != ClosedFolder).ToList();
     public IReadOnlyList<string> UnreadableFolders => ClosedFolder is null ? inner.UnreadableFolders : [.. inner.UnreadableFolders, ClosedFolder];
     public IOutlookItemCursor GetItems(OutlookStoreInfo store, OutlookFolderInfo folder, DateTimeOffset? receivedFrom, DateTimeOffset? receivedBefore) =>
-        BeforeNext is null ? inner.GetItems(store, folder, receivedFrom, receivedBefore)
-            : new HookedCursor(inner.GetItems(store, folder, receivedFrom, receivedBefore), () => BeforeNext(folder.Path));
+        Listed(inner.GetItems(store, folder, receivedFrom, receivedBefore), BeforeNext is null ? null : () => BeforeNext(folder.Path));
     public IOutlookItemCursor GetUndatedItems(OutlookStoreInfo store, OutlookFolderInfo folder)
     {
         BeforeUndated?.Invoke(folder.Path);
-        return inner.GetUndatedItems(store, folder);
+        return Listed(inner.GetUndatedItems(store, folder), null);
     }
     public OutlookRetriedItem? GetItemById(OutlookStoreInfo store, string entryId)
     {
         BeforeRetry?.Invoke(entryId);
         return inner.GetItemById(store, entryId);
     }
-    public void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath)
+    public OutlookStamp ExportMsg(OutlookStoreInfo store, string entryId, string targetPath)
     {
         BeforeExport?.Invoke(entryId);
-        inner.ExportMsg(store, entryId, targetPath);
+        var stamp = inner.ExportMsg(store, entryId, targetPath);
         AfterExport?.Invoke(entryId, targetPath);
+        return stamp;
     }
-    public void Delete(OutlookStoreInfo store, IReadOnlyList<OutlookDeleteTarget> targets, bool permanent) => inner.Delete(store, targets, permanent);
+    /// <summary>+1 when a list of items is opened, -1 when it is closed.</summary>
+    public Action<int>? Listing;
+    private IOutlookItemCursor Listed(IOutlookItemCursor cursor, Action? beforeNext)
+    {
+        Listing?.Invoke(1);
+        return new HookedCursor(cursor, () => beforeNext?.Invoke(), () => Listing?.Invoke(-1));
+    }
+    /// <summary>As if every item had been changed since it was read.</summary>
+    public bool KeepsEverything;
+    /// <summary>The items are deleted, and then Outlook reports an error.</summary>
+    public bool FailsAfterDeleting;
+    /// <summary>Called instead of the real deletion, which is the first argument.</summary>
+    public Func<Func<IReadOnlyList<OutlookDeleteTarget>, IReadOnlyList<string>>, IReadOnlyList<OutlookDeleteTarget>, IReadOnlyList<string>>? DeleteInstead;
+    public IReadOnlyList<string> Delete(OutlookStoreInfo store, IReadOnlyList<OutlookDeleteTarget> targets, bool permanent)
+    {
+        if (KeepsEverything) return targets.Select(t => t.EntryId).ToList();
+        if (DeleteInstead is not null) return DeleteInstead(few => inner.Delete(store, few, permanent), targets);
+        var changed = inner.Delete(store, targets, permanent);
+        if (FailsAfterDeleting) throw new COMException("The operation failed.", unchecked((int)0x80004005));
+        return changed;
+    }
     public void Dispose() => inner.Dispose();
 }
 
@@ -223,6 +427,34 @@ public sealed class OutlookRetryRunnerTests : IDisposable
         Assert.False(_a.Remembers("E1"));
     }
 
+    /// <summary>
+    /// The same, but it was moved to the trash. Without a Message-ID only the entry of the old folder leads to the archived copy. An email in the trash that is archived already is skipped: no further place, no duplicate.
+    /// </summary>
+    [Fact]
+    public async Task AnArchivedMail_UnreadableOnce_AndMovedToTheTrashWithTheSameId_IsSkippedThere()
+    {
+        (_a.Compares, Outlook.TrashPath) = (true, "Deleted Items");
+        var e1 = Outlook.Add("F", "E1", T0.AddSeconds(5));
+        Outlook.Add("F", "E2", T0.AddSeconds(30));
+        e1.HasMessageId = false;
+        await _a.RunAsync();
+        e1.Fail["*"] = FakeOutlook.Failed;
+        await _a.RunAsync();
+        Assert.True(_a.Remembers("E1"));
+        e1.Fail.Clear();
+        Outlook.Move(e1, "Deleted Items");
+
+        for (var i = 0; i < 3; i++)
+        {
+            var summary = (await _a.RunAsync()).Summary;
+            Assert.Equal((0, 0), (summary.Added, summary.Duplicates));
+        }
+
+        Assert.Equal(1, _a.Copies("E1"));
+        Assert.DoesNotContain(_a.Store.Journal, e => e.Envelope?.FolderPath == "Deleted Items");
+        Assert.False(_a.Remembers("E1"));
+    }
+
     /// <summary>The user has changed it and moved it, and it could not be read there once. What was archived in the old folder is not what it says now.</summary>
     [Theory]
     [InlineData(true, true)]
@@ -236,7 +468,7 @@ public sealed class OutlookRetryRunnerTests : IDisposable
         Outlook.Add("F", "E2", T0.AddSeconds(30));
         e1.HasMessageId = hasMessageId;
         await _a.RunAsync();
-        e1.Text = " changed";
+        e1.Edit(" changed");
         Outlook.Move(e1, "G");
         e1.Fail["*"] = FakeOutlook.Failed;
         _a.DeleteFromSource = delete;                                           // a dry run: the number is what would be deleted
@@ -665,7 +897,7 @@ public sealed class OutlookRetryRunnerTests : IDisposable
     }
 }
 
-internal sealed class HookedCursor(IOutlookItemCursor inner, Action beforeNext) : IOutlookItemCursor
+internal sealed class HookedCursor(IOutlookItemCursor inner, Action beforeNext, Action? closed = null) : IOutlookItemCursor
 {
     public OutlookItemInfo? Next() { beforeNext(); return inner.Next(); }
     public int Skipped => inner.Skipped;
@@ -673,5 +905,5 @@ internal sealed class HookedCursor(IOutlookItemCursor inner, Action beforeNext) 
     public IReadOnlyDictionary<string, int> SkipReasons => inner.SkipReasons;
     public IReadOnlyList<OutlookSkippedItem> SkippedItems => inner.SkippedItems;
     public IReadOnlyList<string> WithoutDate => inner.WithoutDate;
-    public void Dispose() => inner.Dispose();
+    public void Dispose() { inner.Dispose(); closed?.Invoke(); }
 }

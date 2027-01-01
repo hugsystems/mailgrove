@@ -55,7 +55,7 @@ internal static class LegacyMails
 }
 
 /// <summary>A mailbox that hands out its items in order, like the real sources: the cursor is the number of items done.</summary>
-internal sealed class LegacySource(string accountId, SourceKind kind, List<LegacyMails.Item> items) : IMailSource, IDeletableSource, ISourceCoverage
+internal sealed class LegacySource(string accountId, SourceKind kind, List<LegacyMails.Item> items) : IMailSource, IDeletableSource, IChangingSource, ISourceCoverage
 {
     private int _position;
     public SourceKind Kind => kind;
@@ -90,20 +90,31 @@ internal sealed class LegacySource(string accountId, SourceKind kind, List<Legac
             if (trash && !filter.IncludeTrash || filter.ExcludedFolders.Contains(item.Folder)) { _position++; continue; }
             if (item.Folder == BrokenFolder) throw new IOException("NO cannot open the folder");
             if (item.Folder == ClosedFolder) { _position++; continue; }
-            var envelope = new MessageEnvelope
-            {
-                AccountId = accountId, FolderPath = item.Folder, SourceFolderId = item.Folder, Source = kind, SourceItemId = item.Id, Format = MessageFormat.Eml, Date = item.Mail.Date,
-                Subject = item.Mail.Subject, From = item.Mail.From, To = [item.Mail.To], MessageIdHeader = item.Mail.MessageId is { } id ? "<" + id + ">" : null,
-            };
-            yield return new SourceMessage(envelope, _ =>
-            {
-                Opened.Add(item.Id);
-                OnOpen?.Invoke(item.Id);
-                return item.Fails ? throw new IOException("cannot be read") : Task.FromResult<Stream>(new MemoryStream(item.Mail.Bytes(item.Export + ExportStep)));
-            }, FromTrash: trash);
+            yield return MessageOf(item);
             _position++;
         }
     }
+
+    private SourceMessage MessageOf(LegacyMails.Item item)
+    {
+        var envelope = new MessageEnvelope
+        {
+            AccountId = accountId, FolderPath = item.Folder, SourceFolderId = item.Folder, Source = kind, SourceItemId = item.Id, Format = MessageFormat.Eml, Date = item.Mail.Date,
+            Subject = item.Mail.Subject, From = item.Mail.From, To = [item.Mail.To], MessageIdHeader = item.Mail.MessageId is { } id ? "<" + id + ">" : null,
+        };
+        return new SourceMessage(envelope, _ =>
+        {
+            Opened.Add(item.Id);
+            OnOpen?.Invoke(item.Id);
+            return item.Fails ? throw new IOException("cannot be read") : Task.FromResult<Stream>(new MemoryStream(item.Mail.Bytes(item.Export + ExportStep)));
+        }, FromTrash: item.Folder == "Trash");
+    }
+
+    public Task EnsureDeletableAsync(CancellationToken ct) => Task.CompletedTask;
+    public IReadOnlySet<string> LeftAlone => new HashSet<string>();
+    public Task<SourceMessage?> FindAsync(MessageEnvelope item, CancellationToken ct) =>
+        Task.FromResult(items.FirstOrDefault(i => i.Id == item.SourceItemId && i.Folder == item.FolderPath) is { } found ? MessageOf(found) : null);
+    public Task<bool?> ExistsAsync(string id, CancellationToken ct) => Task.FromResult<bool?>(items.Any(i => i.Id == id));
 
     public Task DeleteAsync(IReadOnlyList<MessageEnvelope> toDelete, bool permanent, CancellationToken ct)
     {

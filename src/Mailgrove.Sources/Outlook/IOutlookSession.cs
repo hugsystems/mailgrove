@@ -118,18 +118,33 @@ internal interface IOutlookSession : IDisposable
     /// </summary>
     OutlookRetriedItem? GetItemById(OutlookStoreInfo store, string entryId) => throw new NotSupportedException();
 
-    /// <summary>Export the item as Unicode .msg to <paramref name="targetPath"/> (olMSGUnicode = 9).</summary>
-    void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath);
+    /// <summary>Export the item as Unicode .msg to <paramref name="targetPath"/> (olMSGUnicode = 9). Returns what the item looked like right before.</summary>
+    OutlookStamp ExportMsg(OutlookStoreInfo store, string entryId, string targetPath);
 
     /// <summary>
     /// Delete: default moves to "Deleted Items"; permanent additionally deletes it from there. Every item is checked against its
     /// <see cref="OutlookDeleteTarget"/> first (see <see cref="OutlookDeleteCheck"/>); one mismatch aborts before anything is deleted.
+    /// An item that was changed since it was read (<see cref="OutlookDeleteTarget.Stamp"/>, looked at once more right before it is deleted) is left alone and the others go on. Returns the ids of those.
     /// </summary>
-    void Delete(OutlookStoreInfo store, IReadOnlyList<OutlookDeleteTarget> targets, bool permanent);
+    IReadOnlyList<string> Delete(OutlookStoreInfo store, IReadOnlyList<OutlookDeleteTarget> targets, bool permanent);
 }
 
 /// <summary>An item to delete plus what the archive knows about it, so the session can check it is still the same email.</summary>
-internal sealed record OutlookDeleteTarget(string EntryId, DateTimeOffset? Received, string? Subject, string? MessageId);
+/// <param name="Stamp">What the item looked like when it was read.</param>
+internal sealed record OutlookDeleteTarget(string EntryId, DateTimeOffset? Received, string? Subject, string? MessageId, OutlookStamp? Stamp = null);
+
+/// <summary>
+/// Tells whether an item is still what was read. <paramref name="Modified"/>: when it was saved last (UTC); Outlook sets it with every change, also of a flag or a category. Null: it could not be read.
+/// <paramref name="State"/>: size, subject, flag, categories and folder, in case a store does not keep that time. No content goes anywhere: the stamp stays in memory.
+/// </summary>
+internal sealed record OutlookStamp(DateTime? Modified, string State, DateTime ReadAt)
+{
+    /// <summary>The time of a change can be cut to the second. An item that was saved right before it was read could be saved again without another time.</summary>
+    private static readonly TimeSpan Settled = TimeSpan.FromSeconds(2);
+
+    /// <summary>Provably unchanged since this stamp was taken.</summary>
+    public bool IsStill(OutlookStamp now) => Modified is { } m && m == now.Modified && State == now.State && (ReadAt - m).Duration() > Settled;
+}
 
 /// <summary>EntryIDs can be reused or point at a changed item; the content check is the last guard before an item is removed.</summary>
 internal static class OutlookDeleteCheck

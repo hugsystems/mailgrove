@@ -18,6 +18,7 @@ One word per thing, in the UI, the CLI, the logs and the docs. The English colum
 | refill | Nachfüllen | Copy the archive files that a storage location is missing. Button *Refill now* / *Jetzt nachfüllen*. The UI never says "sync". The CLI command is still `sync`. |
 | run | Lauf | One pass that archives new emails. *Archive run* / *Archivlauf* when the context needs it. Page *Runs* / *Läufe*. |
 | duplicate, hide duplicates | Duplikat, Duplikate ausblenden | The same email stored more than once. *Hidden* / *ausgeblendet*: the copy no longer shows, but its archive file stays and `dedup undo` shows it again. Never "deleted" or "removed". |
+| flag, categories | Kennzeichnung, Kategorien | What the user has marked an email with in Outlook, in the words of Outlook. *Follow up* / *Zur Nachverfolgung*, *due* / *fällig*, *completed* / *erledigt*. Together: *marks* in FORMAT.md and the code, never in the UI. |
 | scheduled run | Geplanter Lauf | A run started by the Windows task. |
 | source | Quelle | Where emails come from (IMAP account, Outlook, PST file). |
 | account | Konto | A mailbox that Mailgrove archives. |

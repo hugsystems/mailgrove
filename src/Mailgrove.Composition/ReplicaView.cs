@@ -41,7 +41,7 @@ internal sealed class ReadOnlyArchiveStore(ReplicatedArchiveStore inner, Replica
 
     public Task<StorePutResult> PutAsync(MessageEnvelope envelope, Stream rawContent, CancellationToken ct) => throw Refuse();
     public Task FlushAsync(CancellationToken ct) => throw Refuse();
-    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => throw Refuse();
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct) => throw Refuse();
     public Task TombstoneAsync(string sha256, string reason, CancellationToken ct) => throw Refuse();
     public Task<bool> IsDurableAsync(string sha256, CancellationToken ct) => inner.IsDurableAsync(sha256, ct);
     public Task<IReadOnlySet<string>> VerifyDurableOnShareAsync(IReadOnlyList<string> sha256, CancellationToken ct) => inner.VerifyDurableOnShareAsync(sha256, ct);

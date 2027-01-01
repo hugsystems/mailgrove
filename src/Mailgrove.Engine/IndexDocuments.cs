@@ -27,7 +27,7 @@ internal static class IndexDocuments
             var parsed = parser.Parse(stream, envelope.Format, envelope);
             var names = string.Join(' ', parsed.Attachments.Select(a => a.FileName));
             var text = await AttachmentIndexText.ExtractAsync(parser, stream, envelope.Format, log, sha256, ct);
-            return new IndexDocument(archived, parsed.TextBody, AttachmentIndexText.Combine(names, text));
+            return new IndexDocument(archived, parsed.TextBody, AttachmentIndexText.Combine(names, text)) { DeliveredTo = parsed.DeliveredTo };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

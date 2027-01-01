@@ -42,7 +42,15 @@ public sealed class IndexRebuilder
         void NotReadable(JournalEvent ev)
         {
             tombstonedNow.Remove(ev.Sha256);
-            unreadable[ev.Sha256] = new Unreadable(ev.PackId ?? "", _lastIsMissing, [ev.Envelope!]);
+            unreadable[ev.Sha256] = new Unreadable(ev.PackId ?? "", _lastIsMissing, [ev.Envelope!], ev.Marks is { } marks ? [(ev.Envelope!, marks)] : []);
+        }
+
+        // The last note of a place counts, and the journal has them in order.
+        async Task NoteAsync(JournalEvent ev)
+        {
+            if (ev.Marks is not { } marks || _index is not IMarksIndex marked) return;
+            if (batchShas.Contains(ev.Sha256)) await FlushBatchAsync();
+            await marked.SetMarksAsync(ev.Sha256, ev.Envelope!.AccountId, ev.Envelope.FolderPath, marks, ct);
         }
 
         async Task FlushBatchAsync()
@@ -80,7 +88,12 @@ public sealed class IndexRebuilder
                 case JournalEventType.Located:
                     if (ev.Envelope is null) break;
                     stands.Remove(ev.Sha256);
-                    if (unreadable.TryGetValue(ev.Sha256, out var waiting)) { waiting.Places.Add(ev.Envelope); break; }
+                    if (unreadable.TryGetValue(ev.Sha256, out var waiting))
+                    {
+                        waiting.Places.Add(ev.Envelope);
+                        if (ev.Marks is { } waits) waiting.Marks.Add((ev.Envelope, waits));
+                        break;
+                    }
                     if (batchShas.Contains(ev.Sha256)) await FlushBatchAsync();
                     if (!await _index.ContainsAsync(ev.Sha256, ct))
                     {
@@ -93,9 +106,11 @@ public sealed class IndexRebuilder
                         batchShas.Add(ev.Sha256);
                         located++;
                         if (docs.Count >= _batchSize) await FlushBatchAsync();
+                        await NoteAsync(ev);
                         break;
                     }
                     await _index.AddLocationAsync(ev.Sha256, ev.Envelope, ct);
+                    await NoteAsync(ev);
                     located++;
                     break;
 
@@ -116,7 +131,7 @@ public sealed class IndexRebuilder
         return new RebuildResult(added, located, tombstoned, errors);
     }
 
-    private sealed record Unreadable(string PackId, bool IsMissing, List<MessageEnvelope> Places);
+    private sealed record Unreadable(string PackId, bool IsMissing, List<MessageEnvelope> Places, List<(MessageEnvelope Place, MailMarks Marks)> Marks);
     private bool _lastIsMissing;   // why TryBuildAsync returned null
 
     private async Task ShowUnreadableAsync(Dictionary<string, Unreadable> unreadable, Dictionary<string, string> stands, List<string> errors, CancellationToken ct)
@@ -141,6 +156,8 @@ public sealed class IndexRebuilder
             doc ??= IndexDocuments.HeaderOnly(sha, message.Places[0], message.PackId);
             await _index.AddAsync([doc], ct);
             foreach (var place in message.Places.Skip(1)) await _index.AddLocationAsync(doc.Message.Sha256, place, ct);
+            if (_index is IMarksIndex marked)
+                foreach (var (place, marks) in message.Marks) await marked.SetMarksAsync(doc.Message.Sha256, place.AccountId, place.FolderPath, marks, ct);
         }
     }
 

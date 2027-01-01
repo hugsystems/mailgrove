@@ -508,6 +508,9 @@ public sealed class OutlookComMailSourceTests : IDisposable
         var fake = new FakeOutlookSession();
         using var source = Create(fake);
 
+        fake.Holds("E1", "E2", "E3");
+        await source.ReadForDeletingAsync();
+
         await source.DeleteAsync([Env("E1"), Env("E2")], permanent: false, CancellationToken.None);
         await source.DeleteAsync([Env("E3")], permanent: true, CancellationToken.None);
 
@@ -521,12 +524,14 @@ public sealed class OutlookComMailSourceTests : IDisposable
         var fake = new FakeOutlookSession();
         using var source = Create(fake);
         var received = new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.Zero);
+        fake.Holds("E1");
+        await source.ReadForDeletingAsync();
 
         await source.DeleteAsync([Env("E1") with { Date = received, Subject = "Invoice 17", MessageIdHeader = "<a@example.com>" }],
             permanent: false, CancellationToken.None);
 
         var target = Assert.Single(fake.DeletedTargets);
-        Assert.Equal(new OutlookDeleteTarget("E1", received, "Invoice 17", "<a@example.com>"), target);
+        Assert.Equal(new OutlookDeleteTarget("E1", received, "Invoice 17", "<a@example.com>", FakeOutlookSession.StampOf("E1")), target);
     }
 
     [Theory]
@@ -626,6 +631,26 @@ public sealed class OutlookComMailSourceTests : IDisposable
         Assert.Equal([false, true, true], messages.OrderBy(m => m.Envelope.SourceItemId).Select(m => m.FromTrash).ToArray());
     }
 
+    /// <summary>What this source has not read can have been changed since it was archived, whatever the caller says about it.</summary>
+    [Fact]
+    public async Task Delete_LeavesAloneWhatWasNotRead()
+    {
+        var fake = new FakeOutlookSession();
+        fake.Holds("E1", "E2");
+        using var source = Create(fake);
+        await source.ReadForDeletingAsync(only: "E1");
+
+        await source.DeleteAsync([Env("E1"), Env("E2")], permanent: true, CancellationToken.None);
+        Assert.Equal(["E1"], Assert.Single(fake.Deleted).Ids.ToArray());
+        Assert.Equal(["E2"], source.LeftAlone);
+
+        // A new look at the mailbox: what was read before it does not count any more.
+        await source.ReadForDeletingAsync(only: "none");
+        await source.DeleteAsync([Env("E1")], permanent: true, CancellationToken.None);
+        Assert.Single(fake.Deleted);
+        Assert.Equal(["E1"], source.LeftAlone);
+    }
+
     /// <summary>Whatever sits in Deleted Items is never deleted or moved, even if a caller offers it (Outlook's Delete() there removes it for good).</summary>
     [Fact]
     public async Task Delete_NeverTouchesItemsInDeletedItems()
@@ -637,6 +662,8 @@ public sealed class OutlookComMailSourceTests : IDisposable
         fake.DeletedItems.Add("Gelöschte Elemente");
         fake.DeletedItems.Add("Gelöschte Elemente/Alt");
         using var source = Create(fake);
+        fake.Holds("E1", "E2", "E3", "E4");
+        await source.ReadForDeletingAsync();
 
         await source.DeleteAsync([Env("E1", "Inbox"), Env("E2", "Gelöschte Elemente"), Env("E3", "Gelöschte Elemente/Alt")], permanent: true, CancellationToken.None);
         await source.DeleteAsync([Env("E4", "Gelöschte Elemente")], permanent: false, CancellationToken.None);
@@ -848,7 +875,7 @@ internal sealed class FakeOutlookSession : IOutlookSession
     /// <summary>ExportMsg runs into the COM time limit; the text is what the real session would say.</summary>
     public string? TimeoutOnExport { get; set; }
 
-    public void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath)
+    public OutlookStamp ExportMsg(OutlookStoreInfo store, string entryId, string targetPath)
     {
         if (TimeoutOnExport is { } timeout) throw new TimeoutException(timeout);
         if (RpcFailOnExport) throw Rpc();
@@ -858,15 +885,22 @@ internal sealed class FakeOutlookSession : IOutlookSession
             throw new System.Runtime.InteropServices.COMException("Der Vorgang ist fehlgeschlagen.", unchecked((int)0x80004005));
         }
         File.WriteAllText(targetPath, "MSG:" + entryId);
+        return StampOf(entryId);
     }
+
+    /// <summary>Items in the folder "F".</summary>
+    public void Holds(params string[] ids) => Folders["F"] = ids.Select((id, i) => new OutlookItemInfo(id, "s", "a", [], [], new DateTimeOffset(2024, 1, 1 + i, 0, 0, 0, TimeSpan.Zero), false, 1, null)).ToList();
+
+    public static OutlookStamp StampOf(string entryId) => new(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), entryId, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
     /// <summary>What the source handed over for the content check (received time, subject, Message-ID per item).</summary>
     public List<OutlookDeleteTarget> DeletedTargets { get; } = new();
 
-    public void Delete(OutlookStoreInfo store, IReadOnlyList<OutlookDeleteTarget> targets, bool permanent)
+    public IReadOnlyList<string> Delete(OutlookStoreInfo store, IReadOnlyList<OutlookDeleteTarget> targets, bool permanent)
     {
         DeletedTargets.AddRange(targets);
         Deleted.Add((targets.Select(t => t.EntryId).ToList(), permanent));
+        return [];
     }
 
     public void Dispose() => Disposed = true;
@@ -886,5 +920,15 @@ internal sealed class FakeOutlookSession : IOutlookSession
             return _next < items.Count ? items[_next++] : null;
         }
         public void Dispose() { }
+    }
+}
+
+internal static class ReadingOutlook
+{
+    /// <summary>Lists everything and opens the content, like a run does before it deletes.</summary>
+    public static async Task ReadForDeletingAsync(this OutlookComMailSource source, string? only = null)
+    {
+        await foreach (var m in source.EnumerateAsync(null, new SourceFilter(), CancellationToken.None))
+            if (only is null || m.Envelope.SourceItemId == only) await (await m.OpenContent(CancellationToken.None)).DisposeAsync();
     }
 }

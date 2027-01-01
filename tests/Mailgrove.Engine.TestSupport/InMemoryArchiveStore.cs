@@ -8,7 +8,7 @@ namespace Mailgrove.Engine.InMemory;
 /// In-memory <see cref="IArchiveStore"/> for tests and as placeholder until the real store is wired.
 /// Put() stages, FlushAsync() makes staged messages durable. Failure injection via the public flags.
 /// </summary>
-public sealed class InMemoryArchiveStore : IArchiveStore
+public sealed class InMemoryArchiveStore : IArchiveStore, IConfirmsEvents
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, byte[]> _blobs = new();
@@ -42,6 +42,9 @@ public sealed class InMemoryArchiveStore : IArchiveStore
     /// <summary>true: the cache still says durable, but the share does not answer (VerifyDurableOnShareAsync confirms nothing, nothing dropped).</summary>
     public bool ShareUnreachableForVerify { get; set; }
 
+    /// <summary>The share answers, but it does not confirm these messages and does not report them as lost either (their pack cannot be read just now).</summary>
+    public HashSet<string> NeverConfirms { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The pack of this message vanished from the share (rollback). The cache still believes in it until verified.</summary>
     public void LoseOnShare(string sha256) { lock (_gate) _onShare.Remove(sha256); }
 
@@ -67,6 +70,7 @@ public sealed class InMemoryArchiveStore : IArchiveStore
             if (!ShareAvailable || ShareUnreachableForVerify || NeverDurable) return Task.FromResult<IReadOnlySet<string>>(confirmed);
             foreach (var sha in sha256)
             {
+                if (NeverConfirms.Contains(sha)) continue;
                 if (_durable.Contains(sha) && _onShare.Contains(sha)) confirmed.Add(sha);
                 else _durable.Remove(sha);   // gone on the share: forget it like the real store does
             }
@@ -109,13 +113,29 @@ public sealed class InMemoryArchiveStore : IArchiveStore
         }
     }
 
+    /// <summary>false: a required location never takes what is noted (it is away).</summary>
+    public bool ConfirmsNotes { get; set; } = true;
+
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => LocateAsync(sha256, envelope, null, ct);
+
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct)
+    {
+        lock (_gate) _staged.Add(new JournalEvent { Type = JournalEventType.Located, Timestamp = DateTimeOffset.UtcNow, Sha256 = sha256, Envelope = envelope, Marks = marks });
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<IAsyncEnumerable<JournalEvent>>> ReadRequiredJournalsAsync(CancellationToken ct) =>
+        ShareAvailable ? Task.FromResult<IReadOnlyList<IAsyncEnumerable<JournalEvent>>>([ReadJournalAsync(ct)]) : throw new IOException("Storage location not reachable (test store).");
+
+    public Task<bool> AreEventsConfirmedAsync(CancellationToken ct) { lock (_gate) return Task.FromResult(ShareAvailable && ConfirmsNotes && _staged.Count == 0); }
+
     public Task FlushAsync(CancellationToken ct)
     {
         BeforeFlush?.Invoke();
         lock (_gate)
         {
             if (!ShareAvailable) throw new IOException("Storage location not reachable (test store).");
-            foreach (var e in _staged) { _durable.Add(e.Sha256); _onShare.Add(e.Sha256); }
+            foreach (var e in _staged.Where(e => e.Type == JournalEventType.Added || e.Marks is null)) { _durable.Add(e.Sha256); _onShare.Add(e.Sha256); }
             _journal.AddRange(_staged);
             _staged.Clear();
             FlushCount++;

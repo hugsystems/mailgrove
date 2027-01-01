@@ -19,7 +19,7 @@ public enum ScheduleHealthState
     Unknown,
 }
 
-public sealed record ScheduleHealth(ScheduleHealthState State, string? ActualAgentPath = null, string? ExpectedAgentPath = null)
+public sealed record ScheduleHealth(ScheduleHealthState State, string? ActualAgentPath = null, string? ExpectedAgentPath = null, bool IsDisabled = false)
 {
     public bool NeedsRepair => State is ScheduleHealthState.TaskMissing or ScheduleHealthState.WrongAgentPath;
 }
@@ -34,12 +34,12 @@ public enum ScheduleRepairOutcome
 }
 
 /// <param name="Error">Why the task could not be created (Failed only).</param>
-/// <param name="AccessDenied">Windows refused it (a task of another user or an elevated task is in the way): the error says what to do.</param>
+/// <param name="AccessDenied">Windows refused it: the error says what to do.</param>
 public sealed record ScheduleRepairResult(ScheduleRepairOutcome Outcome, ScheduleHealth Before, string? Error = null, bool AccessDenied = false);
 
 /// <summary>
 /// Looks at the task "\Mailgrove\ArchiveRun" and repairs it: when the schedule is active but the task is missing or starts another agent,
-/// it is created again (no administrator needed: the task is LeastPrivilege, InteractiveToken). Used by the app (at start), the agent
+/// it is created again (no administrator needed: the task is LeastPrivilege, InteractiveToken, and all its triggers are for the own user). Used by the app (at start), the agent
 /// command <c>schedule repair</c> and <c>status</c>.
 /// </summary>
 public sealed class ScheduleGuard(SchedulerService scheduler)
@@ -51,7 +51,7 @@ public sealed class ScheduleGuard(SchedulerService scheduler)
         if (!task.Exists) return new ScheduleHealth(ScheduleHealthState.TaskMissing, null, agentExePath);
         var actual = task.Xml is null ? null : AgentPathOf(task.Xml);
         if (actual is null) return new ScheduleHealth(ScheduleHealthState.Unknown, null, agentExePath);
-        return new ScheduleHealth(SamePath(actual, agentExePath) ? ScheduleHealthState.Ok : ScheduleHealthState.WrongAgentPath, actual, agentExePath);
+        return new ScheduleHealth(SamePath(actual, agentExePath) ? ScheduleHealthState.Ok : ScheduleHealthState.WrongAgentPath, actual, agentExePath, IsDisabled(task.Xml!));
     }
 
     /// <summary>Checks and, if the task is missing or starts another agent, creates it again. Never throws for a refused or failed create: the result says why.</summary>
@@ -62,7 +62,8 @@ public sealed class ScheduleGuard(SchedulerService scheduler)
     public async Task<ScheduleRepairResult> RepairAsync(ScheduleSettings schedule, string agentExePath, CancellationToken ct, Func<string, bool>? mayTakeOver = null)
     {
         var before = await CheckAsync(schedule, agentExePath, ct);
-        if (!before.NeedsRepair) return new ScheduleRepairResult(ScheduleRepairOutcome.NotNeeded, before);
+        // A new task would be switched on. Only when the user asks for the repair.
+        if (!before.NeedsRepair || mayTakeOver is not null && before.IsDisabled) return new ScheduleRepairResult(ScheduleRepairOutcome.NotNeeded, before);
         if (before is { State: ScheduleHealthState.WrongAgentPath, ActualAgentPath: { } actual } && mayTakeOver?.Invoke(actual) == false)
             return new ScheduleRepairResult(ScheduleRepairOutcome.LeftAlone, before);
         try
@@ -91,6 +92,18 @@ public sealed class ScheduleGuard(SchedulerService scheduler)
             return string.IsNullOrEmpty(command) ? null : command;
         }
         catch (XmlException) { return null; }
+    }
+
+    /// <summary>The task was switched off in the Windows Task Scheduler. Mailgrove never does that, so somebody wanted it.</summary>
+    public static bool IsDisabled(string taskXml)
+    {
+        try
+        {
+            var start = taskXml.IndexOf('<');
+            var settings = XDocument.Parse(start > 0 ? taskXml[start..] : taskXml).Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Settings");
+            return settings?.Elements().FirstOrDefault(e => e.Name.LocalName == "Enabled")?.Value.Trim() is "false" or "0";
+        }
+        catch (XmlException) { return false; }
     }
 
     /// <summary>The program of a task is provably not there. A path that lost a letter in the code page of schtasks ('?') proves nothing.</summary>

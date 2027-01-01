@@ -14,7 +14,7 @@ namespace Mailgrove.Composition;
 /// targets that could not be connected earlier.
 /// </summary>
 public sealed class FlushReportingArchiveStore(ReplicatedArchiveStore inner, StorageConnections? connections = null, Action<string>? warn = null,
-    string? localDataDir = null) : IArchiveStore, IReplicaStore, IJournalWriter
+    string? localDataDir = null) : IArchiveStore, IReplicaStore, IJournalWriter, IConfirmsEvents
 {
     public ReplicatedArchiveStore Inner => inner;
 
@@ -83,7 +83,17 @@ public sealed class FlushReportingArchiveStore(ReplicatedArchiveStore inner, Sto
         return inner.OpenAsync(sha256, ct);
     }
 
-    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => inner.LocateAsync(sha256, envelope, ct);
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct) => inner.LocateAsync(sha256, envelope, marks, ct);
+
+    // ---- IConfirmsEvents: without it the delete pass deletes nothing in Outlook
+
+    public Task<IReadOnlyList<IAsyncEnumerable<JournalEvent>>> ReadRequiredJournalsAsync(CancellationToken ct)
+    {
+        connections?.RetryFailed();
+        return inner.ReadRequiredJournalsAsync(ct);
+    }
+
+    public Task<bool> AreEventsConfirmedAsync(CancellationToken ct) => inner.AreEventsConfirmedAsync(ct);
 
     public async Task CommitEventsAsync(IReadOnlyList<JournalEvent> events, CancellationToken ct)
     {

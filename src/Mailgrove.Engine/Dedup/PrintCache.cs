@@ -69,7 +69,7 @@ public sealed class PrintCache : IDisposable
         if (_connection is not null) return;
         _connection = Open(_path);
         _get = _connection.CreateCommand();
-        _get.CommandText = "SELECT print, parts, problem, properties FROM prints WHERE sha = $s";
+        _get.CommandText = "SELECT print, parts, problem, properties, marks, delivered FROM prints WHERE sha = $s";
         _get.Parameters.Add("$s", SqliteType.Blob);
         using var names = _connection.CreateCommand();
         names.CommandText = "SELECT id, name FROM names";
@@ -96,7 +96,7 @@ public sealed class PrintCache : IDisposable
                 cmd.ExecuteNonQuery();
             }
             cmd.CommandText = """
-                CREATE TABLE IF NOT EXISTS prints (sha BLOB NOT NULL PRIMARY KEY, print BLOB, parts BLOB, problem TEXT, properties BLOB) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS prints (sha BLOB NOT NULL PRIMARY KEY, print BLOB, parts BLOB, problem TEXT, properties BLOB, marks TEXT, delivered TEXT) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS names (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
                 """;
             cmd.ExecuteNonQuery();
@@ -128,10 +128,12 @@ public sealed class PrintCache : IDisposable
         _get!.Parameters["$s"].Value = Convert.FromHexString(sha256);
         using var r = _get.ExecuteReader();
         if (!r.Read()) return null;
-        if (!r.IsDBNull(2)) return ContentPrint.Unreadable(r.GetString(2));
         var (hash, parts) = ((byte[])r[0], (byte[])r[1]);
+        var marks = r.IsDBNull(4) ? null : MailMarks.FromJson(r.GetString(4));
+        var delivered = DeliveryAddresses.FromJson(r.IsDBNull(5) ? null : r.GetString(5));
+        if (!r.IsDBNull(2)) return ContentPrint.Unreadable(r.GetString(2)) with { Hash = Hex(hash), Marks = marks, DeliveredTo = delivered };
         // Something else than what is written here: as good as not known.
-        return hash.Length != 32 || parts.Length * 2 != ContentPrint.PartNames.Count * ContentPrint.PartLength ? null : new ContentPrint(Hex(hash), Hex(parts)) { Properties = Unpack((byte[])r[3]) };
+        return hash.Length != 32 || parts.Length * 2 != ContentPrint.PartNames.Count * ContentPrint.PartLength ? null : new ContentPrint(Hex(hash), Hex(parts)) { Properties = Unpack((byte[])r[3]), Marks = marks, DeliveredTo = delivered };
     }
 
     private static string Hex(byte[] bytes) => Convert.ToHexString(bytes).ToLowerInvariant();
@@ -196,13 +198,14 @@ public sealed class PrintCache : IDisposable
         using var tx = _connection!.BeginTransaction();
         using var cmd = _connection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "INSERT OR REPLACE INTO prints (sha, print, parts, problem, properties) VALUES ($s, $p, $t, $e, $o)";
+        cmd.CommandText = "INSERT OR REPLACE INTO prints (sha, print, parts, problem, properties, marks, delivered) VALUES ($s, $p, $t, $e, $o, $m, $d)";
         using var addName = _connection.CreateCommand();
         addName.Transaction = tx;
         addName.CommandText = "INSERT OR IGNORE INTO names (id, name) VALUES ($i, $n)";
         addName.Parameters.Add("$i", SqliteType.Integer);
         addName.Parameters.Add("$n", SqliteType.Text);
         var (e, o) = (cmd.Parameters.Add("$e", SqliteType.Text), cmd.Parameters.Add("$o", SqliteType.Blob));
+        var (m, d) = (cmd.Parameters.Add("$m", SqliteType.Text), cmd.Parameters.Add("$d", SqliteType.Text));
         var (s, p, t) = (cmd.Parameters.Add("$s", SqliteType.Blob), cmd.Parameters.Add("$p", SqliteType.Blob), cmd.Parameters.Add("$t", SqliteType.Blob));
         foreach (var (sha, print) in _pending)
         {
@@ -211,6 +214,8 @@ public sealed class PrintCache : IDisposable
             t.Value = Convert.FromHexString(print.Parts);
             e.Value = (object?)print.Problem ?? DBNull.Value;
             o.Value = Pack(print.Properties, addName);
+            m.Value = (object?)print.Marks?.ToJson() ?? DBNull.Value;
+            d.Value = (object?)DeliveryAddresses.ToJson(print.DeliveredTo) ?? DBNull.Value;
             cmd.ExecuteNonQuery();
         }
         tx.Commit();

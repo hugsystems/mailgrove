@@ -261,7 +261,8 @@ internal sealed class JournalTapStore(IArchiveStore inner, Action<JournalEvent, 
     public Task<IReadOnlySet<string>> VerifyDurableOnShareAsync(IReadOnlyList<string> sha256, CancellationToken ct) => inner.VerifyDurableOnShareAsync(sha256, ct);
     public Task<string?> GetArchiveIdAsync(CancellationToken ct) => inner.GetArchiveIdAsync(ct);
     public Task<Stream> OpenAsync(string sha256, CancellationToken ct) => inner.OpenAsync(sha256, ct);
-    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => inner.LocateAsync(sha256, envelope, ct);
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct) => inner.LocateAsync(sha256, envelope, marks, ct);
+    public Task<IReadOnlySet<string>?> MissingAsync(IReadOnlyCollection<string> sha256, CancellationToken ct) => inner.MissingAsync(sha256, ct);
     public Task TombstoneAsync(string sha256, string reason, CancellationToken ct) => inner.TombstoneAsync(sha256, reason, ct);
     public Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct) => inner.VerifyAsync(deep, ct);
     public ValueTask DisposeAsync() => inner.DisposeAsync();

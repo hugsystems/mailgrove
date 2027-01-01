@@ -192,6 +192,7 @@ public sealed class FakeArchiveStore : IArchiveStore
     public Task<IReadOnlySet<string>> VerifyDurableOnShareAsync(IReadOnlyList<string> sha256, CancellationToken ct) =>
         Task.FromResult<IReadOnlySet<string>>(new HashSet<string>(sha256));
     public Task<string?> GetArchiveIdAsync(CancellationToken ct) => Task.FromResult<string?>("fake-archive");
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct) => Task.CompletedTask;
     public Task TombstoneAsync(string sha256, string reason, CancellationToken ct) => Task.CompletedTask;
     public async IAsyncEnumerable<JournalEvent> ReadJournalAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct) { await Task.CompletedTask; yield break; }
     public Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct) => Task.FromResult(new VerifyReport(12, 5000, []));

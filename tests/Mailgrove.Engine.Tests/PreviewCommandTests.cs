@@ -45,6 +45,41 @@ public class PreviewCommandTests
         "--B\r\nContent-Type: application/pdf; name=\"Abnahme.pdf\"\r\nContent-Disposition: attachment; filename=\"Abnahme.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n" +
         "JVBERi0xLjQK\r\n--B--\r\n";
 
+    /// <summary>The marks in the file, or what was noted since. They are only added to the output.</summary>
+    [Fact]
+    public async Task Preview_shows_flag_and_categories()
+    {
+        var store = new InMemoryArchiveStore();
+        using var index = new InMemorySearchIndex();
+        var env = new MessageEnvelope { AccountId = "a", FolderPath = "F", Source = SourceKind.OutlookStore, SourceItemId = "1", Format = MessageFormat.Msg };
+        async Task<JsonElement> Marks(MarkedMsg msg, MailMarks? noted)
+        {
+            var put = await store.PutAsync(env, new MemoryStream(msg.Bytes()), default);
+            await index.AddAsync([new IndexDocument(new ArchivedMessage(put.Sha256, put.Size, env, ""), "", "")], default);
+            if (noted is not null) await index.SetMarksAsync(put.Sha256, "a", "F", noted, default);
+            var output = new StringWriter();
+            Assert.Equal(0, await JsonCommands.PreviewAsync(CommandLine.Parse(["preview", put.Sha256, "--json"]), () => store, RealBackend.CreateParser, () => true, output, default, () => index));
+            return JsonDocument.Parse(output.ToString()).RootElement.GetProperty("marks").Clone();
+        }
+        Assert.Equal(JsonValueKind.Null, (await Marks(new MarkedMsg("p1"), null)).ValueKind);
+        var inFile = await Marks(new MarkedMsg("p2", Flag: 2, Categories: ["Customer"]), null);
+        Assert.Equal(("flagged", "Follow up", "2024-03-15", "Customer"), (inFile.GetProperty("flag").GetString(), inFile.GetProperty("text").GetString(), inFile.GetProperty("due").GetString(), inFile.GetProperty("categories")[0].GetString()));
+        Assert.Equal("complete", (await Marks(new MarkedMsg("p3", Flag: 2), new MailMarks { Flag = MailMarks.Complete })).GetProperty("flag").GetString());
+        Assert.Equal(JsonValueKind.Null, (await Marks(new MarkedMsg("p4", Flag: 2), MailMarks.None)).ValueKind);
+    }
+
+    [Theory]
+    [InlineData("en", "Follow up · due 1/15/2027", "Completed on 1/16/2027")]
+    [InlineData("de", "Zur Nachverfolgung · fällig am 15.01.2027", "Erledigt am 16.01.2027")]
+    public void The_flag_as_a_line(string language, string flagged, string complete)
+    {
+        using var _ = Mailgrove.Localization.Loc.Scope(language);
+        Assert.Equal(flagged, MarksText.Flag(new MailMarks { Flag = MailMarks.Flagged, Due = "2027-01-15" }));
+        Assert.Equal("Call", MarksText.Flag(new MailMarks { Flag = MailMarks.Flagged, Text = "Call" }));
+        Assert.Equal(complete, MarksText.Flag(new MailMarks { Flag = MailMarks.Complete, CompletedAt = new DateTimeOffset(new DateTime(2027, 1, 16, 12, 0, 0, DateTimeKind.Local)) }));
+        Assert.Equal("", MarksText.Flag(new MailMarks { Categories = ["a"] }));
+    }
+
     [Fact]
     public async Task Preview_returns_header_text_sanitized_html_and_attachments_in_one_json_line()
     {

@@ -11,12 +11,13 @@ public sealed partial class ReadingPaneViewModel : ObservableObject
     private readonly IArchiveStore _store;
     private readonly IMessageParser _parser;
     private readonly IOutlookLauncher _launcher;
+    private readonly ISearchIndex? _index;
     private CancellationTokenSource? _cts;
     private MessageListItem? _current;
 
-    public ReadingPaneViewModel(IArchiveStore store, IMessageParser parser, IOutlookLauncher launcher)
+    public ReadingPaneViewModel(IArchiveStore store, IMessageParser parser, IOutlookLauncher launcher, ISearchIndex? index = null)
     {
-        _store = store; _parser = parser; _launcher = launcher;
+        _store = store; _parser = parser; _launcher = launcher; _index = index;
     }
 
     public ObservableCollection<AttachmentItem> Attachments { get; } = [];
@@ -31,6 +32,10 @@ public sealed partial class ReadingPaneViewModel : ObservableObject
     [ObservableProperty] private string _from = "";
     [ObservableProperty] private string _to = "";
     [ObservableProperty] private string _dateText = "";
+    /// <summary>What the email was flagged with in Outlook ("Follow up · due 15 January 2027"); empty: not flagged.</summary>
+    [ObservableProperty] private string _flagText = "";
+    /// <summary>The categories of the email in Outlook, separated by commas; empty: none.</summary>
+    [ObservableProperty] private string _categoriesText = "";
     [ObservableProperty] private string _html = "";
     /// <summary>Incremented per render so the view reloads even when the HTML is identical.</summary>
     [ObservableProperty] private int _renderVersion;
@@ -94,8 +99,13 @@ public sealed partial class ReadingPaneViewModel : ObservableObject
             parsed = await Task.Run(() => _parser.Parse(s1, e.Format, e), ct);
         await using (var s2 = await _store.OpenAsync(item.Sha256, ct))
             rendered = await Task.Run(() => _parser.RenderSafeHtml(s2, e.Format, allowRemote), ct);
+        MailMarks marks;
+        await using (var s3 = await _store.OpenAsync(item.Sha256, ct))
+            marks = await Task.Run(() => ShownMarks.ReadAsync(item.Sha256, () => s3, e.Format, _parser, _index is null ? null : () => _index, ct, ownsIndex: false), ct);
         ct.ThrowIfCancellationRequested();
 
+        FlagText = MarksText.Flag(marks);
+        CategoriesText = string.Join(", ", marks.Categories);
         Subject = string.IsNullOrWhiteSpace(e.Subject) ? L10n.Get("Common.NoSubject") : e.Subject;
         SubjectMarkup = TextHighlighter.Mark(Subject, HighlightTerms);
         From = e.From;

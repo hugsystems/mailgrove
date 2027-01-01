@@ -32,6 +32,7 @@ public sealed class DedupTwoPcsTests
         public Task<IReadOnlySet<string>?> MissingAsync(IReadOnlyCollection<string> s, CancellationToken ct) => inner.MissingAsync(s, ct);
         public Task<string?> GetArchiveIdAsync(CancellationToken ct) => inner.GetArchiveIdAsync(ct);
         public Task<Stream> OpenAsync(string s, CancellationToken ct) => inner.OpenAsync(s, ct);
+        public Task LocateAsync(string s, MessageEnvelope e, MailMarks? m, CancellationToken ct) => inner.LocateAsync(s, e, m, ct);
         public Task TombstoneAsync(string s, string r, CancellationToken ct) => inner.TombstoneAsync(s, r, ct);
         public Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct) => inner.VerifyAsync(deep, ct);
         public Task CommitEventsAsync(IReadOnlyList<JournalEvent> e, CancellationToken ct) => inner.CommitEventsAsync(e, ct);

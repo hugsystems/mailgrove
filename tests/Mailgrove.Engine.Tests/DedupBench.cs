@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+using Mailgrove.Composition;
 using Mailgrove.Contracts;
 using Mailgrove.Index;
 using Mailgrove.Store;
@@ -100,6 +101,14 @@ internal sealed class DedupBench : IDisposable
         return store;
     }
 
+    /// <summary>The same as the agent opens it (<see cref="RealBackend"/>), with the wrapper around it. Every run uses this one.</summary>
+    public FlushReportingArchiveStore OpenAgentStore()
+    {
+        var store = RealBackend.CreateReplicatedStore(EffectiveSettings() with { PackTargetBytes = 1 << 20 }, new Dictionary<string, (string, string)>().AsCredentialStore(), _ => { });
+        for (var i = 0; i < Locations.Count; i++) store.Inner.StoreAt(i).LossRecheckDelay = TimeSpan.FromMilliseconds(20);
+        return store;
+    }
+
     public async Task FlushAsync() { await using var store = OpenStore(); await store.FlushAsync(CancellationToken.None); }
 
     public SqliteSearchIndex OpenIndex(string name = "index.db") => new(Path.Combine(Local, name));
@@ -107,7 +116,7 @@ internal sealed class DedupBench : IDisposable
     /// <summary>One start of the agent for one mailbox or PST file.</summary>
     public async Task<AccountRunResult> RunAsync(string account, int? deleteAfterDays = null, bool import = false)
     {
-        await using var store = OpenStore();
+        await using var store = OpenAgentStore();
         using var index = OpenIndex();
         LastSource = new BenchSource(account, Mailboxes[account]) { ReceivedLater = ReceivedLater.GetValueOrDefault(account), OnDelete = gone => { if (!_removed.TryGetValue(account, out var l)) _removed[account] = l = []; l.AddRange(gone); } };
         var runner = new ArchiveRunner(store, index, new MessageParser(), new DelegateMailSourceFactory(_ => LastSource), Local, null, Clock);
@@ -121,7 +130,7 @@ internal sealed class DedupBench : IDisposable
     /// <summary>One start of the agent for all accounts (here: one), with what it does before the first account.</summary>
     public async Task<RunReport> RunAllAsync(string account)
     {
-        await using var store = OpenStore();
+        await using var store = OpenAgentStore();
         using var index = OpenIndex();
         return await new ArchiveRunner(store, index, new MessageParser(), new DelegateMailSourceFactory(_ => new BenchSource(account, Mailboxes[account])), Local, null, Clock).RunAsync([Fixture.Account(account)]);
     }
@@ -138,9 +147,9 @@ internal sealed class DedupBench : IDisposable
     public async Task<DedupResult> DedupAsync(bool apply = true, string? crashAt = null, string? undo = null, string[]? sources = null, string? report = null, int batch = 500,
         IProgress<DedupProgress>? progress = null, CancellationToken ct = default, Action<ReplicatedArchiveStore>? prepare = null)
     {
-        await using var store = OpenStore();
-        store.JournalChain = LastChain = new Mailgrove.Engine.Gobd.GobdJournalChain(() => Settings.GobdMode);
-        prepare?.Invoke(store);
+        await using var store = OpenAgentStore();
+        store.Inner.JournalChain = LastChain = new Mailgrove.Engine.Gobd.GobdJournalChain(() => Settings.GobdMode);
+        prepare?.Invoke(store.Inner);
         using var index = OpenIndex();
         var d = LastDeduplicator = new ArchiveDeduplicator(EffectiveSettings(), store, index, new MessageParser(), () => new Gate(), Clock)
         {

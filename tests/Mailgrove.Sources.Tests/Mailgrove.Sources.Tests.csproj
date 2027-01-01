@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="MsgKit" Version="3.1.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
@@ -17,8 +18,13 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mailgrove.Sources\Mailgrove.Sources.csproj" />
     <ProjectReference Include="..\..\src\Mailgrove.Engine\Mailgrove.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Mailgrove.Composition\Mailgrove.Composition.csproj" />
     <ProjectReference Include="..\..\src\Mailgrove.Index\Mailgrove.Index.csproj" />
     <ProjectReference Include="..\Mailgrove.Engine.TestSupport\Mailgrove.Engine.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Mailgrove.Engine.Tests\MarkedMsg.cs" Link="MarkedMsg.cs" />
   </ItemGroup>
 
   <ItemGroup>

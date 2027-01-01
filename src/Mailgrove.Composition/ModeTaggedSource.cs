@@ -9,7 +9,8 @@ namespace Mailgrove.Composition;
 /// de-duplicates by hash) instead of failing to parse.
 /// <para>
 /// This class never announces <see cref="IDeletableSource"/>. Use <see cref="Create"/>: it returns the deletable variant only
-/// when the inner source can delete, so the engine does not try (and fail per batch) on sources that cannot.
+/// when the inner source can delete, so the engine does not try (and fail per batch) on sources that cannot. The same for <see cref="IChangingSource"/>:
+/// without it nothing is deleted in Outlook, because no email can be read again before.
 /// </para>
 /// </summary>
 public class ModeTaggedSource(string mode, IMailSource inner) : IMailSource, ISourceNotes, ISourceCoverage, IAsyncDisposable
@@ -23,7 +24,8 @@ public class ModeTaggedSource(string mode, IMailSource inner) : IMailSource, ISo
     protected IMailSource Inner => inner;
 
     public static IMailSource Create(string mode, IMailSource inner) =>
-        inner is IDeletableSource ? new DeletableModeTaggedSource(mode, inner) : new ModeTaggedSource(mode, inner);
+        inner is not IDeletableSource ? new ModeTaggedSource(mode, inner)
+        : inner is IChangingSource ? new ChangingModeTaggedSource(mode, inner) : new DeletableModeTaggedSource(mode, inner);
 
     public SourceKind Kind => inner.Kind;
 
@@ -53,9 +55,19 @@ public class ModeTaggedSource(string mode, IMailSource inner) : IMailSource, ISo
     }
 }
 
-/// <summary>Variant for an inner source that can delete (Outlook).</summary>
-public sealed class DeletableModeTaggedSource(string mode, IMailSource inner) : ModeTaggedSource(mode, inner), IDeletableSource
+/// <summary>Variant for an inner source that can delete.</summary>
+public class DeletableModeTaggedSource(string mode, IMailSource inner) : ModeTaggedSource(mode, inner), IDeletableSource
 {
     public Task DeleteAsync(IReadOnlyList<MessageEnvelope> items, bool permanent, CancellationToken ct) =>
         ((IDeletableSource)Inner).DeleteAsync(items, permanent, ct);
+}
+
+/// <summary>Variant for an inner source that can delete and whose items can change (Outlook).</summary>
+public sealed class ChangingModeTaggedSource(string mode, IMailSource inner) : DeletableModeTaggedSource(mode, inner), IChangingSource
+{
+    private IChangingSource Changing => (IChangingSource)Inner;
+    public Task EnsureDeletableAsync(CancellationToken ct) => Changing.EnsureDeletableAsync(ct);
+    public Task<SourceMessage?> FindAsync(MessageEnvelope item, CancellationToken ct) => Changing.FindAsync(item, ct);
+    public Task<bool?> ExistsAsync(string sourceItemId, CancellationToken ct) => Changing.ExistsAsync(sourceItemId, ct);
+    public IReadOnlySet<string> LeftAlone => Changing.LeftAlone;
 }

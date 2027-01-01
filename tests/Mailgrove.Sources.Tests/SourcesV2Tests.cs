@@ -325,6 +325,8 @@ public sealed class OutlookStoreIdTests : IDisposable
     {
         var fake = new FakeOutlookSession { Store = new("STORE1", "Archiv", @"C:\a.pst", OutlookStoreType.Pst) };
         using var source = new OutlookComMailSource(Account("STORE1"), () => fake, _tmp);
+        fake.Holds("E1");
+        await source.ReadForDeletingAsync();
         await source.DeleteAsync([Env("E1")], false, CancellationToken.None);
         Assert.Single(fake.Deleted);
     }

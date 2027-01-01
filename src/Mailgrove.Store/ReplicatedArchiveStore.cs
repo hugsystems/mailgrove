@@ -28,7 +28,7 @@ public sealed record TargetFlushInfo(StoreTarget Target, bool Ok, string? Error)
 /// the copy status, sync, verify and in the durability decision like the others (required or optional), are never read from, and can
 /// never be the only target: at least one local folder or SMB share is mandatory.
 /// </summary>
-public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore, IJournalWriter
+public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore, IJournalWriter, IConfirmsEvents
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(15);
     /// <summary>After a failed delivery the IMAP server is left alone for this long during flushes (an explicit sync always tries).</summary>
@@ -242,11 +242,27 @@ public sealed class ReplicatedArchiveStore : IArchiveStore, IReplicaStore, IJour
 
     public Task TombstoneAsync(string sha256, string reason, CancellationToken ct) => _owner.TombstoneAsync(sha256, reason, ct);
 
-    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct)
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => LocateAsync(sha256, envelope, null, ct);
+
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct)
     {
         EnsureWritable();
-        return _owner.LocateAsync(sha256, envelope, ct);
+        return _owner.LocateAsync(sha256, envelope, marks, ct);
     }
+
+    public async Task<IReadOnlyList<IAsyncEnumerable<JournalEvent>>> ReadRequiredJournalsAsync(CancellationToken ct)
+    {
+        var journals = new List<IAsyncEnumerable<JournalEvent>>();
+        foreach (var s in RequiredStores())
+        {
+            if (!await s.ProbeReachableAsync(ProbeTimeout, ct).ConfigureAwait(false)) throw new DirectoryNotFoundException(Loc.Format("Store.TargetUnreachable", s.SharePath));
+            journals.Add(s.ReadJournalAsync(ct));
+        }
+        return journals;
+    }
+
+    /// <summary>For the required pack locations. An IMAP location holds emails, no journal.</summary>
+    public Task<bool> AreEventsConfirmedAsync(CancellationToken ct) => _owner.AreEventsConfirmedAsync(ct);
 
     public async Task CommitEventsAsync(IReadOnlyList<JournalEvent> events, CancellationToken ct)
     {

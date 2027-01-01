@@ -10,10 +10,36 @@ namespace Mailgrove.Engine;
 internal sealed record PlanMail(long Id, string Sha256, MessageFormat Format, long Size, string Subject, string From, DateTimeOffset? Date, DateTimeOffset ArchivedAt,
     bool HasMessageId, string PackId, string? Survivor);
 
-/// <summary>A place of a message. <paramref name="Mark"/>: it came from a deduplication, which moved it here from the hidden copy.</summary>
-internal sealed record PlanPlace(MessageEnvelope Envelope, DuplicateMark? Mark)
+/// <summary>An address a copy was delivered to, noted for a place. <paramref name="From"/>: a deduplication has moved it here from this hidden copy. Null: it was read from the mailbox.</summary>
+internal sealed record PlanAddress(string Address, DuplicateMark? From);
+
+/// <summary>A place of a message, its envelope with all addresses that are noted for it (<see cref="Addresses"/>). <paramref name="Mark"/>: it came from a deduplication, which moved it here from the hidden copy.</summary>
+/// <param name="Noted">The last note about flag and categories that was read from the mailbox. Null: none, so the marks in the file count.</param>
+/// <param name="Got">A later note that a deduplication has moved here from a hidden copy, named by <paramref name="GotFrom"/>.</param>
+internal sealed record PlanPlace(MessageEnvelope Envelope, DuplicateMark? Mark, MailMarks? Noted = null, MailMarks? Got = null, DuplicateMark? GotFrom = null)
 {
     public string Key => Envelope.AccountId + "\n" + Envelope.FolderPath;
+    public MailMarks? Marks => Got ?? Noted;
+    public IReadOnlyList<PlanAddress> Addresses { get; private init; } = [];
+    public PlanPlace With(IEnumerable<PlanAddress> addresses)
+    {
+        var all = addresses.DistinctBy(a => (a.Address.ToUpperInvariant(), a.From)).ToList();
+        return this with { Addresses = all, Envelope = Envelope with { DeliveredTo = DeliveryAddresses.Union(all.Select(a => a.Address)) } };
+    }
+
+    /// <summary>The located lines that say the same as this place: usually one. A note or an address has a line of its own when it came from somewhere else than the place, so that an undo can still tell the two apart.</summary>
+    public IEnumerable<JournalEvent> ToEvents(string sha256, DateTimeOffset at, string? reason)
+    {
+        JournalEvent Line(string? why, MailMarks? marks, IEnumerable<PlanAddress>? addresses = null) => new()
+        {
+            Type = JournalEventType.Located, Timestamp = at, Sha256 = sha256, Envelope = Envelope with { DeliveredTo = DeliveryAddresses.Union(addresses?.Select(a => a.Address)) }, Reason = why, Marks = marks,
+        };
+        var together = Mark is null ? Noted : GotFrom == Mark && Noted is null ? Got : null;
+        yield return Line(reason, together, Addresses.Where(a => a.From == Mark));
+        if (Noted is not null && !ReferenceEquals(together, Noted)) yield return Line(null, Noted);
+        if (Got is not null && !ReferenceEquals(together, Got)) yield return Line(GotFrom!.ToString(), Got);
+        foreach (var from in Addresses.Where(a => a.From != Mark).GroupBy(a => a.From)) yield return Line(from.Key?.ToString(), null, from);
+    }
 }
 
 /// <summary>
@@ -40,7 +66,7 @@ internal sealed class DedupPlan : IDisposable
             CREATE TABLE mail (id INTEGER PRIMARY KEY, sha TEXT NOT NULL UNIQUE, format INTEGER NOT NULL, date INTEGER, subject TEXT NOT NULL, sender TEXT NOT NULL,
                 grp BLOB, has_id INTEGER NOT NULL, pack TEXT NOT NULL, size INTEGER NOT NULL, archived INTEGER NOT NULL,
                 hidden INTEGER NOT NULL DEFAULT 0, run TEXT, survivor TEXT);
-            CREATE TABLE place (mail INTEGER NOT NULL, old INTEGER NOT NULL, account TEXT NOT NULL, folder TEXT NOT NULL, envelope TEXT NOT NULL, mark TEXT,
+            CREATE TABLE place (mail INTEGER NOT NULL, old INTEGER NOT NULL, account TEXT NOT NULL, folder TEXT NOT NULL, envelope TEXT NOT NULL, mark TEXT, noted TEXT, got TEXT, got_mark TEXT, delivered TEXT,
                 PRIMARY KEY (mail, old, account, folder)) WITHOUT ROWID;
             CREATE INDEX ix_survivor ON mail (survivor) WHERE survivor IS NOT NULL;
             CREATE TABLE print (mail INTEGER PRIMARY KEY, hash TEXT NOT NULL, parts TEXT NOT NULL, problem TEXT);
@@ -128,12 +154,33 @@ internal sealed class DedupPlan : IDisposable
             // Stored again after a loss: a location that has only one of the two lines must still come to the same choice where it can.
             if (ev.Type == JournalEventType.Added && ev.PackId is not null) Run("UPDATE mail SET pack = $2, archived = MIN(archived, $3) WHERE id = $1", id, ev.PackId, ev.Timestamp.UtcTicks);
         }
-        AddPlace(id.Value, e, DuplicateMark.Parse(ev.Reason));
+        var from = DuplicateMark.Parse(ev.Reason);
+        AddPlace(id.Value, e, from);
+        if (ev.Marks is { } marks) Note(id.Value, e, marks, from);
     }
 
-    public void AddPlace(long mail, MessageEnvelope e, DuplicateMark? mark) =>
+    /// <summary>The marks of a place. One that was read from the mailbox stands for itself; one that came from a hidden copy (<paramref name="from"/>) can be taken back.</summary>
+    public void Note(long mail, MessageEnvelope e, MailMarks marks, DuplicateMark? from) =>
+        Run(from is null ? "UPDATE place SET noted = $4, got = NULL, got_mark = NULL WHERE mail = $1 AND old = 0 AND account = $2 AND folder = $3 AND $5 IS NULL"
+            : "UPDATE place SET got = $4, got_mark = $5 WHERE mail = $1 AND old = 0 AND account = $2 AND folder = $3", mail, e.AccountId, e.FolderPath, marks.ToJson(), from?.ToString());
+
+    /// <summary>A place the message does not have yet, and the addresses in the envelope for one it has or has not: they add up.</summary>
+    public void AddPlace(long mail, MessageEnvelope e, DuplicateMark? mark)
+    {
         Run("INSERT OR IGNORE INTO place (mail, old, account, folder, envelope, mark) VALUES ($1, 0, $2, $3, $4, $5)", mail, e.AccountId, e.FolderPath,
-            JsonSerializer.Serialize(e, SettingsService.CompactJsonOptions), mark?.ToString());
+            JsonSerializer.Serialize(e with { DeliveredTo = null }, SettingsService.CompactJsonOptions), mark?.ToString());
+        if (e.DeliveredTo is { Count: > 0 } addresses) AddAddresses(mail, e, addresses.Select(a => new PlanAddress(a, mark)));
+    }
+
+    private void AddAddresses(long mail, MessageEnvelope e, IEnumerable<PlanAddress> more)
+    {
+        var known = AddressesOf(Command("SELECT delivered FROM place WHERE mail = $1 AND old = 0 AND account = $2 AND folder = $3", mail, e.AccountId, e.FolderPath).ExecuteScalar() as string);
+        var all = known.Concat(more).DistinctBy(a => (a.Address.ToUpperInvariant(), a.From)).Select(a => new[] { a.Address, a.From?.ToString() });
+        Run("UPDATE place SET delivered = $4 WHERE mail = $1 AND old = 0 AND account = $2 AND folder = $3", mail, e.AccountId, e.FolderPath, JsonSerializer.Serialize(all));
+    }
+
+    private static List<PlanAddress> AddressesOf(string? json) =>
+        json is null ? [] : JsonSerializer.Deserialize<string?[][]>(json)!.Select(a => new PlanAddress(a[0]!, DuplicateMark.Parse(a[1]))).ToList();
 
     // ------------------------------------------------------------------ questions
 
@@ -160,10 +207,13 @@ internal sealed class DedupPlan : IDisposable
     public PlanMail? Mail(string sha256) => List(ReadMail, $"SELECT {MailColumns} FROM mail m WHERE m.sha = $1", sha256).FirstOrDefault();
     public bool IsVisible(string sha256) => Command("SELECT 1 FROM mail WHERE sha = $1 AND hidden = 0", sha256).ExecuteScalar() is not null;
 
+    private static string? Text(SqliteDataReader r, int column) => r.IsDBNull(column) ? null : r.GetString(column);
+
     /// <summary>The places of a message; <paramref name="beforeHidden"/>: those it had when it was hidden.</summary>
     public IReadOnlyList<PlanPlace> Places(long mail, bool beforeHidden = false) =>
-        List(r => new PlanPlace(JsonSerializer.Deserialize<MessageEnvelope>(r.GetString(0), SettingsService.JsonOptions)!, DuplicateMark.Parse(r.IsDBNull(1) ? null : r.GetString(1))),
-            "SELECT envelope, mark FROM place WHERE mail = $1 AND old = $2 ORDER BY account, folder", mail, beforeHidden ? 1L : 0L);
+        List(r => new PlanPlace(JsonSerializer.Deserialize<MessageEnvelope>(r.GetString(0), SettingsService.JsonOptions)!, DuplicateMark.Parse(Text(r, 1)),
+                MailMarks.FromJson(Text(r, 2)), MailMarks.FromJson(Text(r, 3)), DuplicateMark.Parse(Text(r, 4))) is var place && Text(r, 5) is { } delivered ? place.With(AddressesOf(delivered)) : place,
+            "SELECT envelope, mark, noted, got, got_mark, delivered FROM place WHERE mail = $1 AND old = $2 ORDER BY account, folder", mail, beforeHidden ? 1L : 0L);
 
     /// <summary>Marks the messages that share a key with another one of the chosen sources (none = all), and returns them pack by pack.</summary>
     public IReadOnlyList<(long Id, string Sha256, MessageFormat Format, long Size)> Candidates(IReadOnlyList<string> sources)
@@ -278,11 +328,12 @@ internal sealed class DedupPlan : IDisposable
             var mark = new DuplicateMark(run, sha);
             return new JournalEvent
             {
-                Type = JournalEventType.Located, Timestamp = now, Sha256 = target, Envelope = sha == target ? envelope : envelope with { Size = r.GetInt64(4) },
-                Reason = sha == target ? mark.ToUndoString() : mark.ToString(),
+                Type = JournalEventType.Located, Timestamp = now, Sha256 = target,
+                Envelope = (sha == target ? envelope : envelope with { Size = r.GetInt64(4) }) with { DeliveredTo = DeliveryAddresses.Union(AddressesOf(Text(r, 7)).Select(a => a.Address)) },
+                Reason = sha == target ? mark.ToUndoString() : mark.ToString(), Marks = MailMarks.FromJson(Text(r, 5) ?? Text(r, 6)),
             };
         }, """
-            SELECT m.sha, t.sha, m.run, p.envelope, t.size FROM ends e JOIN mail m ON m.id = e.mail JOIN mail t ON t.id = e.target JOIN place p ON p.mail = m.id AND p.old = 1
+            SELECT m.sha, t.sha, m.run, p.envelope, t.size, p.got, p.noted, p.delivered FROM ends e JOIN mail m ON m.id = e.mail JOIN mail t ON t.id = e.target JOIN place p ON p.mail = m.id AND p.old = 1
             WHERE NOT EXISTS (SELECT 1 FROM place q WHERE q.mail = t.id AND q.old = 0 AND q.account = p.account AND q.folder = p.folder)
             ORDER BY t.id, m.id <> t.id, m.id, p.account, p.folder
             """);
@@ -297,14 +348,20 @@ internal sealed class DedupPlan : IDisposable
 
     public IReadOnlyList<long> HiddenBy(string runId) => List(r => r.GetInt64(0), "SELECT id FROM mail WHERE hidden = 1 AND run = $1 ORDER BY pack, id", runId);
 
-    /// <summary>Visible messages that have places from this run.</summary>
+    /// <summary>Visible messages that have places or marks from this run.</summary>
     public IReadOnlyList<long> MarkedBy(string runId) =>
-        List(r => r.GetInt64(0), "SELECT DISTINCT p.mail FROM place p JOIN mail m ON m.id = p.mail WHERE p.old = 0 AND m.hidden = 0 AND p.mark LIKE $1 ORDER BY p.mail", "dedup:" + runId + ":%");
+        List(r => r.GetInt64(0), "SELECT DISTINCT p.mail FROM place p JOIN mail m ON m.id = p.mail WHERE p.old = 0 AND m.hidden = 0 AND (p.mark LIKE $1 OR p.got_mark LIKE $1 OR p.delivered LIKE '%' || $1) ORDER BY p.mail", "dedup:" + runId + ":%");
 
     public void KeepOnly(long mail, IReadOnlyList<PlanPlace> places)
     {
         Run("DELETE FROM place WHERE mail = $1 AND old = 0", mail);
-        foreach (var p in places) AddPlace(mail, p.Envelope, p.Mark);
+        foreach (var p in places)
+        {
+            AddPlace(mail, p.Envelope with { DeliveredTo = null }, p.Mark);
+            if (p.Addresses.Count > 0) AddAddresses(mail, p.Envelope, p.Addresses);
+            if (p.Noted is not null) Note(mail, p.Envelope, p.Noted, null);
+            if (p.Got is not null) Note(mail, p.Envelope, p.Got, p.GotFrom);
+        }
     }
 
     public void Reveal(long mail)

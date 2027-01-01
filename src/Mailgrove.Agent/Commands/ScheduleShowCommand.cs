@@ -9,11 +9,13 @@ public sealed class ScheduleShowCommand : CliCommand
 {
     public override string Path => "schedule show";
 
-    public override Task<int> RunAsync(CliContext ctx)
+    public override async Task<int> RunAsync(CliContext ctx)
     {
         var s = ctx.Settings.Schedule;
-        var next = s.IsActive ? SchedulerService.ComputeNextRun(TimeProvider.System, s) : null;
-        return Task.FromResult(ctx.Emit(new
+        // Computed from the settings: without the task nothing starts at that time.
+        var missing = s.IsActive && File.Exists(ctx.SettingsFile.FilePath) && (await ctx.Platform.CheckScheduleAsync(s, ctx.Ct)).State == ScheduleHealthState.TaskMissing;
+        var next = s.IsActive && !missing ? SchedulerService.ComputeNextRun(TimeProvider.System, s) : null;
+        return ctx.Emit(new
         {
             schedule = new
             {
@@ -24,6 +26,7 @@ public sealed class ScheduleShowCommand : CliCommand
         {
             o.WriteLine(Loc.Format("Cli2.ScheduleMode", s.Mode.ToString().ToLowerInvariant()) + (s.Mode == ScheduleMode.Daily ? " " + s.DailyAt.ToString("HH:mm") : ""));
             if (next is not null) o.WriteLine(Loc.Format("Cli.NextRun", next.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")));
-        }));
+            if (missing) o.WriteLine(Loc.Get("Cli2.TaskMissing"));
+        });
     }
 }

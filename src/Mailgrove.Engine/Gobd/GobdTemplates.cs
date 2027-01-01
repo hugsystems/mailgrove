@@ -258,6 +258,9 @@ internal static class GobdTemplates
                   messageIdHeader, hasAttachments, size
       packId      the archive file (ZIP) that holds the mail
       reason      for tombstoned: why
+      marks       for located, only when the flag or the categories of the mail in Outlook differ from the mail file: flag (none, flagged or complete), text, start, due,
+                  completedAt, replyRequested, categories, otherFlags (flags of further copies), seenAt (when they were read). The mail file itself never changes; the last line of
+                  an account counts.
       prev        GoBD mode: SHA-256 of the previous journal line (the line as written, UTF-8, without the line end). The first line after the start of
                   GoBD mode carries the hash of the anchor.
 
@@ -290,6 +293,9 @@ internal static class GobdTemplates
                   messageIdHeader, hasAttachments, size
       packId      die Archivdatei (ZIP), in der die Mail liegt
       reason      bei tombstoned: warum
+      marks       bei located, nur wenn Kennzeichnung oder Kategorien der Mail in Outlook von der Mail-Datei abweichen: flag (none, flagged oder complete), text, start, due,
+                  completedAt, replyRequested, categories, otherFlags (Kennzeichnungen weiterer Kopien), seenAt (wann sie gelesen wurden). Die Mail-Datei selbst ändert sich nie; die
+                  letzte Zeile eines Kontos gilt.
       prev        GoBD-Modus: SHA-256 der vorigen Journalzeile (die Zeile wie geschrieben, UTF-8, ohne Zeilenende). Die erste Zeile nach dem Start des
                   GoBD-Modus trägt den Hash des Ankers.
 

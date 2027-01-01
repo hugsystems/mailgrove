@@ -228,10 +228,12 @@ public sealed class InstallHooks
             var scheduler = new SchedulerService(_runner);
             var schedule = _loadSchedule();
             // Fresh install: the setup assistant creates the schedule. Update or reinstall: bring the existing one to this install.
-            if (schedule is null && !(await scheduler.QueryAsync(ct)).Exists) { _log("No schedule yet; left to the setup assistant."); return; }
+            var task = await scheduler.QueryAsync(ct);
+            if (schedule is null && !task.Exists) { _log("No schedule yet; left to the setup assistant."); return; }
             schedule ??= new ScheduleSettings();
             // The hook never deletes a task: it has little time and may be stopped in between. The app repairs the task at its start.
             if (!schedule.IsActive) { _log("The schedule is off; the scheduled task is left as it is."); return; }
+            if (task.Xml is { } xml && ScheduleGuard.IsDisabled(xml)) { _log("The scheduled task is disabled in Windows; it is left as it is."); return; }
             await scheduler.InstallAsync(schedule, _layout.AgentExe, ct, mayDelete: false);
             _log("Scheduled task refreshed.");
         }

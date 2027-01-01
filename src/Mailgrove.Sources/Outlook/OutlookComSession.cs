@@ -421,6 +421,30 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
 
     private const string DeliveryTimeTag = "http://schemas.microsoft.com/mapi/proptag/0x0E060040";
 
+    /// <summary>"Not found" is only proof when the store itself answers; if it does not, its error goes out as a general one.</summary>
+    private void AssertStoreAnswers(OutlookStoreInfo store)
+    {
+        dynamic st = _namespace!.GetStoreFromID(store.StoreId);
+        try
+        {
+            dynamic root = st.GetRootFolder();
+            try { _ = (string)root.EntryID; }
+            finally { Release(root); }
+        }
+        finally { Release(st); }
+    }
+
+    /// <summary>An item that is to be deleted. Null: the user has moved or deleted it in the meantime (in a PST file it has another id then).</summary>
+    private object? OpenForDeleting(OutlookStoreInfo store, string entryId)
+    {
+        try { return _namespace!.GetItemFromID(entryId, store.StoreId); }
+        catch (COMException ex) when (ComRead.IsObjectGone(ex))
+        {
+            AssertStoreAnswers(store);
+            return null;
+        }
+    }
+
     /// <summary>Reads one item again by EntryID: one STA call, the same description as the cursor makes. Null for a class that is not archived.</summary>
     public OutlookRetriedItem? GetItemById(OutlookStoreInfo store, string entryId) => Sta<OutlookRetriedItem?>(Step("Step.RetryById"), () =>
     {
@@ -428,15 +452,7 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
         try { item = _namespace!.GetItemFromID(entryId, store.StoreId); }
         catch (COMException ex) when (ComRead.IsObjectGone(ex))
         {
-            // Only proof when the store itself answers; if it does not, its error goes out as a general one and the item stays remembered.
-            dynamic st = _namespace!.GetStoreFromID(store.StoreId);
-            try
-            {
-                dynamic root = st.GetRootFolder();
-                try { _ = (string)root.EntryID; }
-                finally { Release(root); }
-            }
-            finally { Release(st); }
+            AssertStoreAnswers(store);
             throw new OutlookItemNotFoundException(ex);
         }
         try
@@ -485,14 +501,46 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
         finally { Release(folder); }
     }
 
-    public void ExportMsg(OutlookStoreInfo store, string entryId, string targetPath) => Sta(Step("Step.Export"), () =>
+    public OutlookStamp ExportMsg(OutlookStoreInfo store, string entryId, string targetPath) => Sta(Step("Step.Export"), () =>
     {
         dynamic item = _namespace!.GetItemFromID(entryId, store.StoreId);
-        try { item.SaveAs(targetPath, OlMsgUnicode); }
+        try
+        {
+            // First: what is changed while the file is written shows as a change then.
+            OutlookStamp stamp = StampOf((object)item);
+            item.SaveAs(targetPath, OlMsgUnicode);
+            return stamp;
+        }
         finally { Release(item); }
     });
 
-    public void Delete(OutlookStoreInfo store, IReadOnlyList<OutlookDeleteTarget> targets, bool permanent) => Sta(Step("Step.Delete"), () =>
+    private const string ModifiedTag = "http://schemas.microsoft.com/mapi/proptag/0x30080040";
+
+    internal static OutlookStamp StampOf(object itemObject)
+    {
+        dynamic item = itemObject;   // late-bound inside, see ReceivedOf
+        var readAt = DateTime.UtcNow;
+        // The property accessor hands out UTC, and more of the time than the property of the object.
+        var (modified, _) = ComRead.Date(() =>
+        {
+            dynamic pa = item.PropertyAccessor;
+            try { return (object?)pa.GetProperty(ModifiedTag); }
+            finally { Release(pa); }
+        });
+        if (modified is { } raw) modified = DateTime.SpecifyKind(raw, DateTimeKind.Utc);
+        string Read(Func<object?> read) => ComRead.Optional<object>(read) is { } value ? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+        var state = string.Join('\n', Read(() => item.Size), Read(() => item.Subject), Read(() => item.Categories), Read(() => item.FlagStatus), Read(() => item.FlagRequest),
+            Read(() => item.TaskDueDate), Read(() => item.TaskCompletedDate), Read(() =>
+            {
+                // Moving an item does not have to change its time. The archive knows it in the folder where it was read.
+                dynamic folder = item.Parent;
+                try { return (object?)folder.EntryID; }
+                finally { Release(folder); }
+            }));
+        return new OutlookStamp(modified, state, readAt);
+    }
+
+    public IReadOnlyList<string> Delete(OutlookStoreInfo store, IReadOnlyList<OutlookDeleteTarget> targets, bool permanent) => Sta(Step("Step.Delete"), () =>
     {
         dynamic st = _namespace!.GetStoreFromID(store.StoreId);
         // Deleting is only live-tested for PST files: OST (IMAP) and Exchange stores stay locked. Classified afresh from Outlook, not
@@ -504,30 +552,36 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
             throw new InvalidOperationException(OutlookDeleteHint.Text + " " + Loc.Get("Source.NotAPst") + " " + Loc.Get("Source.NothingDeleted"));
         }
         dynamic? deleted = null;
+        var changed = new List<string>();
         try
         {
-            // Pass 1 (read only): every item must still be the archived email. One mismatch aborts before anything is deleted.
+            // Pass 1 (read only): every item must still be the archived email. One mismatch aborts before anything is deleted. One that was changed or moved since it was read is only left alone.
             foreach (var target in targets)
             {
-                dynamic check = _namespace!.GetItemFromID(target.EntryId, store.StoreId);
+                dynamic? check = OpenForDeleting(store, target.EntryId);
+                if (check is null) { changed.Add(target.EntryId); continue; }
                 try
                 {
                     AssertItemInStore((object)check, store);
-                    AssertItemMatches((object)check, target);
+                    if (IsUnchanged((object)check, target)) AssertItemMatches((object)check, target);
+                    else changed.Add(target.EntryId);
                 }
                 finally { Release(check); }
             }
 
             deleted = permanent ? st.GetDefaultFolder(OlFolderDeletedItems) : null;
-            foreach (var id in targets.Select(t => t.EntryId))
+            foreach (var target in targets.Where(t => !changed.Contains(t.EntryId)).ToList())
             {
-                dynamic item = _namespace!.GetItemFromID(id, store.StoreId);
+                dynamic? item = OpenForDeleting(store, target.EntryId);
+                if (item is null) { changed.Add(target.EntryId); continue; }
                 string? movedId = null;
                 try
                 {
                     // Second safety net: never delete anything that is not in the expected store. (Measured: Outlook itself already
                     // refuses a foreign EntryID in GetItemFromID(id, storeId) with "Das Element konnte nicht geöffnet werden" (L10N-DATA: Outlook's German error text).)
                     AssertItemInStore((object)item, store);
+                    // Once more, right before: deleting a whole batch takes a while, and the user goes on working.
+                    if (!IsUnchanged((object)item, target)) { changed.Add(target.EntryId); continue; }
                     if (permanent)
                     {
                         // Move to "Deleted Items" first, then delete that copy for good (below, with a fresh object).
@@ -552,7 +606,10 @@ internal sealed class OutlookComSession : IOutlookSession, IOutlookProfile
             if (deleted is not null) Release(deleted);
             Release(st);
         }
+        return (IReadOnlyList<string>)changed;
     });
+
+    private static bool IsUnchanged(object item, OutlookDeleteTarget target) => target.Stamp is { } stamp && stamp.IsStill(StampOf(item));
 
     /// <summary>
     /// Deletes an item that already sits in "Deleted Items" for good and verifies that it is gone. MEASURED with classic Outlook

@@ -193,6 +193,18 @@ Das unveränderte Original liegt im Mailgrove-Archiv und hängt dieser Mail als 
   <data name="Verify.Estimate" xml:space="preserve"><value>{0}: {1} Dateien, {2}. Gemessen {3:0.0} MB/s an {4} Daten. Eine Vollprüfung dauert etwa {5}.</value></data>
   <data name="Verify.Estimate.None" xml:space="preserve"><value>{0}: nichts zu messen.</value></data>
   <data name="Run.AlreadyRunningAny" xml:space="preserve"><value>Es läuft bereits ein Archivlauf, ein Nachfüllen oder ein Index-Neuaufbau.</value></data>
+  <data name="Run.ChangedArchived.One" xml:space="preserve"><value>{0:N0} Mail wurde in Outlook geändert, nachdem sie archiviert war. Die neue Fassung wurde vor dem Löschen archiviert. Die ältere bleibt auch im Archiv.</value></data>
+  <data name="Run.ChangedArchived.Other" xml:space="preserve"><value>{0:N0} Mails wurden in Outlook geändert, nachdem sie archiviert waren. Die neuen Fassungen wurden vor dem Löschen archiviert. Die älteren bleiben auch im Archiv.</value></data>
+  <data name="Run.NotReadBeforeDelete.One" xml:space="preserve"><value>{0:N0} Mail war vor dem Löschen nicht lesbar oder nicht mit der archivierten vergleichbar. Die Mail bleibt im Postfach. Der nächste Lauf, der löscht, versucht es wieder.</value></data>
+  <data name="Run.NotReadBeforeDelete.Other" xml:space="preserve"><value>{0:N0} Mails waren vor dem Löschen nicht lesbar oder nicht mit den archivierten vergleichbar. Diese Mails bleiben im Postfach. Der nächste Lauf, der löscht, versucht es wieder.</value></data>
+  <data name="Run.ChangedWhileDeleting.One" xml:space="preserve"><value>{0:N0} Mail wurde geändert, während Mailgrove damit gearbeitet hat. Die Mail bleibt im Postfach. Der nächste Lauf, der löscht, liest sie neu.</value></data>
+  <data name="Run.ChangedWhileDeleting.Other" xml:space="preserve"><value>{0:N0} Mails wurden geändert, während Mailgrove damit gearbeitet hat. Diese Mails bleiben im Postfach. Der nächste Lauf, der löscht, liest sie neu.</value></data>
+  <data name="Marks.Complete" xml:space="preserve"><value>Als erledigt gekennzeichnet</value></data>
+  <data name="Marks.CompleteOn" xml:space="preserve"><value>Erledigt am {0}</value></data>
+  <data name="Marks.Due" xml:space="preserve"><value>fällig am {0}</value></data>
+  <data name="Marks.Flag" xml:space="preserve"><value>Zur Nachverfolgung</value></data>
+  <data name="Cli2.PreviewCategories" xml:space="preserve"><value>Kategorien</value></data>
+  <data name="Cli2.PreviewFlag" xml:space="preserve"><value>Kennzeichnung</value></data>
   <data name="Run.DeleteAborted" xml:space="preserve"><value>Löschen abgebrochen: {0}</value></data>
   <data name="Run.DeleteBatchFailed" xml:space="preserve"><value>Löschen fehlgeschlagen (Stapel mit {0} Mails): {1}</value></data>
   <data name="Run.DeleteBatchesMore" xml:space="preserve"><value>… und {0} weitere Löschvorgänge sind fehlgeschlagen</value></data>
@@ -223,7 +235,8 @@ Das unveränderte Original liegt im Mailgrove-Archiv und hängt dieser Mail als 
   <data name="Source.FoldersUnreadable.Other" xml:space="preserve"><value>{0:N0} Outlook-Ordner ließen sich nicht lesen und wurden samt Unterordnern übersprungen: {1}</value></data>
   <data name="Source.ClassesLeftOut.One" xml:space="preserve"><value>{0:N0} Outlook-Element ist keine Nachricht und wurde nicht archiviert: {1}</value></data>
   <data name="Source.ClassesLeftOut.Other" xml:space="preserve"><value>{0:N0} Outlook-Elemente sind keine Nachrichten und wurden nicht archiviert: {1}</value></data>
-  <data name="Scheduler.AccessDenied" xml:space="preserve"><value>Windows hat den Zugriff auf die geplante Aufgabe „{0}“ verweigert. Die Aufgabe gehört wahrscheinlich einem anderen Benutzer oder wurde als Administrator angelegt. Entferne zuerst die alte Aufgabe in der Aufgabenplanung. Klicke dann in Mailgrove auf „Beheben“ oder führe aus: mailgrove schedule repair ({1})</value></data>
+  <data name="Scheduler.AccessDenied" xml:space="preserve"><value>Windows hat Mailgrove nicht erlaubt, die geplante Aufgabe „{0}“ anzulegen, und nennt keinen Grund. Mailgrove braucht dafür keine Administratorrechte; eine Richtlinie dieses PCs kann es verbieten. Klicke für einen neuen Versuch in Mailgrove auf „Beheben“ oder führe aus: mailgrove schedule repair ({1})</value></data>
+  <data name="Scheduler.AccessDeniedOldTask" xml:space="preserve"><value>Windows hat Mailgrove nicht erlaubt, die geplante Aufgabe „{0}“ zu ersetzen. Eine Aufgabe mit diesem Namen gibt es schon, und dein Konto darf sie nicht ändern, zum Beispiel weil sie als Administrator angelegt wurde. Entferne sie in der Aufgabenplanung. Klicke dann in Mailgrove auf „Beheben“ oder führe aus: mailgrove schedule repair ({1})</value></data>
   <data name="Source.RetryGaveUp.One" xml:space="preserve"><value>{0:N0} Outlook-Element ließ sich auch nach {1} Versuchen nicht lesen und wird nicht mehr erneut versucht: {2}</value></data>
   <data name="Source.RetryGaveUp.Other" xml:space="preserve"><value>{0:N0} Outlook-Elemente ließen sich auch nach {1} Versuchen nicht lesen und werden nicht mehr erneut versucht: {2}</value></data>
   <data name="Source.RetryNotFound.One" xml:space="preserve"><value>{0:N0} unlesbares Outlook-Element gibt es unter seiner ID nicht mehr, es wird nicht erneut versucht: {1}. Es wurde gelöscht oder verschoben. Falls du es verschoben hast, prüfe, ob es im Archiv ist.</value></data>

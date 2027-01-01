@@ -165,6 +165,44 @@ public sealed class LegacyRecheckEndTests
         using (var map = new SourceMap(b.Local, "many")) Assert.Equal(0, map.RecheckStuck);
     }
 
+    /// <summary>Whatever gives an email up says in the same moment when it is tried again: nobody else would ever look at it. A date that is there stays.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_is_given_up_has_a_date(bool inThePass)
+    {
+        using var dir = new TempDir();
+        using var map = new SourceMap(dir.Path, "a");
+        var next = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        for (var i = 1; i <= SourceMap.MaxRecheckAttempts; i++)
+        {
+            Assert.Null(map.RecheckNextAt);
+            if (inThePass) { map.NoteRecheckMet("F", "1", "sha"); map.FinishRechecks(_ => false, complete: true, canMove: false, next); }
+            else Assert.Equal(i == SourceMap.MaxRecheckAttempts, map.NoteRecheckFailed("F", "1", "sha", next));
+        }
+        Assert.Equal((1, next), (map.Rechecks.Unreadable, map.RecheckNextAt!.Value));
+        map.NoteRecheckFailed("F", "1", "sha", next.AddDays(7));
+        Assert.Equal(next, map.RecheckNextAt);
+    }
+
+    /// <summary>A map as 1.3.1 could leave it: given up, and no date. The next run tries again, and later runs do so once a week.</summary>
+    [Fact]
+    public async Task What_was_given_up_without_a_date_is_tried_again()
+    {
+        using var b = new LegacyBench();
+        await b.ManyAsync(3);
+        b.Prepare = s => s.OnOpen = id => { if (id == "x1") throw new IOException("cannot be read"); };
+        for (var i = 0; i < 4; i++) await b.RunAsync("many");
+        using (var map = new SourceMap(b.Local, "many"))
+        {
+            Assert.Equal(1, map.Rechecks.Unreadable);
+            map.RecheckNextAt = null;
+        }
+        b.Prepare = null;
+        await b.RunAsync("many");
+        await b.AssertHoldsAsync(b.Mailboxes["many"]);
+    }
+
     /// <summary>A trash that never opens: looked for in three runs, then once a week, and not for ever. When it opens in between, it is read.</summary>
     [Theory]
     [InlineData(false)]

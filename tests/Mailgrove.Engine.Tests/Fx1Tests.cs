@@ -29,8 +29,50 @@ public class Fx1EngineTests
 
         Assert.Equal(["1"], src.Deleted);
         Assert.Equal(1, report.Summary.Deleted);
-        Assert.Equal(2, f.Store.VerifyCalls);                    // the pass stops at the first unconfirmed batch
+        Assert.Equal(3, f.Store.VerifyCalls);                    // the third one is asked for as well: it could be only the second one that is not confirmed
         Assert.Contains(report.Summary.Errors, e => e.Contains("storage locations", StringComparison.Ordinal));
+    }
+
+    /// <summary>Nothing at all is confirmed for minutes: the pass stops, and does not wait for every batch. One that is confirmed in between starts the time again.</summary>
+    [Theory]
+    [InlineData(false, 3)]
+    [InlineData(true, 5)]
+    public async Task H1_AShareThatConfirmsNothingForMinutes_EndsTheDeletePass(bool secondIsConfirmed, int calls)
+    {
+        using var f = new Fixture();
+        var src = f.AddDeletable("a", Enumerable.Range(1, 20).Select(i => Item(i.ToString("00"), date: Ago(f, 10))).ToArray());
+        var account = Account("a", DeleteAfter(365));
+        await f.Runner().RunAsync([account]);
+        f.Clock.Advance(TimeSpan.FromDays(400));
+
+        f.Store.OnVerifyDurable = call =>
+        {
+            f.Clock.Advance(TimeSpan.FromMinutes(1));
+            f.Store.ShareUnreachableForVerify = !(secondIsConfirmed && call == 2);
+        };
+        var report = await f.Runner(new RunnerOptions { DeleteBatchSize = 1 }).RunAsync([account]);
+
+        Assert.Equal(calls, f.Store.VerifyCalls);
+        Assert.Equal(secondIsConfirmed ? 1 : 0, src.Deleted.Count);
+        Assert.True(report.Accounts.Single().DeletePassFailed);
+    }
+
+    /// <summary>Without reading again (IMAP): the emails that a location does not confirm stay, and the batches behind them are deleted.</summary>
+    [Fact]
+    public async Task H1_MailsThatAreNotConfirmed_DoNotStopTheBatchesBehindThem()
+    {
+        using var f = new Fixture();
+        var src = f.AddDeletable("a", Enumerable.Range(1, 9).Select(i => Item(i.ToString("00"), date: Ago(f, 10))).ToArray());
+        var account = Account("a", DeleteAfter(365));
+        await f.Runner().RunAsync([account]);
+        f.Clock.Advance(TimeSpan.FromDays(400));
+        string[] held = ["01", "02", "05"];
+        f.Store.NeverConfirms.UnionWith(f.Store.Journal.Where(e => held.Contains(e.Envelope?.SourceItemId)).Select(e => e.Sha256));
+
+        var report = await f.Runner(new RunnerOptions { DeleteBatchSize = 2 }).RunAsync([account]);
+
+        Assert.Equal(["03", "04", "06", "07", "08", "09"], src.Deleted.Order().ToArray());
+        Assert.Contains(report.Summary.Errors, e => e.Contains("not confirmed", StringComparison.Ordinal));
     }
 
     [Fact]

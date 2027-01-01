@@ -34,6 +34,9 @@ internal sealed class FakeTaskScheduler : IProcessRunner
             {
                 var xml = File.ReadAllText(arguments[Array.IndexOf(arguments.ToArray(), "/XML") + 1], Encoding.Unicode);
                 if (OtherFailure is not null) return Task.FromResult(new ProcessResult(1, OtherFailure));
+                // Like Windows for a user without administrator rights: a logon trigger without a user is one for every user of the PC.
+                if (System.Xml.Linq.XDocument.Parse(xml).Descendants().Any(e => e.Name.LocalName == "LogonTrigger" && e.Elements().All(c => c.Name.LocalName != "UserId")))
+                    return Task.FromResult(new ProcessResult(1, Denied));
                 if ((DenyCreateOverExisting && TaskXml is not null) || (DenyCreateWhen?.Invoke(xml) ?? false))
                     return Task.FromResult(new ProcessResult(1, Denied));
                 TaskXml = xml;
@@ -154,6 +157,36 @@ public class ScheduleGuardTests
 
         Assert.Equal(ScheduleRepairOutcome.Failed, result.Outcome);
         Assert.False(result.AccessDenied);
+    }
+
+    /// <summary>Windows says only "access denied". Without a task that is in the way, nobody knows why, and the message must not send the user to look for one.</summary>
+    [Theory]
+    [InlineData("en", false)]
+    [InlineData("en", true)]
+    [InlineData("de", false)]
+    [InlineData("de", true)]
+    public async Task Access_denied_names_an_old_task_only_when_there_is_one(string language, bool oldTask)
+    {
+        using var _ = Mailgrove.Localization.Loc.Scope(language);
+        var scheduler = new FakeTaskScheduler { TaskXml = oldTask ? TaskFor(OldAgent) : null, DenyCreateWhen = _ => true, DenyDelete = true };
+        var ex = await Assert.ThrowsAsync<SchedulerAccessDeniedException>(() => new SchedulerService(scheduler).InstallAsync(Hourly, Agent, default));
+        Assert.Contains("Zugriff verweigert", ex.Message);
+        Assert.Contains("mailgrove schedule repair", ex.Message);
+        foreach (var claim in language == "en" ? new[] { "already exists", "Remove it" } : ["gibt es schon", "Entferne"]) Assert.Equal(oldTask, ex.Message.Contains(claim));
+        Assert.DoesNotContain(language == "en" ? "another user" : "anderen Benutzer", ex.Message);
+    }
+
+    /// <summary>Somebody has switched the task off in Windows. The check at the start does not take that back; "schedule repair" was asked for.</summary>
+    [Fact]
+    public async Task A_task_that_is_disabled_in_windows_is_not_enabled_by_itself()
+    {
+        var off = TaskFor(OldAgent).Replace("<Enabled>true</Enabled>\r\n    <Hidden>", "<Enabled>false</Enabled>\r\n    <Hidden>");
+        Assert.True(ScheduleGuard.IsDisabled(off));
+        Assert.False(ScheduleGuard.IsDisabled(TaskFor(OldAgent)));
+        var (guard, scheduler) = Create(off);
+        Assert.Equal(ScheduleRepairOutcome.NotNeeded, (await guard.RepairAsync(Hourly, Agent, default, mayTakeOver: _ => true)).Outcome);
+        Assert.Equal(off, scheduler.TaskXml);
+        Assert.Equal(ScheduleRepairOutcome.Repaired, (await guard.RepairAsync(Hourly, Agent, default)).Outcome);
     }
 
     // ---- SchedulerService.InstallAsync: access denied ----------------------------------------------------

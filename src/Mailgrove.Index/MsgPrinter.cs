@@ -13,7 +13,7 @@ namespace Mailgrove.Index;
 /// <see cref="IgnoredNames"/>, each for a stated reason. A property that nobody has thought of therefore keeps two copies apart, and its name (never its
 /// value) says why (<see cref="ContentPrint.Properties"/>).
 /// </summary>
-internal static class MsgPrinter
+internal static partial class MsgPrinter
 {
     private const int RootHeader = 32, NestedHeader = 24, PartHeader = 8;
     private const int Text = 0x1000, Html = 0x1013, Rtf = 0x1009, Subject = 0x0037, MessageId = 0x1035, SentAt = 0x0039, DeliveredAt = 0x0E06, Flags = 0x0E07,
@@ -32,7 +32,7 @@ internal static class MsgPrinter
         // Ids of the copy, its store, its folder and its version there; row and attachment numbers; what the store computes (size, access rights).
         0x0FFF, 0x0FF9, 0x0FF6, 0x0FFB, 0x0FFA, 0x0E09, 0x65E0, 0x65E1, 0x65E2, 0x65E3, 0x300B, 0x0FF8, 0x0FFE, 0x340D, 0x0FF4, 0x0FF7, 0x0E08, 0x0E20, 0x0E21, 0x0E23, 0x0E27, 0x0E0A, 0x3000,
         // What the user did with it: icon (read, answered, forwarded), last action and its time. Outlook writes them into the item without touching what was sent or received, and an email that is
-        // answered and filed is still the same email. In an attached message they are as little a content. Flags and categories do count: the user has set them on purpose.
+        // answered and filed is still the same email. In an attached message they are as little a content. Flags and categories are taken out by TakeMarks.
         0x1080, 0x1081, 0x1082,
         // Whether blocked pictures are shown in this copy (block status). It stays when the item is moved or exported.
         0x1096,
@@ -42,6 +42,8 @@ internal static class MsgPrinter
         DeliveredAt, Headers, 0x003F, ReceivedByName, 0x0051, 0x0075, 0x0076, 0x5D07, 0x0043, 0x0044, 0x0052, 0x0077, 0x0078, 0x5D08,
         // Address book ids and search keys of people whose names and addresses are compared.
         0x0C19, 0x0C1D, 0x0041, 0x003B, 0x5FF7,
+        // The account of this profile that an answer is sent with. The sender of the email itself is compared (SenderIds).
+        0x0E28, 0x0E29,
     ];
 
     private static readonly HashSet<string> IgnoredNames = new(StringComparer.OrdinalIgnoreCase)
@@ -49,23 +51,31 @@ internal static class MsgPrinter
         // PSETID_Common: Outlook version that saved the copy last (number and text), and the account of the profile that fetched it.
         "{00062008-0000-0000-c000-000000000046}/0x8552", "{00062008-0000-0000-c000-000000000046}/0x8554",
         "{00062008-0000-0000-c000-000000000046}/0x8580", "{00062008-0000-0000-c000-000000000046}/0x8581",
+        // A random id that is another one in every file, also of the same email. Nothing a reader or the sender sees. Only this name in this set.
+        "{00062008-0000-0000-c000-000000000046}/InTransitMessageCorrelator",
+        // Differs between two copies of one email with the same content. What it is for is not documented; it looks like the account or the server that the copy came from.
+        "{00062014-0000-0000-c000-000000000046}/0x8F01",
+        // How the windows of Outlook behave when the item is opened, moved or deleted (side effects).
+        "{00062008-0000-0000-c000-000000000046}/0x8510",
+        // All of them in an attached message too: it was in a mailbox itself before it was attached, and it is shown there as little as in the email around it.
     };
 
     public static ContentPrint Print(Stream raw)
     {
         using var root = RootStorage.Open(raw, StorageModeFlags.LeaveOpen);
-        var message = Describe(root, RootHeader, NamedProperties.Read(root));
-        if (!message.HasSender) return ContentPrint.Unreadable("noSender");
-        if (!message.HasDate) return ContentPrint.Unreadable("noDate");
+        var message = Describe(root, RootHeader, NamedProperties.Read(root), attached: false);
+        if (!message.HasSender) message.Parts.Problem = "noSender";
+        else if (!message.HasDate) message.Parts.Problem = "noDate";
         return message.Parts.ToPrint(MessageFormat.Msg);
     }
 
     // ------------------------------------------------------------------ message, recipients, attachments
 
-    private static (ContentPrinter.Parts Parts, bool HasSender, bool HasDate) Describe(Storage storage, int header, NamedProperties names)
+    private static (ContentPrinter.Parts Parts, bool HasSender, bool HasDate) Describe(Storage storage, int header, NamedProperties names, bool attached)
     {
         var p = new ContentPrinter.Parts();
         var (values, unlisted) = Values(storage, header, names);
+        Normalize(values);
         string? Take(int id) => values.Remove(id, out var v) ? Key(v) : null;
         string? TakeHash(int id) => values.Remove(id, out var v) ? v.Hash : null;
 
@@ -75,6 +85,7 @@ internal static class MsgPrinter
         ContentPrinter.Append(p.Date, sent ?? received);
         var sender = SenderIds.Select(id => values.Remove(id, out var v) ? v : null).ToList();
         foreach (var s in sender) ContentPrinter.Append(p.Sender, s is null ? null : Key(s, trim: true));
+        var subject = values.GetValueOrDefault(Subject)?.AsText();
         ContentPrinter.Append(p.Subject, Take(Subject));
 
         // Received by somebody, or written here and sent. The read mark and the like are not content.
@@ -85,6 +96,11 @@ internal static class MsgPrinter
         ContentPrinter.Append(p.Delivery, values.Remove(Flags, out var flags) && flags.Small is { Length: 4 } f ? (BinaryPrimitives.ReadInt32LittleEndian(f) & unsentOrFromMe).ToString() : null);
         foreach (var (name, value) in HeaderLines(headers).Where(h => h.Name.Equals("List-Id", StringComparison.OrdinalIgnoreCase))) ContentPrinter.Append(p.Delivery, value);
         foreach (var (name, value) in HeaderLines(headers).Where(h => ContentPrinter.IsResentField(h.Name))) p.AddField(name, value);   // everything else the sender set is a property
+        // The flag of the sender. In the properties it looks like one of the user, so here is the only proof of it.
+        foreach (var (name, value) in HeaderLines(headers).Where(h => h.Name.Equals("X-Message-Flag", StringComparison.OrdinalIgnoreCase) || h.Name.Equals("Reply-By", StringComparison.OrdinalIgnoreCase))) p.AddField(name, value);
+        // An attached message is content of the one it is in: nobody marks it there, and there is no place to note it.
+        if (!attached) p.Marks = TakeMarks(values, values.GetValueOrDefault(MessageClass)?.AsText(), subject);
+        if (!attached) p.DeliveredTo = DeliveryHeaders.Read(HeaderLines(headers));
         ContentPrinter.Append(p.Delivery, Take(MessageClass));
 
         // Only looked at; they say nothing about the content.
@@ -118,7 +134,7 @@ internal static class MsgPrinter
             {
                 var part = storage.OpenStorage(entry.Name);
                 var (a, more) = Values(part, PartHeader, names);
-                var content = Content(part, a, names);
+                var content = Content(part, a, names, p);
                 p.Attachments.Add(Fields(a, AttachmentIds, trim: false) + content);
                 Other("attachment ", a.Values.Concat(more));
             }
@@ -129,15 +145,21 @@ internal static class MsgPrinter
         return (p, sender.Any(s => s is not null && (s.AsText() is not { } name || !string.IsNullOrWhiteSpace(name))), sent is not null || received is not null);
     }
 
-    private static string Content(Storage attachment, Dictionary<int, Value> values, NamedProperties names)
+    private static string Content(Storage attachment, Dictionary<int, Value> values, NamedProperties names, ContentPrinter.Parts parent)
     {
         values.Remove(AttachData, out var data);
         if (data is { Type: not 0x000D }) return data.Hash;
-        if (!attachment.TryOpenStorage("__substg1.0_3701000D", out var inner) || inner is null) throw new ContentPrinter.UnreadableException("attachmentWithoutContent");   // only a link, for example
+        if (!attachment.TryOpenStorage("__substg1.0_3701000D", out var inner) || inner is null)
+        {
+            parent.Problem ??= "attachmentWithoutContent";                      // only a link, for example
+            return "nothing";
+        }
         if (inner.ContainsEntry("__properties_version1.0"))
         {
             // An attached message, by the same rule. It may lack a sender or a date (a draft).
-            return "message|" + Describe(inner, NestedHeader, names).Parts.ToPrint(MessageFormat.Msg).Hash;
+            var message = Describe(inner, NestedHeader, names, attached: true).Parts;
+            parent.Problem ??= message.Problem;
+            return "message|" + message.ToPrint(MessageFormat.Msg).Hash;
         }
         return "object|" + Everything(inner);                                    // an OLE object: all its streams
     }
@@ -154,7 +176,7 @@ internal static class MsgPrinter
     }
 
     /// <summary>The headers of the delivery, unfolded.</summary>
-    private static IEnumerable<(string Name, string Value)> HeaderLines(string? headers) =>
+    internal static IEnumerable<(string Name, string Value)> HeaderLines(string? headers) =>
         (headers ?? "").Replace("\r\n", "\n").Replace("\n ", " ").Replace("\n\t", " ").Split('\n').Select(l => (Line: l, At: l.IndexOf(':'))).Where(l => l.At > 0)
             .Select(l => (l.Line[..l.At].Trim(), ContentPrinter.Collapse(l.Line[(l.At + 1)..])));
 
@@ -163,6 +185,9 @@ internal static class MsgPrinter
     /// <param name="Small">The bytes of a value up to 1 MB; larger ones are only hashed.</param>
     private sealed record Value(int Id, int Type, string Name, string Hash, byte[]? Small)
     {
+        /// <summary>The single texts of a value with several, as long as none of them is too long to keep.</summary>
+        public IReadOnlyList<string>? Texts { get; init; }
+
         public bool IsUnicode => Type == 0x001F;
 
         public string? AsText() => Type switch
@@ -247,13 +272,17 @@ internal static class MsgPrinter
         {
             // Several values: one stream each, and one with the sizes, which has reserved bytes too.
             var sb = new StringBuilder();
+            var texts = (type & 0x0FFF) == 0x001F ? new List<string>() : null;
             for (var i = 0; storage.TryOpenStream($"{tag}-{i:X8}", out var one) && one is not null; i++)
             {
                 listed.Add($"{tag}-{i:X8}");
-                ContentPrinter.Append(sb, HashOf(one));
+                if (one.Length > SmallLimit) { texts = null; ContentPrinter.Append(sb, HashOf(one)); continue; }
+                var single = Make(id, 0x001F, name, ReadAll(one));
+                if (single.AsText() is { } text) texts?.Add(text); else texts = null;
+                ContentPrinter.Append(sb, single.Hash);
             }
             if (sb.Length == 0 && size > 0) throw new ContentPrinter.UnreadableException("damaged");
-            return new Value(id, type, name, ContentPrinter.Hash(sb.ToString()), null);
+            return new Value(id, type, name, ContentPrinter.Hash(sb.ToString()), null) { Texts = texts };
         }
         if (!storage.TryOpenStream(tag, out var stream) || stream is null)
         {

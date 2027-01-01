@@ -72,8 +72,8 @@ public sealed class SystemProcessRunner : IProcessRunner
 public sealed record SchedulerTaskInfo(bool Exists, string? Xml);
 
 /// <summary>
-/// Windows refused to create or replace the task (access denied): it exists and belongs to another user or was created elevated, or the
-/// task folder is not writable. The message says what to do. The task that was there before is left as it was.
+/// Windows refused to create or replace the task (access denied). It does not say why. Only when a task with this name was found, the message names it as the reason.
+/// The task that was there before is left as it was.
 /// </summary>
 public sealed class SchedulerAccessDeniedException : InvalidOperationException
 {
@@ -98,7 +98,24 @@ public sealed class SchedulerService
     /// Overlapping runs are prevented by the run lock (and MultipleInstancesPolicy IgnoreNew); runs closer than
     /// <see cref="ScheduleSettings.EffectiveMinGap"/> are skipped by the agent.
     /// </summary>
-    public static string BuildTaskXml(ScheduleSettings schedule, string agentExePath)
+    public static string BuildTaskXml(ScheduleSettings schedule, string agentExePath) => BuildTaskXml(schedule, agentExePath, OwnSid());
+
+    /// <summary>
+    /// The user this process runs as, for the logon trigger. The SID and not DOMAIN\name: it stays when the account is renamed, every account has one (local, domain, Entra), and Windows need not look a
+    /// name up, which can fail without a connection to the domain. It is also what Windows writes for the user of a task itself.
+    /// </summary>
+    private static string? OwnSid()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        using var user = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return user.User?.Value;
+    }
+
+    /// <param name="userSid">
+    /// Whose logon starts a run. A logon trigger without a user is one for every user of the PC: only an administrator may create it, and Windows then refuses the whole task. So without a known user
+    /// there is no logon trigger. The time, daily and idle triggers have no user in the schema. The principal needs none either: schtasks enters the user who creates the task.
+    /// </param>
+    internal static string BuildTaskXml(ScheduleSettings schedule, string agentExePath, string? userSid)
     {
         var triggers = new XElement(Ns + "Triggers");
         if (schedule.Mode == ScheduleMode.Hourly)
@@ -115,9 +132,10 @@ public sealed class SchedulerService
                 new XElement(Ns + "Enabled", "true"),
                 new XElement(Ns + "ScheduleByDay", new XElement(Ns + "DaysInterval", 1))));
         }
-        if (schedule.RunAtLogon)
+        if (schedule.RunAtLogon && userSid is not null)
             triggers.Add(new XElement(Ns + "LogonTrigger",
                 new XElement(Ns + "Enabled", "true"),
+                new XElement(Ns + "UserId", userSid),   // the schema wants it here: after the common elements, before Delay
                 new XElement(Ns + "Delay", "PT5M")));
         if (schedule.RunOnIdle && schedule.Mode == ScheduleMode.Daily)
             triggers.Add(new XElement(Ns + "IdleTrigger", new XElement(Ns + "Enabled", "true")));
@@ -192,14 +210,14 @@ public sealed class SchedulerService
         if (!mayDelete || !IsAccessDenied(create)) throw CreateFailed(create);
 
         var old = await QueryAsync(ct);
-        if (old.Xml is not { } oldXml || !CanBePutBack(oldXml)) throw CreateFailed(create);
+        if (old.Xml is not { } oldXml || !CanBePutBack(oldXml)) throw CreateFailed(create, old.Exists);
         ct.ThrowIfCancellationRequested();
 
         // From here on the PC may be without its task: finish or put the old one back, whatever the caller does meanwhile.
         try
         {
             var delete = await LimitedAsync(limit => _runner.RunAsync("schtasks.exe", ["/Delete", "/TN", TaskName, "/F"], limit));
-            if (delete.ExitCode != 0) throw CreateFailed(create);   // the old task is untouched; the first answer is the reason
+            if (delete.ExitCode != 0) throw CreateFailed(create, oldTask: true);   // the old task is untouched; the first answer is the reason
         }
         catch (TimeoutException) { /* it may be deleted or not: creating it settles both */ }
 
@@ -257,9 +275,10 @@ public sealed class SchedulerService
     internal static bool IsAccessDenied(ProcessResult result) =>
         result.ExitCode != 0 && AccessDeniedTexts.Any(t => result.Output.Contains(t, StringComparison.OrdinalIgnoreCase));
 
-    private static InvalidOperationException CreateFailed(ProcessResult result) =>
+    /// <param name="oldTask">A task with this name was found, and it is still there.</param>
+    private static InvalidOperationException CreateFailed(ProcessResult result, bool oldTask = false) =>
         IsAccessDenied(result)
-            ? new SchedulerAccessDeniedException(Loc.Format("Scheduler.AccessDenied", TaskName, result.Output.Trim()))
+            ? new SchedulerAccessDeniedException(Loc.Format(oldTask ? "Scheduler.AccessDeniedOldTask" : "Scheduler.AccessDenied", TaskName, result.Output.Trim()))
             : new InvalidOperationException($"schtasks /Create failed (exit {result.ExitCode}): {result.Output.Trim()}");
 
     /// <summary>True if the task existed and was removed.</summary>

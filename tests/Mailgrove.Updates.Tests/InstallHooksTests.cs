@@ -245,6 +245,19 @@ public sealed class InstallHooksTests : IDisposable
         Assert.DoesNotContain(scheduler.Calls, c => c.Args[0] == "/Delete");
     }
 
+    /// <summary>The task was switched off in Windows: the update leaves it so. A missing one is created.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_update_creates_a_missing_task_and_leaves_a_disabled_one_alone(bool disabled)
+    {
+        var layout = Layout();
+        var off = SchedulerService.BuildTaskXml(new ScheduleSettings(), layout.AgentExe).Replace("<Enabled>true</Enabled>\r\n    <Hidden>", "<Enabled>false</Enabled>\r\n    <Hidden>");
+        var scheduler = new FakeRunner { Answer = (_, args) => args[0] == "/Query" ? disabled ? new ProcessResult(0, off) : new ProcessResult(1, "") : new ProcessResult(0, "") };
+        await new InstallHooks(_reg.Root, scheduler, _stopper, layout, () => new ScheduleSettings(), () => false, () => { }, _log.Add).AfterInstallOrUpdateAsync("1.3.2");
+        Assert.Equal(disabled ? 0 : 1, scheduler.Calls.Count(c => c.Args[0] == "/Create"));
+    }
+
     [Fact]
     public async Task Settings_that_cannot_be_read_never_touch_the_scheduled_task()
     {
