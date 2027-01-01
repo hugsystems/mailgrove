@@ -31,10 +31,12 @@ public interface IArchiveStore : IAsyncDisposable
     Task<string?> GetArchiveIdAsync(CancellationToken ct);
     Task<Stream> OpenAsync(string sha256, CancellationToken ct);
     /// <summary>
-    /// Records a further place of a message the archive holds under other bytes (journal event Located, written with the next flush). The default
-    /// is for stores without a journal.
+    /// Records a further place of a message the archive holds under other bytes (journal event Located, written with the next flush), with a note about the marks in this place (null: none). Without a
+    /// default: a store that wraps another one and does not pass the marks on would lose them, and nobody would notice.
     /// </summary>
-    Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => Task.CompletedTask;
+    Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct);
+    /// <summary>The same without a note.</summary>
+    Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => LocateAsync(sha256, envelope, null, ct);
     Task TombstoneAsync(string sha256, string reason, CancellationToken ct);
     IAsyncEnumerable<JournalEvent> ReadJournalAsync(CancellationToken ct);
     Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct);
@@ -119,6 +121,22 @@ public interface IDeletableSource
     /// is only unique per folder). permanent = false moves to the trash folder, true removes them for good.
     /// </summary>
     Task DeleteAsync(IReadOnlyList<MessageEnvelope> items, bool permanent, CancellationToken ct);
+}
+
+/// <summary>
+/// Optional for <see cref="IDeletableSource"/>: a source whose items can change after they were read (Outlook). It deletes only what was read through it before, and only while the item is
+/// still as it was then.
+/// </summary>
+public interface IChangingSource
+{
+    /// <summary>Throws what <see cref="IDeletableSource.DeleteAsync"/> would throw for every item, when nothing can be deleted here at all. Asked before many items are read for nothing.</summary>
+    Task EnsureDeletableAsync(CancellationToken ct);
+    /// <summary>One item as it is now, to read it once more after the enumeration is over. Null: it is no longer in this folder.</summary>
+    Task<SourceMessage?> FindAsync(MessageEnvelope item, CancellationToken ct);
+    /// <summary>Is there an item with this id, in whatever folder? False only when the source says so; null: it cannot say.</summary>
+    Task<bool?> ExistsAsync(string sourceItemId, CancellationToken ct);
+    /// <summary>The items that the last call of <see cref="IDeletableSource.DeleteAsync"/> has left alone: changed since they were read, or not provably unchanged.</summary>
+    IReadOnlySet<string> LeftAlone { get; }
 }
 
 /// <summary>Opens an archived message in the installed mail client (classic Outlook) for reply/forward.</summary>

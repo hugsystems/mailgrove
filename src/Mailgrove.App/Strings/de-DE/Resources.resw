@@ -405,6 +405,10 @@ Details stehen im Protokoll.</value></data>
   <data name="Reading.ShowFailed" xml:space="preserve"><value>Die Mail ließ sich nicht anzeigen: {0}</value></data>
   <data name="Reading.WebViewFailed" xml:space="preserve"><value>WebView2 ließ sich nicht starten: {0}</value></data>
   <data name="Reading.TextOnlyNotice" xml:space="preserve"><value>Mailgrove kann Mails nicht formatiert anzeigen, weil die Microsoft-Edge-WebView2-Runtime fehlt oder nicht startet. Hier siehst du den reinen Text. Installiere die Runtime von microsoft.com/edge/webview2, dann erscheinen Formatierung und Bilder.</value></data>
+  <data name="Reading_Categories.Text" xml:space="preserve"><value>Kategorien</value></data>
+  <data name="Reading_CategoriesValue.AutomationProperties.Name" xml:space="preserve"><value>Kategorien</value></data>
+  <data name="Reading_Flag.Text" xml:space="preserve"><value>Kennzeichnung</value></data>
+  <data name="Reading_FlagValue.AutomationProperties.Name" xml:space="preserve"><value>Kennzeichnung</value></data>
   <data name="Reading_Date.Text" xml:space="preserve"><value>Datum</value></data>
   <data name="Reading_DateValue.AutomationProperties.Name" xml:space="preserve"><value>Datum</value></data>
   <data name="Reading_ExportAsFile.Label" xml:space="preserve"><value>Als Datei exportieren</value></data>

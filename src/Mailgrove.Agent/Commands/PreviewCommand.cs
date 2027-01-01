@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Mailgrove.Agent.Cli;
+using Mailgrove.Contracts;
 using Mailgrove.Localization;
 
 namespace Mailgrove.Agent.Commands;
@@ -17,12 +18,13 @@ public sealed class PreviewCliCommand : CliCommand
     {
         var cmd = ctx.Invocation.ToParsed("preview");
         var root = ctx.Root;
+        ISearchIndex OpenIndex() => root.CreateIndex(ctx.Settings);
         if (ctx.Json)
-            return await JsonCommands.PreviewAsync(cmd, () => root.CreateStore(ctx.Settings), root.CreateParser, () => root.AnyStorageReachable(ctx.Settings), ctx.Out, ctx.Ct);
+            return await JsonCommands.PreviewAsync(cmd, () => root.CreateStore(ctx.Settings), root.CreateParser, () => root.AnyStorageReachable(ctx.Settings), ctx.Out, ctx.Ct, OpenIndex);
 
         using var buffer = new StringWriter();
         var exit = await JsonCommands.PreviewAsync(cmd with { Options = new Dictionary<string, string?>(cmd.Options, StringComparer.OrdinalIgnoreCase) { ["text-only"] = null } },
-            () => root.CreateStore(ctx.Settings), root.CreateParser, () => root.AnyStorageReachable(ctx.Settings), buffer, ctx.Ct);
+            () => root.CreateStore(ctx.Settings), root.CreateParser, () => root.AnyStorageReachable(ctx.Settings), buffer, ctx.Ct, OpenIndex);
         using var doc = JsonDocument.Parse(buffer.ToString());
         var json = doc.RootElement;
         if (exit != 0)
@@ -35,6 +37,11 @@ public sealed class PreviewCliCommand : CliCommand
         ctx.Out.WriteLine($"{Loc.Get("Cli2.PreviewTo")}: {Get("to")}");
         ctx.Out.WriteLine($"{Loc.Get("Cli2.PreviewDate")}: {Get("date")}");
         ctx.Out.WriteLine($"{Loc.Get("Cli2.PreviewSubject")}: {Get("subject")}");
+        if (json.TryGetProperty("marks", out var m) && m.ValueKind == JsonValueKind.Object && MailMarks.FromJson(m.GetRawText()) is { } marks)
+        {
+            if (MarksText.Flag(marks) is { Length: > 0 } flag) ctx.Out.WriteLine($"{Loc.Get("Cli2.PreviewFlag")}: {flag}");
+            if (marks.Categories.Count > 0) ctx.Out.WriteLine($"{Loc.Get("Cli2.PreviewCategories")}: {string.Join(", ", marks.Categories)}");
+        }
         foreach (var a in json.GetProperty("attachments").EnumerateArray()) ctx.Out.WriteLine($"{Loc.Get("Cli2.PreviewAttachment")}: {a.GetProperty("name").GetString()} ({a.GetProperty("size").GetInt64()} B)");
         ctx.Out.WriteLine();
         ctx.Out.WriteLine(Get("text"));

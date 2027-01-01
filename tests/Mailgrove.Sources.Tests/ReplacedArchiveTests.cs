@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Mailgrove.Composition;
 using Mailgrove.Contracts;
 using Mailgrove.Engine;
 using Mailgrove.Engine.InMemory;
@@ -12,7 +13,7 @@ namespace Mailgrove.Sources.Tests;
 /// <summary>
 /// The archive in the storage location is another one than before: replaced by an empty folder, or restored from an older state. What the local
 /// index, the source map and the cursor say about it is out of date. Everything the source still has must end up in the archive that is there now,
-/// once, and an outage must never be taken for a replaced archive. Real pack store and runner; Outlook exports are never byte-identical.
+/// once, and an outage must never be taken for a replaced archive. The store of the agent and the real runner; Outlook exports are never byte-identical.
 /// </summary>
 public sealed class ReplacedArchiveTests : IDisposable
 {
@@ -46,9 +47,10 @@ public sealed class ReplacedArchiveTests : IDisposable
         Retention = new RetentionSettings { DeleteFromSourceAfterArchive = delete, DeleteOlderThanDays = 30 },
     };
 
-    private IArchiveStore NewStore(params string[] folders) => folders.Length == 1
-        ? new PackArchiveStore(folders[0], Local, 1 << 30, "PC")
-        : new ReplicatedArchiveStore(folders.Select((f, i) => new StoreTarget("s" + i, "s" + i, f, true)).ToList(), Local, 1 << 30, "PC");
+    private IArchiveStore NewStore(params string[] folders) => RealBackend.CreateStore(new AppSettings
+    {
+        LocalDataDir = Local, Storages = folders.Select((f, i) => new StorageTarget { Id = "s" + i, DisplayName = "s" + i, Kind = StorageKind.LocalFolder, Path = f }).ToList(),
+    });
 
     /// <summary>One run with a store of its own, like one start of the agent.</summary>
     private async Task<AccountRunResult> RunAsync(IArchiveStore store, bool delete = false)
@@ -142,8 +144,9 @@ public sealed class ReplacedArchiveTests : IDisposable
         Assert.Null(ArchiveChangeNotice.Read(Local));
 
         // Not even when this PC has forgotten what the archive holds: without the location nobody can say what is missing.
+        // (The store alone: for a folder on this PC that it has never seen, the agent would make a new one.)
         Directory.Delete(Path.Combine(Local, "state"), true);
-        await RunAsync(NewStore(First));
+        await RunAsync(new PackArchiveStore(First, Local, 1 << 30, "PC"));
         Assert.Empty(_exported);
 
         Directory.Move(First + "-away", First);
@@ -264,12 +267,12 @@ public sealed class ReplacedArchiveTests : IDisposable
 
         AccountRunResult locked;
         using (Locked(Journals(Second)[1])) locked = await RunAsync(NewStore(Second), delete: true);
-        Assert.Empty(_exported);
         using (var map = new SourceMap(Local, "acc")) Assert.Equal(4, map.ReadHashes().Sum(p => p.Count));
+        Assert.Equal(2, _exported.Count);                                      // the two that the readable file vouches for are read before deleting, the others are not
         Assert.True(locked.Deleted <= 2, "deleted " + locked.Deleted);         // only what the readable file vouches for
 
         await RunAsync(NewStore(Second), delete: true);
-        Assert.Empty(_exported);
+        Assert.Equal(All.Order(), _exported.Order());                          // every one read once before deleting, and not stored again
         await AssertEachOnceAsync(Second, All);
     }
 

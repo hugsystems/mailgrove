@@ -38,7 +38,10 @@ internal sealed class LegacyBench : IDisposable
 
     public async Task<T> WithRunnerAsync<T>(Func<ArchiveRunner, Task<T>> work)
     {
-        await using var store = OpenStore();
+        // What the agent opens, with the wrapper around the store.
+        var settings = new AppSettings { LocalDataDir = Local, PackTargetBytes = 1 << 20, Storages = [new StorageTarget { Id = "one", DisplayName = "one", Kind = StorageKind.LocalFolder, Path = Dir.Combine("one") }] };
+        await using var store = Mailgrove.Composition.RealBackend.CreateReplicatedStore(settings, new Dictionary<string, (string, string)>().AsCredentialStore(), _ => { });
+        store.Inner.StoreAt(0).LossRecheckDelay = TimeSpan.FromMilliseconds(20);
         using var index = new SqliteSearchIndex(Path.Combine(Local, "index.db"));
         return await work(new ArchiveRunner(store, index, new MessageParser(), new DelegateMailSourceFactory(a =>
         {
@@ -275,7 +278,8 @@ public sealed class LegacyUpgradeTests
             Assert.True(runs < 12, "does not end");
             var r = await b.RunAsync(account, deleteAfterDays: deleting ? 30 : null);
             Assert.DoesNotContain(r.Errors, e => !RunNotice.IsNotice(e));
-            Assert.True(b.Source.Opened.Count <= 1, string.Join(' ', b.Source.Opened));
+            // (In Outlook every email is read before it is deleted; that is not what the limit is about.)
+            Assert.True(b.Source.Opened.Count - (account == "ol" ? b.Source.Deleted.Count : 0) <= 1, string.Join(' ', b.Source.Opened));
             added += r.Added;
             last = b.Source.Opened.Count == 0;
             await b.AssertHoldsAsync(before.Where(i => !b.Mailboxes[account].Contains(i)));

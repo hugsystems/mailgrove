@@ -5,16 +5,42 @@ using Mailgrove.Contracts;
 namespace Mailgrove.Engine.InMemory;
 
 /// <summary>Trivial in-memory <see cref="ISearchIndex"/> (substring AND search) for tests and as placeholder.</summary>
-public sealed class InMemorySearchIndex : ISearchIndex
+public sealed class InMemorySearchIndex : ISearchIndex, IMarksIndex, IDuplicateLookup
 {
     private sealed class Entry(ArchivedMessage message, string text)
     {
         public ArchivedMessage Message { get; } = message;
         public string Text { get; } = text;
         public Dictionary<string, MessageEnvelope> Locations { get; } = new();
+        public Dictionary<string, MailMarks> Marks { get; } = new();
+        public HashSet<(string AccountId, string Address)> Deliveries { get; } = [];
+        public void Deliver(MessageEnvelope e) { foreach (var a in e.DeliveredTo ?? []) Deliveries.Add((e.AccountId, a)); }
     }
 
     private readonly object _gate = new();
+
+    /// <summary>true: finds messages with the same Message-ID, or the same second and subject, like the real index. false: it cannot say anything about that.</summary>
+    public bool FindsSimilar { get; init; }
+
+    private static string Bare(string? id) => (id ?? "").Trim().Trim('<', '>').Trim();
+
+    public Task<IReadOnlyList<string>> FindSimilarAsync(string? messageId, DateTimeOffset? date, string subject, long size, CancellationToken ct)
+    {
+        if (!FindsSimilar) return Task.FromResult<IReadOnlyList<string>>([]);
+        lock (_gate)
+            return Task.FromResult<IReadOnlyList<string>>(_entries.Values.Select(e => e.Message).Where(m => Bare(m.Envelope.MessageIdHeader) == Bare(messageId)
+                && (Bare(messageId).Length > 0 || m.Envelope.Date?.ToUnixTimeSeconds() == date?.ToUnixTimeSeconds() && m.Envelope.Subject == subject)).Select(m => m.Sha256).ToList());
+    }
+
+    public Task<string?> GetItemIdAsync(string sha256, string accountId, string folderPath, CancellationToken ct)
+    {
+        lock (_gate) return Task.FromResult(FindsSimilar && _entries.TryGetValue(sha256, out var e) && e.Locations.TryGetValue(accountId + "|" + folderPath, out var at) ? at.SourceItemId : null);
+    }
+
+    public Task<bool> IsLocatedInAsync(string sha256, string accountId, CancellationToken ct)
+    {
+        lock (_gate) return Task.FromResult(!FindsSimilar || _entries.TryGetValue(sha256, out var e) && e.Locations.Values.Any(l => l.AccountId == accountId));
+    }
     private readonly Dictionary<string, Entry> _entries = new();
 
     public int Count { get { lock (_gate) return _entries.Count; } }
@@ -34,8 +60,13 @@ public sealed class InMemorySearchIndex : ISearchIndex
             {
                 var entry = new Entry(d.Message, d.BodyText + " " + d.AttachmentNamesAndText);
                 entry.Locations[Key(d.Message.Envelope)] = d.Message.Envelope;
+                entry.Deliver(d.Message.Envelope);
                 if (_entries.TryGetValue(d.Message.Sha256, out var old))
+                {
                     foreach (var (k, v) in old.Locations) entry.Locations.TryAdd(k, v);
+                    foreach (var (k, v) in old.Marks) entry.Marks.TryAdd(k, v);
+                    entry.Deliveries.UnionWith(old.Deliveries);
+                }
                 _entries[d.Message.Sha256] = entry;
             }
         return Task.CompletedTask;
@@ -46,10 +77,29 @@ public sealed class InMemorySearchIndex : ISearchIndex
         lock (_gate)
         {
             // Contract: no-op when the hash is not indexed.
-            if (_entries.TryGetValue(sha256, out var entry))
-                entry.Locations[Key(envelope)] = envelope;
+            if (!_entries.TryGetValue(sha256, out var entry)) return Task.CompletedTask;
+            entry.Locations[Key(envelope)] = envelope;
+            entry.Deliver(envelope);
         }
         return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<string>> GetDeliveredToAsync(string sha256, string accountId, CancellationToken ct)
+    {
+        lock (_gate) return Task.FromResult<IReadOnlyList<string>>(_entries.TryGetValue(sha256, out var e) ? e.Deliveries.Where(d => d.AccountId == accountId).Select(d => d.Address).ToList() : []);
+    }
+
+    public Task SetMarksAsync(string sha256, string accountId, string folderPath, MailMarks marks, CancellationToken ct)
+    {
+        lock (_gate) if (_entries.TryGetValue(sha256, out var entry)) entry.Marks[accountId + "|" + folderPath] = marks;
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<PlacedMarks>> GetMarksAsync(string sha256, CancellationToken ct)
+    {
+        lock (_gate)
+            return Task.FromResult<IReadOnlyList<PlacedMarks>>(!_entries.TryGetValue(sha256, out var entry) ? []
+                : entry.Locations.Select(l => new PlacedMarks(l.Value.AccountId, l.Value.FolderPath, entry.Marks.GetValueOrDefault(l.Key))).ToList());
     }
 
     public Task RemoveAsync(string sha256, CancellationToken ct)

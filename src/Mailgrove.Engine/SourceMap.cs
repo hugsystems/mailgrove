@@ -42,6 +42,7 @@ public sealed class SourceMap : IDisposable
     private readonly SqliteConnection _connection;
     private readonly SqliteCommand _get;
     private SqliteCommand? _find, _page, _old;
+    private bool _shaIndex;
     // An entry is proven when "proof" names its hash. Version 1.3.0 does not know the column and does not touch it when it writes another hash.
     private const string Proven = "(proof IS NOT NULL AND proof = substr(sha, 1, 16))";
 
@@ -259,6 +260,40 @@ public sealed class SourceMap : IDisposable
         }
         tx.Commit();
         return Task.CompletedTask;
+    }
+
+    /// <summary>These are in the mailbox after all (they were left alone when the others were deleted).</summary>
+    public void MarkPresent(IEnumerable<(string Folder, string ItemId)> items)
+    {
+        using var tx = _connection.BeginTransaction();
+        using var cmd = _connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "DELETE FROM gone WHERE folder = $f AND item_id = $i";
+        var (f, i) = (cmd.Parameters.Add("$f", SqliteType.Text), cmd.Parameters.Add("$i", SqliteType.Text));
+        foreach (var (folder, id) in items) { (f.Value, i.Value) = (folder, id); cmd.ExecuteNonQuery(); }
+        tx.Commit();
+    }
+
+    /// <summary>The other items that are archived under this hash, by their id. <c>Deleted</c>: Mailgrove has deleted it itself.</summary>
+    public IReadOnlyList<(string ItemId, bool Deleted)> OtherItemsOf(string sha256, string itemId)
+    {
+        using var cmd = _connection.CreateCommand();
+        if (!_shaIndex)
+        {
+            // Only here and only now: most mailboxes never ask this, and the index makes every later write of the map slower.
+            cmd.CommandText = "CREATE INDEX IF NOT EXISTS map_sha ON map (sha)";
+            cmd.ExecuteNonQuery();
+            _shaIndex = true;
+        }
+        cmd.CommandText = """
+            SELECT m.item_id, MAX(EXISTS (SELECT 1 FROM gone g WHERE g.folder = m.folder AND g.item_id = m.item_id)) FROM map m WHERE m.sha = $s AND m.item_id <> $i GROUP BY m.item_id ORDER BY 2 DESC
+            """;
+        cmd.Parameters.AddWithValue("$s", sha256);
+        cmd.Parameters.AddWithValue("$i", itemId);
+        using var r = cmd.ExecuteReader();
+        var list = new List<(string, bool)>();
+        while (r.Read()) list.Add((r.GetString(0), r.GetInt64(1) != 0));
+        return list;
     }
 
     /// <summary>
@@ -674,19 +709,31 @@ public sealed class SourceMap : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>The item could not be read again. At the limit it is given up: true.</summary>
-    public bool NoteRecheckFailed(string folder, string itemId, string? sha)
+    /// <summary>
+    /// Something is given up for now, and <see cref="RecheckNextAt"/> says when it is tried again: in the same transaction, because without a date nobody would ever look at it again. A date that is there stays.
+    /// </summary>
+    private const string SetRetryDate =
+        "INSERT OR IGNORE INTO meta (key, value) SELECT 'recheckNextAt', $next WHERE EXISTS (SELECT 1 FROM recheck WHERE state = 'unreadable');";
+
+    /// <summary>The item could not be read again. At the limit it is given up until <paramref name="retryAt"/>: true.</summary>
+    public bool NoteRecheckFailed(string folder, string itemId, string? sha, DateTimeOffset retryAt)
     {
+        using var tx = _connection.BeginTransaction();
         using var cmd = _connection.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = $"""
             INSERT INTO recheck (folder, item_id, sha, attempts, state, seen) VALUES ($f, $i, $s, 1, 'open', 2)
             ON CONFLICT (folder, item_id) DO UPDATE SET attempts = attempts + 1, seen = 2, state = CASE WHEN attempts + 1 >= {MaxRecheckAttempts} THEN 'unreadable' ELSE state END;
+            {SetRetryDate}
             SELECT state = 'unreadable' FROM recheck WHERE folder = $f AND item_id = $i;
             """;
         cmd.Parameters.AddWithValue("$f", folder);
         cmd.Parameters.AddWithValue("$i", itemId);
         cmd.Parameters.AddWithValue("$s", sha ?? "");
-        return Convert.ToInt64(cmd.ExecuteScalar()) != 0;
+        cmd.Parameters.AddWithValue("$next", retryAt.ToUnixTimeSeconds().ToString());
+        var givenUp = Convert.ToInt64(cmd.ExecuteScalar()) != 0;
+        tx.Commit();
+        return givenUp;
     }
 
     /// <summary>Reading this item again was given up for now, or it was read and is known (<see cref="SettleWithoutEntry"/>).</summary>
@@ -748,7 +795,8 @@ public sealed class SourceMap : IDisposable
     /// <paramref name="canMove"/>: an item keeps its id when it is moved, so two complete passes in a row must have missed it.
     /// Everything else that is still open has used up one attempt, whatever the reason was, so there is a last pass for every entry. Returns how many are open for the next one.
     /// </summary>
-    public long FinishRechecks(Func<string, bool> isLeftOut, bool complete, bool canMove)
+    /// <param name="retryAt">When something is given up now: when it is tried again.</param>
+    public long FinishRechecks(Func<string, bool> isLeftOut, bool complete, bool canMove, DateTimeOffset retryAt)
     {
         SetFolders("open", isLeftOut, "leftOut");
         using var tx = _connection.BeginTransaction();
@@ -760,7 +808,8 @@ public sealed class SourceMap : IDisposable
             UPDATE recheck SET attempts = attempts + 1, state = CASE WHEN attempts + 1 >= {MaxRecheckAttempts} THEN 'unreadable' ELSE state END WHERE state = 'open' AND seen IN (0, 1, -2);
             UPDATE recheck SET seen = CASE seen WHEN -3 THEN -2 ELSE 0 END WHERE state = 'open';
             DELETE FROM meta WHERE key = 'recheckIncomplete';
-            """ + NextPass;
+            """ + SetRetryDate + NextPass;
+        cmd.Parameters.AddWithValue("$next", retryAt.ToUnixTimeSeconds().ToString());
         cmd.ExecuteNonQuery();
         tx.Commit();
         return Number("SELECT COUNT(*) FROM recheck WHERE state = 'open'");

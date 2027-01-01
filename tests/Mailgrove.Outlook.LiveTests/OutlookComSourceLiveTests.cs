@@ -281,6 +281,7 @@ public sealed class OutlookComSourceLiveTests(StoreFixture fx, ITestOutputHelper
         var all = await ReadAll(source, null);
         var victims = all.Select(i => i.Envelope).Where(e => e.FolderPath == folder && e.Subject is "Soft S1" or "Soft S2").ToList();
         Assert.Equal(2, victims.Count);
+        await ReadForDeletingAsync(source);
 
         await ((IDeletableSource)source).DeleteAsync(victims, permanent: false, CancellationToken.None);
 
@@ -300,11 +301,20 @@ public sealed class OutlookComSourceLiveTests(StoreFixture fx, ITestOutputHelper
         var all = await ReadAll(source, null);
         var victims = all.Select(i => i.Envelope).Where(e => e.FolderPath == folder && e.Subject is "Hart H1" or "Hart H3").ToList();
         Assert.Equal(2, victims.Count);
+        await ReadForDeletingAsync(source);
 
         await ((IDeletableSource)source).DeleteAsync(victims, permanent: true, CancellationToken.None);
 
         var after = fx.Store.Snapshot();
         AssertDeleteResult(before, after, removedFrom: folder, subjects: ["Hart H1", "Hart H3"], expectedNowIn: null);
+    }
+
+    /// <summary>Since 1.3.2 the source deletes only what it has read, and not what was saved in the last two seconds before that.</summary>
+    private static async Task ReadForDeletingAsync(OutlookComMailSource source)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        await foreach (var m in source.EnumerateAsync(null, new SourceFilter(), CancellationToken.None))
+            await (await m.OpenContent(CancellationToken.None)).DisposeAsync();
     }
 
     private static void AssertDeleteResult(List<StoredItem> before, List<StoredItem> after, string removedFrom, string[] subjects, string? expectedNowIn)

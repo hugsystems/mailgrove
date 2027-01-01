@@ -10,7 +10,7 @@ namespace Mailgrove.Engine.Tests;
 /// A mailbox with folders that are read in a fixed order, each with a mark of its own like the real sources: an item is only handed out when its number is above the mark of its folder. An Outlook item
 /// keeps its number when it is moved, so a folder whose mark is past it does not hand it out any more. Its id stays too, or it is a new one, as in a PST file (<see cref="Row.NewIds"/>).
 /// </summary>
-internal sealed class FolderSource(string accountId, SourceKind kind, List<FolderSource.Row> rows, string[] order) : IMailSource, IDeletableSource, ISourceCoverage
+internal sealed class FolderSource(string accountId, SourceKind kind, List<FolderSource.Row> rows, string[] order) : IMailSource, IDeletableSource, IChangingSource, ISourceCoverage
 {
     public sealed class Row(string id, string folder, int number, BenchMail mail)
     {
@@ -81,6 +81,12 @@ internal sealed class FolderSource(string accountId, SourceKind kind, List<Folde
             return Task.FromResult<Stream>(new MemoryStream(row.Msg?.Invoke(export) ?? mail.Bytes(export)));
         }, FromTrash: row.Folder == "Trash", isRetry);
     }
+
+    public Task EnsureDeletableAsync(CancellationToken ct) => Task.CompletedTask;
+    public IReadOnlySet<string> LeftAlone => new HashSet<string>();
+    public Task<SourceMessage?> FindAsync(MessageEnvelope item, CancellationToken ct) =>
+        Task.FromResult(rows.FirstOrDefault(r => r.Id == item.SourceItemId && r.Folder == item.FolderPath) is { } row ? MessageOf(row, isRetry: false) : null);
+    public Task<bool?> ExistsAsync(string id, CancellationToken ct) => Task.FromResult<bool?>(rows.Any(r => r.Id == id));
 
     public async Task DeleteAsync(IReadOnlyList<MessageEnvelope> items, bool permanent, CancellationToken ct)
     {

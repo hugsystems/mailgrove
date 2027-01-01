@@ -193,6 +193,18 @@ The unchanged original is in the Mailgrove archive and attached to this email.</
   <data name="Verify.Estimate" xml:space="preserve"><value>{0}: {1} files, {2}. Measured {3:0.0} MB/s on {4} of data. A full check takes about {5}.</value></data>
   <data name="Verify.Estimate.None" xml:space="preserve"><value>{0}: nothing to measure.</value></data>
   <data name="Run.AlreadyRunningAny" xml:space="preserve"><value>An archive run, a refill or an index rebuild is already in progress.</value></data>
+  <data name="Run.ChangedArchived.One" xml:space="preserve"><value>{0:N0} email was changed in Outlook after it was archived. The new version was archived before anything was deleted. The older one stays in the archive too.</value></data>
+  <data name="Run.ChangedArchived.Other" xml:space="preserve"><value>{0:N0} emails were changed in Outlook after they were archived. The new versions were archived before anything was deleted. The older ones stay in the archive too.</value></data>
+  <data name="Run.NotReadBeforeDelete.One" xml:space="preserve"><value>{0:N0} email could not be read before deleting, or not compared with the archived one. It stays in the mailbox. The next run that deletes tries again.</value></data>
+  <data name="Run.NotReadBeforeDelete.Other" xml:space="preserve"><value>{0:N0} emails could not be read before deleting, or not compared with the archived ones. They stay in the mailbox. The next run that deletes tries again.</value></data>
+  <data name="Run.ChangedWhileDeleting.One" xml:space="preserve"><value>{0:N0} email was changed while Mailgrove was working with it. It stays in the mailbox. The next run that deletes reads it again.</value></data>
+  <data name="Run.ChangedWhileDeleting.Other" xml:space="preserve"><value>{0:N0} emails were changed while Mailgrove was working with them. They stay in the mailbox. The next run that deletes reads them again.</value></data>
+  <data name="Marks.Complete" xml:space="preserve"><value>Marked complete</value></data>
+  <data name="Marks.CompleteOn" xml:space="preserve"><value>Completed on {0}</value></data>
+  <data name="Marks.Due" xml:space="preserve"><value>due {0}</value></data>
+  <data name="Marks.Flag" xml:space="preserve"><value>Follow up</value></data>
+  <data name="Cli2.PreviewCategories" xml:space="preserve"><value>Categories</value></data>
+  <data name="Cli2.PreviewFlag" xml:space="preserve"><value>Flag</value></data>
   <data name="Run.DeleteAborted" xml:space="preserve"><value>Deleting stopped: {0}</value></data>
   <data name="Run.DeleteBatchFailed" xml:space="preserve"><value>Deleting failed (batch of {0} emails): {1}</value></data>
   <data name="Run.DeleteBatchesMore" xml:space="preserve"><value>... and {0} more delete batches failed</value></data>
@@ -223,7 +235,8 @@ The unchanged original is in the Mailgrove archive and attached to this email.</
   <data name="Source.FoldersUnreadable.Other" xml:space="preserve"><value>{0:N0} Outlook folders could not be read and were skipped with their subfolders: {1}</value></data>
   <data name="Source.ClassesLeftOut.One" xml:space="preserve"><value>{0:N0} Outlook item is not a message and was not archived: {1}</value></data>
   <data name="Source.ClassesLeftOut.Other" xml:space="preserve"><value>{0:N0} Outlook items are not messages and were not archived: {1}</value></data>
-  <data name="Scheduler.AccessDenied" xml:space="preserve"><value>Windows refused access to the scheduled task "{0}". It probably belongs to another user or was created as administrator. First remove the old task in Task Scheduler, then click Fix in Mailgrove or run: mailgrove schedule repair ({1})</value></data>
+  <data name="Scheduler.AccessDenied" xml:space="preserve"><value>Windows did not allow Mailgrove to create the scheduled task "{0}" and gives no reason. Mailgrove needs no administrator rights for it; a policy of this PC can forbid it. To try again, click Fix in Mailgrove or run: mailgrove schedule repair ({1})</value></data>
+  <data name="Scheduler.AccessDeniedOldTask" xml:space="preserve"><value>Windows did not allow Mailgrove to replace the scheduled task "{0}". A task with this name already exists, and your account may not change it, for example because it was created as administrator. Remove it in Task Scheduler, then click Fix in Mailgrove or run: mailgrove schedule repair ({1})</value></data>
   <data name="Source.RetryGaveUp.One" xml:space="preserve"><value>{0:N0} Outlook item still could not be read after {1} attempts and is not retried any more: {2}</value></data>
   <data name="Source.RetryGaveUp.Other" xml:space="preserve"><value>{0:N0} Outlook items still could not be read after {1} attempts and are not retried any more: {2}</value></data>
   <data name="Source.RetryNotFound.One" xml:space="preserve"><value>{0:N0} unreadable Outlook item no longer exists under its ID and is not retried any more: {1}. It was deleted or moved. If it was moved, check whether it is in the archive.</value></data>

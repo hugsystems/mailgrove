@@ -142,7 +142,7 @@ public sealed class MessageParser : IMessageParser, IAttachmentTextSource, IMess
             MessageIdHeader = msg.MessageId,
             HasAttachments = attachments.Any(a => !a.IsInline),
         };
-        return new Core(new ParsedMessage { Envelope = env, TextBody = text ?? "", HtmlBody = html, Attachments = attachments }, inline);
+        return new Core(new ParsedMessage { Envelope = env, TextBody = text ?? "", HtmlBody = html, Attachments = attachments, DeliveredTo = ContentPrinter.DeliveredTo(msg) }, inline);
     }
 
     /// <summary>
@@ -389,7 +389,10 @@ public sealed class MessageParser : IMessageParser, IAttachmentTextSource, IMess
                 MessageIdHeader = msg.Headers?.MessageId,
                 HasAttachments = attachments.Any(x => !x.IsInline),
             };
-            return new Core(new ParsedMessage { Envelope = env, TextBody = text ?? "", HtmlBody = html, Attachments = attachments }, inline);
+            return new Core(new ParsedMessage
+            {
+                Envelope = env, TextBody = text ?? "", HtmlBody = html, Attachments = attachments, DeliveredTo = DeliveryHeaders.Read(MsgPrinter.HeaderLines(msg.TransportMessageHeaders)),
+            }, inline);
         }
         finally { buffered?.Dispose(); }
     }

@@ -14,7 +14,7 @@ namespace Mailgrove.Index;
 /// Notes: a message has one "primary" location (the first one added, kept in <c>messages</c>) plus any number of
 /// rows in <c>locations</c>. Hits report the primary envelope; account/folder filters match any location.
 /// </summary>
-public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFeatures, IIndexRecovery, IDuplicateLookup
+public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFeatures, IIndexRecovery, IDuplicateLookup, IMarksIndex
 {
     private const int SchemaVersion = 1;
     /// <summary>Upper bound on indexed body characters per message (keeps the index small for mail with huge text parts).</summary>
@@ -180,6 +180,20 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
                 source INTEGER NOT NULL,
                 source_item_id TEXT NOT NULL,
                 PRIMARY KEY (msg_id, account_id, folder_path)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS marks (
+                msg_id INTEGER NOT NULL,
+                account_id TEXT NOT NULL,
+                folder_path TEXT NOT NULL,
+                marks TEXT NOT NULL,
+                PRIMARY KEY (msg_id, account_id, folder_path)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS deliveries (
+                msg_id INTEGER NOT NULL,
+                account_id TEXT NOT NULL,
+                folder_path TEXT NOT NULL,
+                address TEXT NOT NULL COLLATE NOCASE,
+                PRIMARY KEY (msg_id, account_id, folder_path, address)
             ) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS ix_locations_folder ON locations(account_id, folder_path);
             CREATE INDEX IF NOT EXISTS ix_locations_folder_nc ON locations(account_id, folder_path COLLATE NOCASE);
@@ -356,7 +370,9 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
                     fId.Value = id;
                     fS.Value = e.Subject ?? "";
                     fF.Value = e.From ?? "";
-                    fT.Value = cc.Length == 0 ? to : to + "\n" + cc;
+                    AddDeliveries(c, tx, id, e);
+                    // The addresses it was delivered to are found like recipients: those in its file, and those that were noted for copies of it.
+                    fT.Value = WithAddresses(cc.Length == 0 ? to : to + "\n" + cc, doc.DeliveredTo.Concat(existingId is null && e.DeliveredTo is null ? [] : DeliveriesOf(c, tx, id)));
                     fB.Value = body;
                     fA.Value = doc.AttachmentNamesAndText ?? "";
                     insFts.ExecuteNonQuery();
@@ -397,7 +413,9 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
             try
             {
                 using var c = Open();
+                using var tx = c.BeginTransaction();
                 using var cmd = c.CreateCommand();
+                cmd.Transaction = tx;
                 cmd.CommandText = """
                     INSERT OR IGNORE INTO locations(msg_id, account_id, folder_path, source, source_item_id)
                     SELECT id, $acc, $folder, $src, $item FROM messages WHERE sha256 = $sha
@@ -408,8 +426,77 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
                 cmd.Parameters.AddWithValue("$src", (int)envelope.Source);
                 cmd.Parameters.AddWithValue("$item", envelope.SourceItemId);
                 cmd.ExecuteNonQuery();
+                if (envelope.DeliveredTo is not null)
+                {
+                    using var find = c.CreateCommand();
+                    find.Transaction = tx;
+                    find.CommandText = "SELECT id FROM messages WHERE sha256 = $sha";
+                    find.Parameters.AddWithValue("$sha", sha256);
+                    if (find.ExecuteScalar() is long id)
+                    {
+                        AddDeliveries(c, tx, id, envelope);
+                        find.CommandText = "SELECT to_addr FROM fts WHERE rowid = $id";
+                        find.Parameters.AddWithValue("$id", id);
+                        if (find.ExecuteScalar() is string text && WithAddresses(text, envelope.DeliveredTo) is var more && more != text)
+                            Run(c, tx, "UPDATE fts SET to_addr = $to WHERE rowid = $id", ("$to", more), ("$id", id));
+                    }
+                }
+                tx.Commit();
             }
             finally { _writeLock.Release(); }
+        }, ct);
+    }
+
+    /// <summary>The addresses that were noted for a place. They add up: a further line about the place takes none away.</summary>
+    private static void AddDeliveries(SqliteConnection c, SqliteTransaction tx, long id, MessageEnvelope e)
+    {
+        foreach (var address in e.DeliveredTo ?? [])
+            Run(c, tx, "INSERT OR IGNORE INTO deliveries(msg_id, account_id, folder_path, address) VALUES ($id, $acc, $folder, $address)", ("$id", id), ("$acc", e.AccountId), ("$folder", e.FolderPath), ("$address", address));
+    }
+
+    private static List<string> DeliveriesOf(SqliteConnection c, SqliteTransaction tx, long id)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT DISTINCT address FROM deliveries WHERE msg_id = $id ORDER BY 1";
+        cmd.Parameters.AddWithValue("$id", id);
+        using var r = cmd.ExecuteReader();
+        var list = new List<string>();
+        while (r.Read()) list.Add(r.GetString(0));
+        return list;
+    }
+
+    /// <summary>The text of the recipients with these addresses, one per line behind it. One that it names already as a whole is found as it is.</summary>
+    private static string WithAddresses(string text, IEnumerable<string> addresses)
+    {
+        foreach (var address in addresses)
+            if (!Names(text, address)) text = text.Length == 0 ? address : text + "\n" + address;
+        return text;
+
+        static bool Names(string text, string address)
+        {
+            for (var at = 0; (at = text.IndexOf(address, at, StringComparison.OrdinalIgnoreCase)) >= 0; at++)
+                if ((at == 0 || !char.IsLetterOrDigit(text[at - 1])) && (at + address.Length == text.Length || !char.IsLetterOrDigit(text[at + address.Length]))) return true;
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<string>> GetDeliveredToAsync(string sha256, string accountId, CancellationToken ct)
+    {
+        ThrowIfDisposed();
+        ct.ThrowIfCancellationRequested();
+        return Task.Run<IReadOnlyList<string>>(() =>
+        {
+            using var c = Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT DISTINCT address FROM deliveries WHERE msg_id = (SELECT id FROM messages WHERE sha256 = $sha) AND account_id = $acc ORDER BY 1";
+            cmd.Parameters.AddWithValue("$sha", sha256);
+            cmd.Parameters.AddWithValue("$acc", accountId);
+            using var r = cmd.ExecuteReader();
+            var list = new List<string>();
+            while (r.Read()) list.Add(r.GetString(0));
+            return list;
         }, ct);
     }
 
@@ -426,6 +513,8 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
                 using var tx = c.BeginTransaction();
                 Run(c, tx, "DELETE FROM fts WHERE rowid = (SELECT id FROM messages WHERE sha256 = $sha)", ("$sha", sha256));
                 Run(c, tx, "DELETE FROM locations WHERE msg_id = (SELECT id FROM messages WHERE sha256 = $sha)", ("$sha", sha256));
+                Run(c, tx, "DELETE FROM deliveries WHERE msg_id = (SELECT id FROM messages WHERE sha256 = $sha)", ("$sha", sha256));
+                Run(c, tx, "DELETE FROM marks WHERE msg_id = (SELECT id FROM messages WHERE sha256 = $sha)", ("$sha", sha256));
                 Run(c, tx, "DELETE FROM messages WHERE sha256 = $sha", ("$sha", sha256));
                 tx.Commit();
             }
@@ -443,7 +532,7 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
             try
             {
                 using var c = Open();
-                Exec(c, "DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS locations; DROP TABLE IF EXISTS messages; DROP TABLE IF EXISTS meta;");
+                Exec(c, "DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS locations; DROP TABLE IF EXISTS marks; DROP TABLE IF EXISTS deliveries; DROP TABLE IF EXISTS messages; DROP TABLE IF EXISTS meta;");
                 CreateSchema(c);
                 Exec(c, $"INSERT OR IGNORE INTO meta(key, value) VALUES ('{AttachmentTextKey}', 1)");   // rebuilt with attachment text
                 Exec(c, "PRAGMA wal_checkpoint(TRUNCATE)");
@@ -537,6 +626,47 @@ public sealed class SqliteSearchIndex : ISearchIndex, IAccountGrouping, IIndexFe
             cmd.Parameters.AddWithValue("$sha", sha256);
             cmd.Parameters.AddWithValue("$acc", accountId);
             return cmd.ExecuteScalar() != null;
+        }, ct);
+    }
+
+    /// <inheritdoc />
+    public Task SetMarksAsync(string sha256, string accountId, string folderPath, MailMarks marks, CancellationToken ct)
+    {
+        ThrowIfDisposed();
+        ct.ThrowIfCancellationRequested();
+        return Task.Run(async () =>
+        {
+            await _writeLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                using var c = Open();
+                using var tx = c.BeginTransaction();
+                Run(c, tx, "INSERT OR REPLACE INTO marks(msg_id, account_id, folder_path, marks) SELECT id, $acc, $folder, $marks FROM messages WHERE sha256 = $sha",
+                    ("$sha", sha256), ("$acc", accountId), ("$folder", folderPath), ("$marks", marks.ToJson()));
+                tx.Commit();
+            }
+            finally { _writeLock.Release(); }
+        }, ct);
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<PlacedMarks>> GetMarksAsync(string sha256, CancellationToken ct)
+    {
+        ThrowIfDisposed();
+        ct.ThrowIfCancellationRequested();
+        return Task.Run<IReadOnlyList<PlacedMarks>>(() =>
+        {
+            using var c = Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                SELECT l.account_id, l.folder_path, k.marks FROM messages m JOIN locations l ON l.msg_id = m.id
+                LEFT JOIN marks k ON k.msg_id = l.msg_id AND k.account_id = l.account_id AND k.folder_path = l.folder_path WHERE m.sha256 = $sha ORDER BY 1, 2
+                """;
+            cmd.Parameters.AddWithValue("$sha", sha256);
+            using var r = cmd.ExecuteReader();
+            var list = new List<PlacedMarks>();
+            while (r.Read()) list.Add(new PlacedMarks(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : MailMarks.FromJson(r.GetString(2))));
+            return list;
         }, ct);
     }
 

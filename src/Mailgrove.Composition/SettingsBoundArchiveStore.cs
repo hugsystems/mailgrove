@@ -44,7 +44,7 @@ public sealed class SettingsBoundArchiveStore(Func<AppSettings> settings) : IArc
     public Task<IReadOnlySet<string>> VerifyDurableOnShareAsync(IReadOnlyList<string> sha256, CancellationToken ct) => Store().VerifyDurableOnShareAsync(sha256, ct);
     public Task<string?> GetArchiveIdAsync(CancellationToken ct) => Store().GetArchiveIdAsync(ct);
     public Task<Stream> OpenAsync(string sha256, CancellationToken ct) => Store().OpenAsync(sha256, ct);
-    public Task LocateAsync(string sha256, MessageEnvelope envelope, CancellationToken ct) => Store().LocateAsync(sha256, envelope, ct);
+    public Task LocateAsync(string sha256, MessageEnvelope envelope, MailMarks? marks, CancellationToken ct) => Store().LocateAsync(sha256, envelope, marks, ct);
     public Task TombstoneAsync(string sha256, string reason, CancellationToken ct) => Store().TombstoneAsync(sha256, reason, ct);
     public IAsyncEnumerable<JournalEvent> ReadJournalAsync(CancellationToken ct) => Store().ReadJournalAsync(ct);
     public Task<VerifyReport> VerifyAsync(bool deep, CancellationToken ct) => Store().VerifyAsync(deep, ct);

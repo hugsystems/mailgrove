@@ -171,6 +171,39 @@ internal sealed class RunDedup : IDisposable
         }
     }
 
+    /// <summary>What a second look at an item says about the copy that the archive holds of it. <see cref="Unknown"/>: one of the two cannot be read now, or not completely.</summary>
+    public enum SameItem { Unchanged, Changed, Unknown }
+
+    public bool CanCompare => _comparer is not null;
+
+    /// <summary>
+    /// Is this item, which is archived under <paramref name="sha"/>, still what it was? Not whether the archive holds the message under another hash. The stream is left at position 0.
+    /// </summary>
+    public async Task<(SameItem Verdict, string Sha256)> CompareItemAsync(Stream content, MessageEnvelope envelope, string sha, CancellationToken ct)
+    {
+        sha = _db.SurvivorOf(sha) ?? sha;
+        content.Position = 0;
+        var print = _comparer!.Print(content, envelope.Format);
+        content.Position = 0;
+        _last = (envelope, print);
+        if (print.Hash.Length == 0 || await PrintOfAsync(sha, envelope.Format, ct) is not { } archived) return (SameItem.Unknown, sha);
+        return (print.IsSameAs(archived) || print.IsUnchangedFrom(archived) ? SameItem.Unchanged : SameItem.Changed, sha);
+    }
+
+    /// <summary>The archived copy can be read now, or its fingerprint is known already.</summary>
+    public async Task<bool> CanReadArchivedAsync(string sha, MessageFormat format, CancellationToken ct) => await PrintOfAsync(_db.SurvivorOf(sha) ?? sha, format, ct) is not null;
+
+    /// <summary>The marks in the archived file. Null: not known now.</summary>
+    public async Task<MailMarks?> MarksInFileAsync(string sha, MessageFormat format, CancellationToken ct) =>
+        await PrintOfAsync(sha, format, ct) is { } print ? print.Marks ?? MailMarks.None : null;
+
+    /// <summary>The marks of the item that is being archived. Null: it was not compared, because the archive has its very bytes.</summary>
+    public MailMarks? MarksOf(MessageEnvelope envelope) => _last is { } last && ReferenceEquals(last.Envelope, envelope) ? last.Print.Marks ?? MailMarks.None : null;
+
+    /// <summary>The addresses this item was delivered to that the archived file does not name. Null: none, or the item was not compared, because the archive has its very bytes. When the file cannot be read now, all of them.</summary>
+    public async Task<IReadOnlyList<string>?> FurtherAddressesAsync(string sha, MessageEnvelope envelope, CancellationToken ct) =>
+        _last is { Print.DeliveredTo: { Count: > 0 } here } last && ReferenceEquals(last.Envelope, envelope) ? DeliveryAddresses.Without(here, (await PrintOfAsync(sha, envelope.Format, ct))?.DeliveredTo) : null;
+
     /// <summary>The message is already shown under this account (or the index cannot say).</summary>
     public async Task<bool> IsShownInAsync(string sha, string accountId, CancellationToken ct) =>
         _comparer is null || _index is not IDuplicateLookup lookup || await lookup.IsLocatedInAsync(sha, accountId, ct);

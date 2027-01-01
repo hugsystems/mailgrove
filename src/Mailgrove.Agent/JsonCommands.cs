@@ -227,7 +227,7 @@ public static class JsonCommands
     /// attachment list. Nothing is written to disk. Errors like <c>extract</c> (not-found 1, share-unreachable 4, usage 2).
     /// </summary>
     public static async Task<int> PreviewAsync(ParsedCommand cmd, Func<IArchiveStore> openStore, Func<IMessageParser> createParser,
-        Func<bool> shareReachable, TextWriter output, CancellationToken ct)
+        Func<bool> shareReachable, TextWriter output, CancellationToken ct, Func<ISearchIndex>? openIndex = null)
     {
         var sha = (cmd.Positional ?? "").Trim().ToLowerInvariant();
         if (!Sha256Pattern.IsMatch(sha)) return Fail(output, Codes.Usage, Loc.Get("Cli.BadSha"), 2);
@@ -243,6 +243,7 @@ public static class JsonCommands
             }
             var format = raw.Length >= OleMagic.Length && raw.AsSpan(0, OleMagic.Length).SequenceEqual(OleMagic) ? MessageFormat.Msg : MessageFormat.Eml;
             var parser = createParser();
+            var marks = await ShownMarks.ReadAsync(sha, () => new MemoryStream(raw, false), format, parser, openIndex, ct).ConfigureAwait(false);
             var parsed = parser.Parse(new MemoryStream(raw, false), format);
             var rendered = cmd.Flag("text-only") ? new RenderedHtml("", 0) : parser.RenderSafeHtml(new MemoryStream(raw, false), format, allowRemoteContent: false);
 
@@ -269,6 +270,8 @@ public static class JsonCommands
                 htmlOmitted = htmlCut,
                 blockedRemote = rendered.BlockedRemoteCount,
                 attachments = parsed.Attachments.Select(a => new { name = a.FileName, contentType = a.ContentType, size = a.Size, inline = a.IsInline }).ToList(),
+                marks = marks.IsEmpty ? null : new { flag = marks.Flag, text = marks.Text, start = marks.Start, due = marks.Due, completedAt = marks.CompletedAt, categories = marks.Categories,
+                    otherFlags = (marks.OtherFlags ?? []).Select(f => new { flag = f.Flag, text = f.Text, start = f.Start, due = f.Due, completedAt = f.CompletedAt }).ToList(), seenAt = marks.SeenAt },
             }, Json));
             return 0;
         }

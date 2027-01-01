@@ -77,6 +77,29 @@ public class SchedulerTests
         Assert.Equal("false", doc.Root.Element(T + "Settings")!.Element(T + "StartWhenAvailable")!.Value);
     }
 
+    /// <summary>
+    /// A logon trigger without a user is one for every user of the PC, which only an administrator may create. The user is named by the SID: it stays when the account is renamed, and Windows does not have to
+    /// look up a name (domain and Entra accounts without a connection).
+    /// </summary>
+    [Theory]
+    [InlineData(ScheduleMode.Hourly)]
+    [InlineData(ScheduleMode.Daily)]
+    public void Xml_LogonTrigger_IsForTheOwnUserOnly(ScheduleMode mode)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var trigger = Build(new ScheduleSettings { Mode = mode }).Root!.Element(T + "Triggers")!.Element(T + "LogonTrigger")!;
+        Assert.Equal(["Enabled", "UserId", "Delay"], trigger.Elements().Select(e => e.Name.LocalName));
+        Assert.Equal(System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, trigger.Element(T + "UserId")!.Value);
+    }
+
+    /// <summary>Without a known user the rest of the schedule still works: a trigger that Windows refuses would take all of it along.</summary>
+    [Fact]
+    public void Xml_WithoutAKnownUser_HasNoLogonTrigger()
+    {
+        var triggers = XDocument.Parse(SchedulerService.BuildTaskXml(new ScheduleSettings(), Exe, userSid: null)).Root!.Element(T + "Triggers")!;
+        Assert.Equal(["TimeTrigger"], triggers.Elements().Select(e => e.Name.LocalName));
+    }
+
     [Fact]
     public void Xml_EscapesSpecialCharactersInPath()
     {

@@ -28,6 +28,11 @@ public sealed record MessageEnvelope
     public string? MessageIdHeader { get; init; }
     public bool HasAttachments { get; init; }
     public long? Size { get; init; }
+    /// <summary>
+    /// Only in a located event: the addresses this copy was delivered to (X-Original-To, Delivered-To, X-Envelope-To) that the archived file does not name. The copy itself is not stored, so they stand
+    /// nowhere else. Null: none. Software before 1.3.2 ignores the field.
+    /// </summary>
+    public IReadOnlyList<string>? DeliveredTo { get; init; }
 }
 
 /// <summary>
@@ -57,6 +62,8 @@ public sealed record JournalEvent
     public string? Reason { get; init; }                    // Tombstoned: why (user delete, retention)
     /// <summary>GoBD mode: SHA-256 (hex) of the previous journal line. Absent in archives written without GoBD mode; readers ignore it.</summary>
     public string? Prev { get; init; }
+    /// <summary>Located: what the user has marked the email with in this place (<see cref="MailMarks"/>). Software before 1.3.2 ignores the field.</summary>
+    public MailMarks? Marks { get; init; }
 }
 
 public sealed record VerifyReport(int PacksChecked, int MessagesChecked, IReadOnlyList<string> Problems)
@@ -71,11 +78,17 @@ public sealed record ParsedMessage
     public string TextBody { get; init; } = "";
     public string? HtmlBody { get; init; }
     public IReadOnlyList<ParsedAttachment> Attachments { get; init; } = [];
+    /// <summary>The addresses that the headers say it was delivered to (X-Original-To, Delivered-To, X-Envelope-To). Often an alias or a list that To does not name.</summary>
+    public IReadOnlyList<string> DeliveredTo { get; init; } = [];
 }
 
 public sealed record ParsedAttachment(string FileName, string ContentType, long Size, string? ContentId, bool IsInline);
 
-public sealed record IndexDocument(ArchivedMessage Message, string BodyText, string AttachmentNamesAndText);
+public sealed record IndexDocument(ArchivedMessage Message, string BodyText, string AttachmentNamesAndText)
+{
+    /// <summary>See <see cref="ParsedMessage.DeliveredTo"/>. Found like a recipient.</summary>
+    public IReadOnlyList<string> DeliveredTo { get; init; } = [];
+}
 
 public enum SearchSort { DateDesc, DateAsc, Relevance }
 

@@ -29,7 +29,7 @@ internal enum StoreStage
 /// Put() stages locally; FlushAsync() seals packs, copies them to the share (tmp + verify + rename)
 /// and only then writes the journal. A message counts as durable only after that.
 /// </summary>
-public sealed partial class PackArchiveStore : IArchiveStore, IJournalWriter
+public sealed partial class PackArchiveStore : IArchiveStore, IJournalWriter, IConfirmsEvents
 {
     public const int DefaultPackCacheSize = 8;
     private const int FormatVersion = 1;
@@ -817,9 +817,20 @@ public sealed partial class PackArchiveStore : IArchiveStore, IJournalWriter
                     if (!Sha256Key.TryParse(sha, out var key)) continue;
                     if (!_known.TryGetValue(key, out var idx) || idx < 0) continue;
                     var packId = _packIds[idx];
-                    if (doubtful.TryGetValue(packId, out var others)) others.Add((sha, key));
-                    else if (await HoldsAsync(key, packId).ConfigureAwait(false)) confirmed.Add(sha);
-                    else doubtful[packId] = [(sha, key)];
+                    if (doubtful.TryGetValue(packId, out var others)) { others.Add((sha, key)); continue; }
+                    try
+                    {
+                        if (await HoldsAsync(key, packId).ConfigureAwait(false)) confirmed.Add(sha);
+                        else doubtful[packId] = [(sha, key)];
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Another program keeps this one file open, or a part of it cannot be read: not confirmed and not lost. The other packs are asked as long as the location answers.
+                        if (open is not null) await open.DisposeAsync().ConfigureAwait(false);
+                        open = null;
+                        _packVerifiedAt.Remove(packId);
+                        RequireArchive();
+                    }
                 }
                 if (doubtful.Count == 0) return confirmed;
 

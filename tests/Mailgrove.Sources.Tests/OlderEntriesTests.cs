@@ -203,7 +203,7 @@ public sealed class OlderEntriesOutlookTests : IDisposable
         OlderEntries.Mistake(_a.Dir, "ol", "E1", "E0");
         OlderEntries.Mistake(_a.Dir, "ol", "E3", "E0");
         var item = Outlook["Old"].Items.Single(i => i.Id == "E3");
-        item.Text = " not archived yet";
+        item.Edit(" not archived yet");
         _a.DeleteFromSource = delete;                                           // a dry run: the number is what would be deleted
         void Move() => Outlook.Move(item, target);
         if (when == "before the first run") Move();

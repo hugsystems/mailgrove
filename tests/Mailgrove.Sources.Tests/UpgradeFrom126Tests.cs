@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Mailgrove.Composition;
 using Mailgrove.Contracts;
 using Mailgrove.Engine;
 using Mailgrove.Engine.InMemory;
@@ -35,7 +36,7 @@ public sealed class UpgradeFrom126Tests : IDisposable
     {
         _exported.Clear();
         using var index = new SqliteSearchIndex(Path.Combine(Local, "index.db"));
-        await using var store = new ReplicatedArchiveStore([new StoreTarget("s", "s", Share, true)], Local, 1 << 30, "PC");
+        await using var store = RealBackend.CreateStore(new AppSettings { LocalDataDir = Local, Storages = [new StorageTarget { Id = "s", DisplayName = "s", Kind = StorageKind.LocalFolder, Path = Share }] });
         var runner = new ArchiveRunner(store, index, new PlainTextMessageParser(), new DelegateMailSourceFactory(a =>
             new OutlookComMailSource(a, () => new HookedSession(new OutlookComSession(_outlook.Namespace)) { BeforeExport = _exported.Add }, Path.Combine(_dir, "export"), () => false)), Local);
         var account = new AccountSettings

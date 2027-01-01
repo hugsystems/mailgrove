@@ -9,7 +9,7 @@ namespace Mailgrove.Index.Tests;
 /// The .msg fingerprint at the level of the MAPI values: what two exports of one item write differently does not count, one changed byte of the content
 /// does, and what nobody has thought of keeps copies apart and is named.
 /// </summary>
-public class MsgPrintTests
+public partial class MsgPrintTests
 {
     private const uint Created = 0x30070040, Modified = 0x30080040, Html = 0x10130102, Rtf = 0x10090102, Text = 0x1000001F;
     private readonly MessageParser _parser = new();
@@ -176,14 +176,6 @@ public class MsgPrintTests
 
     // ------------------------------------------------------------------ what counts
 
-    /// <summary>A flag for follow-up is something the user has set.</summary>
-    [Fact]
-    public void A_flag_counts()
-    {
-        var first = Message();
-        Assert.Equal(["property 0x1090 type 0003"], Print(first).DifferencesTo(Print(Edit(first, root => SetFixed(root, 32, 0x10900003, 2)))));
-    }
-
     public static TheoryData<string, string> Changes => new()
     {
         { "text", "text" }, { "html", "text" }, { "rtf", "text" }, { "attachment", "attachments" }, { "attachment name", "attachments" }, { "attached message", "attachments" },
@@ -272,6 +264,11 @@ public class MsgPrintTests
             a.Delete("__substg1.0_37010102");
         });
         Assert.Equal("attachmentWithoutContent", Print(raw).Problem);
+        // It is never taken for another email, but the same item, read again, can be recognised.
+        Assert.False(Print(raw).IsSameAs(Print(raw)));
+        Assert.True(Print(raw).IsUnchangedFrom(Print(Edit(raw, root => SetFixed(root, 32, Modified, 9999)))));
+        Assert.False(Print(raw).IsUnchangedFrom(Print(Edit(raw, root => Flip(root, $"__substg1.0_{Text:X8}")))));
+        Assert.False(Print(raw).IsUnchangedFrom(Print(Message())));
     }
 
     /// <summary>A value whose stream is gone is damage, not an empty value.</summary>

@@ -13,7 +13,7 @@ namespace Mailgrove.Sources.Outlook;
 /// not byte-identical, so the store's hash de-duplication would NOT catch them).
 /// Deleting: <see cref="IDeletableSource"/> (Deleted Items, or permanently).
 /// </summary>
-public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourceNotes, ISourceCoverage, IDisposable
+public sealed class OutlookComMailSource : IMailSource, IDeletableSource, IChangingSource, ISourceNotes, ISourceCoverage, IDisposable
 {
     /// <summary>Outlook's "no date" is 4501-01-01; anything from this year on is not a real receive date.</summary>
     private const int UndatedFromYear = 4000;
@@ -158,6 +158,12 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
     private IOutlookSession? _session;
     private OutlookStoreInfo? _store;
     private bool _reconnected;
+    /// <summary>What the items looked like that this enumeration has exported. Only these can be deleted, and only while they still look like that.</summary>
+    private readonly Dictionary<string, OutlookStamp> _read = new(StringComparer.Ordinal);
+    private HashSet<string> _leftAlone = new(StringComparer.Ordinal);
+
+    /// <inheritdoc />
+    public IReadOnlySet<string> LeftAlone { get { lock (_lock) return _leftAlone; } }
 
     /// <summary>Uses real Outlook COM.</summary>
     public OutlookComMailSource(AccountSettings account)
@@ -262,6 +268,7 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
             _retriedThisRun.Clear();
             _failedThisRun.Clear();
             _notUnreadable.Clear();
+            _read.Clear();
             // The delete pass reads everything again from the start, without the cursor. What is on the list then is still marked as such.
             _listedBefore = cursor is null ? _retries.Keys.ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
             _unreadableFolders = [];
@@ -319,7 +326,7 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         var session = await Task.Run(GetOrCreateSession, ct).ConfigureAwait(false);
         var store = _store!;
         var folders = await Task.Run(() => session.GetMailFolders(store), ct).ConfigureAwait(false);
-        lock (_lock) _unreadableFolders = session.UnreadableFolders.ToList();   // replaced, not added, after a reconnect
+        lock (_lock) (_unreadableFolders, _allFolders) = (session.UnreadableFolders.ToList(), folders);   // replaced, not added, after a reconnect
         Directory.CreateDirectory(_tempDir);
 
         foreach (var folder in folders)
@@ -764,11 +771,41 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         }
     }
 
-    public async Task DeleteAsync(IReadOnlyList<MessageEnvelope> items, bool permanent, CancellationToken ct)
+    private IReadOnlyList<OutlookFolderInfo> _allFolders = [];
+
+    /// <inheritdoc />
+    public async Task<SourceMessage?> FindAsync(MessageEnvelope item, CancellationToken ct)
     {
-        if (items.Count == 0) return;
-        if (items.Any(i => i.Source != SourceKind.OutlookStore))
-            throw new InvalidOperationException(Loc.Get("Source.OnlyOutlookItems"));
+        var session = await Task.Run(GetOrCreateSession, ct).ConfigureAwait(false);
+        var store = _store!;
+        OutlookRetriedItem? found;
+        try { found = await Task.Run(() => session.GetItemById(store, item.SourceItemId), ct).ConfigureAwait(false); }
+        catch (OutlookItemNotFoundException) { return null; }
+        catch (Exception ex) when (OutlookRpc.IsServerGone(ex)) { DropSession(); throw new SourceUnavailableException(Loc.Get("Source.OutlookLost"), ex); }
+        catch (TimeoutException ex) { DropSession(); throw new SourceUnavailableException(ex.Message, ex); }
+        if (found is null) return null;
+        OutlookFolderInfo? folder;
+        lock (_lock)
+            folder = _allFolders.FirstOrDefault(f => string.Equals(f.FolderId, found.FolderId, StringComparison.Ordinal)) ?? _allFolders.FirstOrDefault(f => string.Equals(f.Path, found.FolderPath, StringComparison.Ordinal));
+        // Moved since it was listed: the next run finds it where it is now.
+        return folder is null || folder.IsDeletedItems || folder.Path != item.FolderPath ? null : MessageOf(session, store, folder, found.Item, new HandOver(isRetry: false));
+    }
+
+    /// <inheritdoc />
+    public async Task<bool?> ExistsAsync(string sourceItemId, CancellationToken ct)
+    {
+        var session = await Task.Run(GetOrCreateSession, ct).ConfigureAwait(false);
+        var store = _store!;
+        try { await Task.Run(() => session.GetItemById(store, sourceItemId), ct).ConfigureAwait(false); return true; }
+        catch (OutlookItemNotFoundException) { return false; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return null; }                    // when Outlook is gone, the next call says so
+    }
+
+    /// <inheritdoc />
+    public Task EnsureDeletableAsync(CancellationToken ct) => OpenForDeletingAsync(ct);
+
+    private async Task<(IOutlookSession Session, OutlookStoreInfo Store)> OpenForDeletingAsync(CancellationToken ct)
+    {
         var session = await Task.Run(GetOrCreateSession, ct).ConfigureAwait(false);
         var store = _store!;
         // Store safety, by StoreID as well as by path: the store that was opened must be the one the account names, and it must be
@@ -780,16 +817,34 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
             throw new InvalidOperationException(Loc.Get("Source.WrongStore"));
         if (store.Type != OutlookStoreType.Pst)
             throw new InvalidOperationException(OutlookDeleteHint.Text + ". " + Loc.Get("Source.NothingDeleted"));
+        return (session, store);
+    }
+
+    public async Task DeleteAsync(IReadOnlyList<MessageEnvelope> items, bool permanent, CancellationToken ct)
+    {
+        lock (_lock) _leftAlone = new HashSet<string>(StringComparer.Ordinal);
+        if (items.Count == 0) return;
+        if (items.Any(i => i.Source != SourceKind.OutlookStore))
+            throw new InvalidOperationException(Loc.Get("Source.OnlyOutlookItems"));
+        var (session, store) = await OpenForDeletingAsync(ct).ConfigureAwait(false);
         // Whatever sits in "Deleted Items" (or below it) is never touched: Outlook's Delete() on such an item would remove it for good.
         // The delete pass does not offer them; this is the second lock in case a caller does.
         var trashPaths = (await Task.Run(() => session.GetMailFolders(store), ct).ConfigureAwait(false))
             .Where(f => f.IsDeletedItems).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-        var targets = items.Where(i => !trashPaths.Contains(i.FolderPath))
-            .Select(i => new OutlookDeleteTarget(i.SourceItemId, i.Date, i.Subject, i.MessageIdHeader)).ToList();
+        List<OutlookDeleteTarget> targets;
+        lock (_lock)
+        {
+            targets = items.Where(i => !trashPaths.Contains(i.FolderPath))
+                .Select(i => new OutlookDeleteTarget(i.SourceItemId, i.Date, i.Subject, i.MessageIdHeader, _read.GetValueOrDefault(i.SourceItemId))).ToList();
+            // Never read by this source: whatever the caller knows about it, it can have been changed since.
+            _leftAlone.UnionWith(targets.Where(t => t.Stamp is null).Select(t => t.EntryId));
+            targets.RemoveAll(t => t.Stamp is null);
+        }
         if (targets.Count == 0) return;
         try
         {
-            await Task.Run(() => session.Delete(store, targets, permanent), ct).ConfigureAwait(false);
+            var changed = await Task.Run(() => session.Delete(store, targets, permanent), ct).ConfigureAwait(false);
+            lock (_lock) _leftAlone.UnionWith(changed);
         }
         catch (Exception ex) when (OutlookRpc.IsServerGone(ex))
         {
@@ -821,7 +876,9 @@ public sealed class OutlookComMailSource : IMailSource, IDeletableSource, ISourc
         var path = Path.Combine(_tempDir, Guid.NewGuid().ToString("N") + ".msg");
         try
         {
-            await Task.Run(() => session.ExportMsg(store, entryId, path), ct).ConfigureAwait(false);
+            lock (_lock) _read.Remove(entryId);
+            var stamp = await Task.Run(() => session.ExportMsg(store, entryId, path), ct).ConfigureAwait(false);
+            lock (_lock) _read[entryId] = stamp;
             // Deleted when the consumer disposes the stream. Opened in here: a file that cannot be opened (a virus scanner took it) is a failed export.
             return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
                 FileOptions.DeleteOnClose | FileOptions.SequentialScan | FileOptions.Asynchronous);

@@ -22,6 +22,12 @@ public abstract class DedupRandomRuns
         var archived = new HashSet<string>();
         var skipped = new HashSet<string>();                                   // accounts in which 1.3.0 may have left out emails that nobody has read again yet
         var optionalAway = false;
+        void BringBack()
+        {
+            // It went away before anything was in it: then the agent does not know it yet and has made a new folder in its place.
+            if (Directory.Exists(b.PathOf("optional"))) { Assert.Empty(Directory.GetFileSystemEntries(b.PathOf("optional-away"))); Directory.Delete(b.PathOf("optional-away")); }
+            else Directory.Move(b.PathOf("optional-away"), b.PathOf("optional"));
+        }
         int items = 0;
         void Log(AccountRunResult r) => log[^1] += $" (added {r.Added}, duplicates {r.Duplicates}, deleted {r.Deleted}{string.Concat(r.Errors.Select(e => ", " + e))})";
 
@@ -80,7 +86,7 @@ public abstract class DedupRandomRuns
                     Directory.CreateDirectory(replaced);
                     break;
                 case Action_.OptionalAwayOrBack:
-                    if (optionalAway) Directory.Move(b.PathOf("optional-away"), b.PathOf("optional")); else Directory.Move(b.PathOf("optional"), b.PathOf("optional-away"));
+                    if (optionalAway) BringBack(); else Directory.Move(b.PathOf("optional"), b.PathOf("optional-away"));
                     optionalAway = !optionalAway;
                     break;
             }
@@ -90,7 +96,7 @@ public abstract class DedupRandomRuns
             catch (Exception ex) { throw new Xunit.Sdk.XunitException($"seed {seed}: {ex.Message}\n{string.Join('\n', log)}"); }
         }
 
-        if (optionalAway) Directory.Move(b.PathOf("optional-away"), b.PathOf("optional"));
+        if (optionalAway) BringBack();
         foreach (var account in skipped) Log(await b.RunAsync(account, import: true));   // the user imports the file again
         await b.DedupAsync();                                                   // finishes whatever was stopped
         await b.FlushAsync();

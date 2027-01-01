@@ -42,13 +42,22 @@
                    TextWrapping="Wrap" IsTextSelectionEnabled="True" />
         <Grid ColumnSpacing="16" RowSpacing="4">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
           <TextBlock x:Uid="Reading_From"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <TextBlock x:Uid="Reading_FromValue" Grid.Column="1" Text="{x:Bind ViewModel.From, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
           <TextBlock x:Uid="Reading_On" Grid.Row="1"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <TextBlock x:Uid="Reading_ToValue" Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.To, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
           <TextBlock x:Uid="Reading_Date" Grid.Row="2"  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <TextBlock x:Uid="Reading_DateValue" Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.DateText, Mode=OneWay}" />
+          <!-- What the email was marked with in Outlook; no row without it. -->
+          <TextBlock x:Uid="Reading_Flag" Grid.Row="3" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.FlagText), Mode=OneWay}" />
+          <TextBlock x:Uid="Reading_FlagValue" Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.FlagText, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                     Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.FlagText), Mode=OneWay}" />
+          <TextBlock x:Uid="Reading_Categories" Grid.Row="4" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.CategoriesText), Mode=OneWay}" />
+          <TextBlock x:Uid="Reading_CategoriesValue" Grid.Row="4" Grid.Column="1" Text="{x:Bind ViewModel.CategoriesText, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                     Visibility="{x:Bind helpers:Vis.NotEmpty(ViewModel.CategoriesText), Mode=OneWay}" />
         </Grid>
         <ItemsRepeater x:Name="AttachmentRepeater" ItemsSource="{x:Bind ViewModel.Attachments}" Margin="0,8,0,0"
                        Visibility="{x:Bind helpers:Vis.Show(ViewModel.HasAttachments), Mode=OneWay}">

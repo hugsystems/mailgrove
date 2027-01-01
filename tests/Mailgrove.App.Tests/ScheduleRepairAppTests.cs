@@ -275,7 +275,8 @@ public class ScheduleRepairAppTests
 
         var failure = await svc.RepairScheduleAsync(default);
 
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(failure!, "First remove the old task in Task Scheduler"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(failure!, "mailgrove schedule repair"));
+        Assert.DoesNotContain("old task", failure);                                  // nobody has seen one
         Assert.Contains("Access is denied.", failure);
     }
 
@@ -295,7 +296,8 @@ public class ScheduleRepairAppTests
         Assert.Equal("Geplante Läufe sind aus: die Windows-Aufgabe fehlt.", svc.ScheduleProblem);
 
         var failure = await svc.RepairScheduleAsync(default);
-        Assert.Contains("Entferne zuerst die alte Aufgabe in der Aufgabenplanung", failure);
+        Assert.Contains("Klicke für einen neuen Versuch in Mailgrove auf „Beheben“", failure);
+        Assert.DoesNotContain("alte Aufgabe", failure);
         Assert.DoesNotMatch(@"\b(Sie|Ihre|Ihnen)\b", failure!);
     }
 

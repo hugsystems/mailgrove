@@ -32,6 +32,7 @@ internal static class ContentPrinter
             if (message.Date == DateTimeOffset.MinValue) return ContentPrint.Unreadable("noDate");
             var parts = new Parts();
             Describe(message, parts);
+            parts.DeliveredTo = DeliveredTo(message);
             return parts.ToPrint(format);
         }
         catch (UnreadableException ex) { return ContentPrint.Unreadable(ex.Problem); }
@@ -44,6 +45,12 @@ internal static class ContentPrinter
         public readonly List<string> Attachments = [];
         /// <summary>Everything else a .msg file holds: name of the property and hash of its value.</summary>
         public readonly SortedDictionary<string, string> Properties = new(StringComparer.Ordinal);
+        /// <summary>What the user has marked the message with (.msg only). Not part of the hash.</summary>
+        public MailMarks? Marks;
+        /// <summary>Where it was delivered to, by its headers. Not part of the hash.</summary>
+        public IReadOnlyList<string> DeliveredTo = [];
+        /// <summary>Something is there that cannot be read, so the message is never taken for another one. The rest is described all the same (<see cref="ContentPrint.IsUnchangedFrom"/>).</summary>
+        public string? Problem;
 
         /// <summary>A header the sender or the user has set. The usual value says the same as no header, and some servers add it.</summary>
         public void AddField(string name, string value)
@@ -72,6 +79,7 @@ internal static class ContentPrinter
             return new ContentPrint(Hash($"{ContentPrint.Version}|{format}|{string.Join('|', hashes)}"), string.Concat(hashes.Select(h => h[..ContentPrint.PartLength])))
             {
                 Properties = Properties.ToDictionary(x => x.Key, x => x.Value[..ContentPrint.PartLength], StringComparer.Ordinal),
+                Marks = Marks, DeliveredTo = DeliveredTo, Problem = Problem,
             };
         }
 
@@ -110,6 +118,8 @@ internal static class ContentPrinter
         "Importance", "X-Priority", "Priority", "X-MSMail-Priority", "Sensitivity", "Keywords", "X-Keywords", "X-Label", "Comments", "Organization",
         "Disposition-Notification-To", "Return-Receipt-To", "X-Confirm-Reading-To",
     ];
+
+    internal static IReadOnlyList<string> DeliveredTo(MimeMessage m) => DeliveryHeaders.Read(m.Headers.Select(h => (h.Field, StrictText.IsLossless(h) ? h.Value : StrictText.Raw(h))));
 
     internal static bool IsResentField(string name) => name.StartsWith("Resent-", StringComparison.OrdinalIgnoreCase);
 

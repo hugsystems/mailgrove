@@ -57,7 +57,7 @@ Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields ar
 | `account show <id>` | `account` (as above) |
 | `storage list` | `storages[]`: `id`, `displayName`, `kind`, `path`, `required`, `enabled`, `host`, `port`, `ssl`, `user`, `baseFolder`, `credentialTarget`, `credentialStored` |
 | `storage status` | `storages[]`: `id`, `name`, `reachable`, `imap`, `packs`, `messages`, `totalPacks`, `totalMessages`, `missingPacks`, `missingBytes`, `complete`, `foreignArchive`, `error` |
-| `schedule show` | `schedule`: `mode`, `dailyAt`, `active`, `runAtLogon`, `runOnIdle`, `catchUpMissedRuns`, `nextRunAt` |
+| `schedule show` | `schedule`: `mode`, `dailyAt`, `active`, `runAtLogon`, `runOnIdle`, `catchUpMissedRuns`, `nextRunAt` (`null` when the Windows task is missing, here and in `status`) |
 | `schedule repair` | `schedule`: `mode`, `active`, `task` (the state before the repair: `ok`, `taskMissing`, `wrongAgentPath`, `notScheduled`, `unknown`), `repaired`. When the task cannot be created: exit 1 and `error` with the code `scheduleRepairFailed`. Without a `settings.json` nothing is created: exit 1, code `settings-missing` |
 | `retention show` | `accounts[]`: `id`, `name`, `retention`; `requiredCopies`, `deletePaused`, `deletePausedReason` |
 | `retention set` | `accounts[]`: `id`, `retention`; `warnings[]` (only when there are warnings), `dryRun` |
@@ -74,7 +74,7 @@ Snapshot tests fix the schema (`tests/Mailgrove.Cli.Tests/Snapshots`). Fields ar
 | `import-pst --queue` | `queued`, `added`, `rangeChanged` (it was in the queue with another time range and has the new one now), `id`, `name`, `place`, `total`, `workerStarted` |
 | `import list` | `imports[]`: `id`, `name`, `file`, `address` (the main one), `addresses[]`, `lastImportedAt` |
 | `search` | `total`, `shown`, `elapsedMs`, `note` (something to know about the hits, for example that some may only be in a replaced archive, or `null`), `hits[]`: `sha256`, `accountId`, `folder`, `date`, `from`, `subject`, `snippet`, `format`, `hasAttachments`, `messageId` |
-| `preview <sha256>` | `sha256`, `format`, `date`, `from`, `to[]`, `cc[]`, `subject`, `text`, `html`, `htmlOmitted`, `textTruncated`, `blockedRemote`, `attachments[]` |
+| `preview <sha256>` | `sha256`, `format`, `date`, `from`, `to[]`, `cc[]`, `subject`, `text`, `html`, `htmlOmitted`, `textTruncated`, `blockedRemote`, `attachments[]`, `marks` (what the email is marked with in Outlook, or `null`: `flag` (`none`, `flagged`, `complete`), `text`, `start`, `due`, `completedAt`, `categories[]`, `otherFlags[]` (when copies of the email have different flags), `seenAt`) |
 | `extract <sha256>` | `path`, `format`, `size`, `sha256` |
 | `verify` | `ok`, `deep`, `uniqueMessages`, `targets[]`: `id`, `name`, `reachable`, `packs`, `messages`, `problems[]` (with `--estimate`: `estimate`, `targets[]`: `packs`, `totalBytes`, `sampledBytes`, `megabytesPerSecond`, `estimatedSeconds`) |
 | `dedup` / `dedup undo` | `ok`, `run` (id, or `null` for a dry run), `messages`, `duplicates`, `duplicateBytes`, `different`, `unclear`, `changed` (hidden, or shown again), `notConfirmed`, `report`, `sources[]`: `id`, `duplicates`, `bytes`; `kinds[]`: `result` (`different`, `unclear`), `reason`, `count`; `error` (`code`, `message`, or `null`) |
@@ -192,6 +192,7 @@ Dry run, nothing was changed. Hide the duplicates with --apply. That frees no sp
 ```
 
 - **What is the same** is written in [FORMAT.md](FORMAT.md), section 10.1. Below the last two counts stands what keeps emails apart, as a part of the email or the name of a property, never with its content. An email can count for several reasons.
+- **Flags and categories** make no other email. Copies that differ only in them are duplicates (1.3.1 kept both), and what the hidden copy was marked with is noted at the copy that stays. `dedup undo` takes that back.
 - **The dry run changes nothing** in the archive, the search index, the source maps and the settings. It only writes `fingerprints.db` in the local data folder, so that `--apply` does not read the emails again. The first run reads every email that has a possible partner once from the storage location.
 - **`--source`** takes account and import ids (`account list`, `import list`) and compares only emails of these sources with each other. Repeat it for several.
 - **`--report`** writes every pair and every unclear case with date, sender, subject and places to a CSV file. That file holds data of your emails.
@@ -204,6 +205,12 @@ Dry run, nothing was changed. Hide the duplicates with --apply. That frees no sp
 - Two PCs may do this at the same time: an email never loses its last visible copy. Another PC that uses the same archive keeps its own index. Run `index rebuild` and `dedup --apply` there as well, or a run on that PC can show a hidden email again.
 
 Exit codes: 0 done, 1 error or refused, 3 some pairs stayed because the older copy was not confirmed (or busy), 4 archive not reachable, 130 cancelled.
+
+### Changed emails in Outlook
+
+Before Mailgrove deletes an email in a PST file, it reads the email once more and compares it with the archived one. The notices of the run say when an email had been changed and its new version was archived first, when one could not be read or compared, and when one was changed while Mailgrove was working. The last two stay in the mailbox until a later run. This makes deleting slower than before 1.3.2, because every email is exported once more. `run --dry-run-delete` does not read the emails, it only counts.
+
+A flag or a category that was set after the email was archived is noted in the archive, without a second copy: when Mailgrove meets the email again (it was moved, or lies in the trash) and at the latest before it is deleted. `preview` and the reading pane show the last state. When an account has the email more than once, they show the marks of all copies together.
 
 ### After the update from 1.3.0 or older
 
@@ -220,7 +227,7 @@ Up to 1.3.0, an email was taken for a duplicate when the account already had one
 | Operator | Finds |
 |---|---|
 | `from:anna` | Sender (name or address) |
-| `to:info` | Recipients; the index keeps To and Cc together |
+| `to:info` | Recipients; the index keeps To and Cc together. Since 1.3.2 also the address the email was delivered to, see below |
 | `cc:info` | Same field as `to:` (To and Cc) |
 | `subject:invoice` | Subject |
 | `body:word` | Text of the email only (not subject, sender or attachments) |
@@ -229,6 +236,8 @@ Up to 1.3.0, an email was taken for a duplicate when the account already had one
 | `after:2026-01-01` | On or after this day (ISO date, local time). Mails without a date are left out. A month (`after:2026-01`) or a year (`after:2026`) counts from its first day |
 | `before:2026-03-31` | On or before this day, up to its last second. A month (`before:2026-03`) or a year (`before:2026`) counts to its last day. A value that is no date is an error (exit 2), not a search without it |
 | `has:attachment` | Has an attachment |
+
+**The address an email was delivered to** (since 1.3.2). An alias, a mailing list or a blind copy is often not in To or Cc, but the servers write the address into the headers `X-Original-To`, `Delivered-To` or `X-Envelope-To`. `to:sales@example.org` finds it, and so does the address alone. This works for emails that are archived with 1.3.2 or later, and for the address of a second copy that was not stored because the archive holds the same email already. For emails that are in the archive already, the index must be made again once: `mailgrove index rebuild`, or *Rebuild index* in the settings. An update does not do that by itself. The address is found, but it is not shown among the recipients. Other headers are not searched.
 
 Words and values are matched whole (a word at the end of the text also as a prefix while you type), ignore case and diacritics (`schafer` finds `Schäfer`). Everything you type is quoted for the index: operators, `OR`, `NEAR` or quotes in a value cannot break the search. The options `--account`, `--folder`, `--from` and `--to` of the command narrow the search in addition.
 

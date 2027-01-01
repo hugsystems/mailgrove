@@ -12,7 +12,7 @@ namespace Mailgrove.Agent
         // ---------------------------------------------------------------- status
 
         /// <summary>"status": state of the last run, the last runs, and (without opening any pack) what each target holds and lacks.</summary>
-        public static async Task<int> StatusCommand(AppSettings settings, IReplicaStore? view, TextWriter output, CancellationToken ct)
+        public static async Task<int> StatusCommand(AppSettings settings, IReplicaStore? view, TextWriter output, CancellationToken ct, bool taskMissing = false)
         {
             var status = new RunStatusStore(settings.LocalDataDir).Read();
             if (status is null)
@@ -25,7 +25,7 @@ namespace Mailgrove.Agent
                 if (status.State == RunState.Running)
                     output.WriteLine("  " + RunningText(status));
                 output.WriteLine("  " + Loc.Format("Cli.LastSuccess", Fmt(status.LastSuccessAt)));
-                output.WriteLine("  " + Loc.Format("Cli.NextRun", Fmt(status.NextRunAt)));
+                output.WriteLine("  " + Loc.Format("Cli.NextRun", Fmt(taskMissing ? null : status.NextRunAt)));   // it is computed from the settings: without the task nothing starts then
                 output.WriteLine("  " + Loc.Format("Cli.Reachable", status.ShareReachable is { } b ? (b ? Loc.Get("Cli.Yes") : Loc.Get("Cli.No")) : Loc.Get("Cli.Unknown")));
                 foreach (var e in status.Errors.OrderBy(RunNotice.IsNotice).Take(5)) output.WriteLine("  " + EntryLine(e));   // errors first
             }
@@ -123,8 +123,9 @@ namespace Mailgrove.Agent.Commands
                 catch (Exception ex) when (ex is IOException or InvalidOperationException) { Console.Error.WriteLine(Loc.Format("Cli.StorageUnknown", ex.Message)); }
                 try
                 {
-                    var exit = await AgentProgram.StatusCommand(ctx.Settings, view, ctx.Out, ctx.Ct);
-                    ctx.Out.WriteLine(ScheduleLine(await ScheduleHealthAsync(ctx)));
+                    var health = await ScheduleHealthAsync(ctx);
+                    var exit = await AgentProgram.StatusCommand(ctx.Settings, view, ctx.Out, ctx.Ct, health.State == ScheduleHealthState.TaskMissing);
+                    ctx.Out.WriteLine(ScheduleLine(health));
                     if (ArchiveChangeNotice.Text(ctx.Settings.LocalDataDir) is { } note) ctx.Out.WriteLine(note);
                     return exit;
                 }
@@ -142,7 +143,7 @@ namespace Mailgrove.Agent.Commands
                 run = status is null ? null : new
                 {
                     state = status.State.ToString().ToLowerInvariant(), startedAt = status.StartedAt, finishedAt = status.FinishedAt, lastSuccessAt = status.LastSuccessAt,
-                    nextRunAt = status.NextRunAt, shareReachable = status.ShareReachable, currentAccount = status.CurrentAccountId, phase = status.Phase,
+                    nextRunAt = task.State == ScheduleHealthState.TaskMissing ? null : status.NextRunAt, shareReachable = status.ShareReachable, currentAccount = status.CurrentAccountId, phase = status.Phase,
                     processed = status.Processed, total = status.Total, added = status.Added, duplicates = status.Duplicates, deleted = status.Deleted, errors = status.Errors,
                 },
                 archive = new { archived = archive.Archived, inMailbox = archive.InMailbox, duplicates = archive.Duplicates },

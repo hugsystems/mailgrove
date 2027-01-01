@@ -13,6 +13,14 @@ internal sealed class JournalStates
     /// <summary>A journal line: file, position, length. <paramref name="Place"/>: number of its account and folder in the shared pool.</summary>
     internal readonly record struct LineRef(int File, long Offset, int Length, int Place, long Ticks);
 
+    /// <summary>The last line of a place that notes its marks. <paramref name="Key"/>: hash of the marks, to compare them without reading the line again.</summary>
+    internal readonly record struct NoteRef(LineRef Line, ulong Key, long SeenAt);
+
+    /// <summary>A line that names a further address. <paramref name="Key"/>: hash of place, address and the hidden copy that a deduplication has moved it from, because an undo takes back only what came from that one.</summary>
+    internal readonly record struct DeliveryRef(LineRef Line, ulong Key);
+
+    private static ulong KeyOf(string text) => System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(System.Security.Cryptography.SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(text.AsSpan())));
+
     internal sealed class State
     {
         /// <summary>An Added event was read. A place in front of it does not count: a rebuild of the index does not know the message there yet.</summary>
@@ -24,6 +32,28 @@ internal sealed class JournalStates
         public string? Survivor;
         /// <summary>Added and located events since the last tombstone, one per place.</summary>
         public readonly List<LineRef> Places = new(1);
+        /// <summary>The last note about the marks of each place since the last tombstone, in the order of the journal.</summary>
+        public IReadOnlyList<NoteRef> Notes => _notes ?? [];
+        private List<NoteRef>? _notes;
+
+        public void Note(NoteRef note)
+        {
+            _notes ??= new(1);
+            _notes.RemoveAll(n => n.Line.Place == note.Line.Place);
+            _notes.Add(note);
+        }
+
+        /// <summary>The lines that name an address the message was delivered to (<see cref="MessageEnvelope.DeliveredTo"/>), since the last tombstone: for every place, address and origin the first one.</summary>
+        public IReadOnlyList<DeliveryRef> Deliveries => _deliveries ?? [];
+        private List<DeliveryRef>? _deliveries;
+
+        public void Deliver(DeliveryRef delivery)
+        {
+            _deliveries ??= new(1);
+            if (!_deliveries.Any(d => d.Key == delivery.Key)) _deliveries.Add(delivery);
+        }
+
+        public void ForgetNotes() => (_notes, _deliveries) = (null, null);
     }
 
     private readonly List<string> _files = [];
@@ -55,6 +85,7 @@ internal sealed class JournalStates
                     state.Tombstone = new LineRef(file, offset, bytes.Length, -1, ticks);
                     state.Survivor = DuplicateMark.Parse(ev.Reason)?.Sha256;
                     state.Places.Clear();
+                    state.ForgetNotes();
                     continue;
                 }
                 if (ev.Envelope is not { } e) continue;
@@ -65,6 +96,12 @@ internal sealed class JournalStates
                 var place = e.AccountId + "\n" + e.FolderPath;
                 if (!places.TryGetValue(place, out var number)) places[place] = number = places.Count;
                 if (!state.Places.Any(p => p.Place == number)) state.Places.Add(new LineRef(file, offset, bytes.Length, number, ticks));
+                if (e.DeliveredTo is { } addresses)
+                {
+                    var from = DuplicateMark.Parse(ev.Reason)?.ToString();
+                    foreach (var address in addresses) state.Deliver(new DeliveryRef(new LineRef(file, offset, bytes.Length, number, ticks), KeyOf(place + "\n" + from + "\n" + address.ToUpperInvariant())));
+                }
+                if (ev.Marks is { } marks) state.Note(new NoteRef(new LineRef(file, offset, bytes.Length, number, ticks), KeyOf(marks.Key), (marks.SeenAt ?? ev.Timestamp).UtcTicks));
             }
         }
         return result;
